@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.compose.*
+import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.studio.StudioScreen
 import id.barsil.streamstudio.ui.theme.BarsilColors
@@ -45,7 +46,8 @@ fun BarsilApp() {
         NavHost(nav, "studio", Modifier.padding(pad)) {
             composable("studio") { StudioScreen() }
             composable("settings") { SettingsScreen() }
-            Tab.values().filter { it != Tab.Studio && it != Tab.Settings }
+            composable("scenes") { ScenesScreen() }
+            Tab.values().filter { it != Tab.Studio && it != Tab.Settings && it != Tab.Scenes }
                 .forEach { t -> composable(t.route) { Pending(t.label) } }
         }
     }
