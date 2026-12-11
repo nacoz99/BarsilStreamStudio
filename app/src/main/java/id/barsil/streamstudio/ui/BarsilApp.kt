@@ -9,6 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.compose.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import id.barsil.streamstudio.update.UpdateState
+import id.barsil.streamstudio.update.UpdateViewModel
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
@@ -26,6 +30,17 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 @Composable
 fun BarsilApp() {
     val nav = rememberNavController()
+    val updater: UpdateViewModel = viewModel()
+    val upState by updater.state.collectAsStateWithLifecycle()
+    var dismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { updater.check() }
+    (upState as? UpdateState.Available)?.let { a ->
+        if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true },
+            title = { Text("Pembaruan tersedia") },
+            text = { Text("Build ${a.code} sudah siap. Android akan menampilkan tombol Install setelah unduhan selesai.") },
+            confirmButton = { TextButton({ updater.downloadAndInstall(a); dismissed = true }) { Text("UNDUH & PASANG") } },
+            dismissButton = { TextButton({ dismissed = true }) { Text("NANTI") } })
+    }
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
     Scaffold(
         containerColor = BarsilColors.Background,
@@ -46,7 +61,7 @@ fun BarsilApp() {
     ) { pad ->
         NavHost(nav, "studio", Modifier.padding(pad)) {
             composable("studio") { StudioScreen() }
-            composable("settings") { SettingsScreen() }
+            composable("settings") { SettingsScreen(updater) }
             composable("scenes") { ScenesScreen() }
             composable("sources") { SourcesScreen() }
             Tab.values().filter { it != Tab.Studio && it != Tab.Settings && it != Tab.Scenes && it != Tab.Sources }

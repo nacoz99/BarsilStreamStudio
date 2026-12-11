@@ -3,12 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val vCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "id.barsil.streamstudio"
     compileSdk = 34
     defaultConfig {
         applicationId = "id.barsil.streamstudio"
-        minSdk = 26; targetSdk = 34; versionCode = 1; versionName = "0.1.0"
+        minSdk = 26; targetSdk = 34; versionCode = vCode; versionName = "0.$vCode"
+    }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore"); storePassword = "android"
+            keyAlias = "androiddebugkey"; keyPassword = "android"
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

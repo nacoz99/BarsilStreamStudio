@@ -15,10 +15,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.StreamSettings
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.update.UpdateCard
+import id.barsil.streamstudio.update.UpdateViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val loaded = saved ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var s by remember(loaded) { mutableStateOf(loaded) }
@@ -50,6 +52,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
         }
         Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth()) { Text("SIMPAN") }
         info?.let { Text(it, color = if (it == "Tersimpan.") BarsilColors.Cyan else BarsilColors.Live) }
+        UpdateCard(updater)
     }
 }
 

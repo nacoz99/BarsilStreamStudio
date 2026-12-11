@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,8 +13,14 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
-      - run: gradle assembleDebug
+      - run: gradle assembleDebug -PappVersionCode=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: BarsilStreamStudio-debug
           path: app/build/outputs/apk/debug/*.apk
+      - name: Publish release untuk auto-update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk \
+            --title "Build ${{ github.run_number }}" --notes "Build otomatis" --latest
