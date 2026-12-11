@@ -11,8 +11,18 @@ import java.util.UUID
 
 private val Context.sceneStore by preferencesDataStore("barsil_scenes")
 
-/** Source per scene ditambahkan di Tahap 4b. */
-data class Scene(val id: String, val name: String)
+enum class SourceType(val label: String) {
+    SCREEN("Screen Capture"), CAMERA_FRONT("Front Camera"), CAMERA_BACK("Rear Camera"),
+    IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay")
+}
+
+/** Posisi/ukuran berupa pecahan layar (0..1). Urutan list = urutan layer (terakhir = paling atas). */
+data class Source(
+    val id: String, val type: SourceType, val name: String, val visible: Boolean = true,
+    val x: Float = 0f, val y: Float = 0f, val w: Float = 1f, val h: Float = 1f,
+    val opacity: Float = 1f, val text: String = "", val uri: String = ""
+)
+data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
 data class SceneState(val scenes: List<Scene>, val activeId: String)
 
 class SceneRepository(private val ctx: Context) {
@@ -26,23 +36,46 @@ class SceneRepository(private val ctx: Context) {
         val active = p[kActive]?.takeIf { id -> list.any { it.id == id } } ?: list.first().id
         return SceneState(list, active)
     }
+
     private fun parse(json: String): List<Scene> = runCatching {
         val a = JSONArray(json)
-        List(a.length()) { i -> a.getJSONObject(i).let { Scene(it.getString("id"), it.getString("name")) } }
+        List(a.length()) { i ->
+            val o = a.getJSONObject(i)
+            val srcs = o.optJSONArray("sources")
+            Scene(o.getString("id"), o.getString("name"),
+                if (srcs == null) emptyList() else List(srcs.length()) { j -> parseSource(srcs.getJSONObject(j)) })
+        }
     }.getOrDefault(emptyList())
-    private fun serialize(l: List<Scene>) =
-        JSONArray(l.map { JSONObject().put("id", it.id).put("name", it.name) }).toString()
+
+    private fun parseSource(o: JSONObject) = Source(
+        o.getString("id"), runCatching { SourceType.valueOf(o.getString("type")) }.getOrDefault(SourceType.OVERLAY),
+        o.optString("name"), o.optBoolean("visible", true),
+        o.optDouble("x", 0.0).toFloat(), o.optDouble("y", 0.0).toFloat(),
+        o.optDouble("w", 1.0).toFloat(), o.optDouble("h", 1.0).toFloat(),
+        o.optDouble("opacity", 1.0).toFloat(), o.optString("text"), o.optString("uri"))
+
+    private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
+        JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
+            JSONObject().put("id", s.id).put("type", s.type.name).put("name", s.name).put("visible", s.visible)
+                .put("x", s.x.toDouble()).put("y", s.y.toDouble()).put("w", s.w.toDouble()).put("h", s.h.toDouble())
+                .put("opacity", s.opacity.toDouble()).put("text", s.text).put("uri", s.uri)
+        }))
+    }).toString()
 
     private suspend fun mutate(block: (SceneState) -> SceneState) = ctx.sceneStore.edit { p ->
         val n = block(read(p)); p[kScenes] = serialize(n.scenes); p[kActive] = n.activeId
     }
+    private suspend fun mutateScene(id: String, f: (Scene) -> Scene) =
+        mutate { s -> s.copy(scenes = s.scenes.map { if (it.id == id) f(it) else it }) }
 
     private fun clean(name: String) = name.trim().take(40)
+    private fun newId() = UUID.randomUUID().toString()
 
+    // ---- Scene ----
     suspend fun add(name: String) { val n = clean(name); if (n.isNotEmpty())
-        mutate { it.copy(scenes = it.scenes + Scene(UUID.randomUUID().toString(), n)) } }
+        mutate { it.copy(scenes = it.scenes + Scene(newId(), n)) } }
     suspend fun rename(id: String, name: String) { val n = clean(name); if (n.isNotEmpty())
-        mutate { s -> s.copy(scenes = s.scenes.map { if (it.id == id) it.copy(name = n) else it }) } }
+        mutateScene(id) { it.copy(name = n) } }
     suspend fun delete(id: String) = mutate { s ->
         if (s.scenes.size <= 1) s else {
             val left = s.scenes.filter { it.id != id }
@@ -51,8 +84,33 @@ class SceneRepository(private val ctx: Context) {
     suspend fun duplicate(id: String) = mutate { s ->
         val i = s.scenes.indexOfFirst { it.id == id }
         if (i < 0) s else {
-            val copy = Scene(UUID.randomUUID().toString(), clean(s.scenes[i].name + " (salinan)"))
+            val o = s.scenes[i]
+            val copy = Scene(newId(), clean(o.name + " (salinan)"), o.sources.map { it.copy(id = newId()) })
             s.copy(scenes = s.scenes.toMutableList().apply { add(i + 1, copy) })
         } }
     suspend fun setActive(id: String) = mutate { it.copy(activeId = id) }
+
+    // ---- Source ----
+    suspend fun addSource(sceneId: String, type: SourceType) = mutateScene(sceneId) { sc ->
+        val n = sc.sources.count { it.type == type }
+        val d = when (type) {
+            SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
+            SourceType.IMAGE, SourceType.OVERLAY -> floatArrayOf(0.25f, 0.25f, 0.5f, 0.5f)
+            SourceType.LOGO -> floatArrayOf(0.03f, 0.04f, 0.18f, 0.18f)
+            SourceType.TEXT -> floatArrayOf(0.1f, 0.78f, 0.8f, 0.16f)
+        }
+        val name = if (n == 0) type.label else "${type.label} ${n + 1}"
+        sc.copy(sources = sc.sources + Source(newId(), type, name, x = d[0], y = d[1], w = d[2], h = d[3],
+            text = if (type == SourceType.TEXT) "Teks baru" else ""))
+    }
+    suspend fun updateSource(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
+        sc.copy(sources = sc.sources.map { if (it.id == src.id) src else it }) }
+    suspend fun deleteSource(sceneId: String, id: String) = mutateScene(sceneId) { sc ->
+        sc.copy(sources = sc.sources.filter { it.id != id }) }
+    /** delta +1 = naik satu layer (lebih ke atas), -1 = turun. */
+    suspend fun moveSource(sceneId: String, id: String, delta: Int) = mutateScene(sceneId) { sc ->
+        val l = sc.sources.toMutableList(); val i = l.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in l.indices) sc else { val t = l[i]; l[i] = l[j]; l[j] = t; sc.copy(sources = l) }
+    }
 }
