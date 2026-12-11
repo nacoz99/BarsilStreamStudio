@@ -25,5 +25,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // Tahap 2+ (aktifkan saat engine dibuat): CameraX & RTMP
     // implementation("androidx.camera:camera-camera2:1.3.4")
-    // implementation("com.github.pedroSG94.RootEncoder:library:2.5.5") // verifikasi versi terbaru
+    implementation("com.github.pedroSG94.RootEncoder:library:2.5.5")
 }
