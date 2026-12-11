@@ -1,0 +1,36 @@
+package id.barsil.streamstudio.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.store by preferencesDataStore("barsil_settings")
+
+data class StreamSettings(
+    val rtmpUrl: String = "", val streamKey: String = "",
+    val height: Int = 720, val fps: Int = 30,
+    val videoKbps: Int = 2500, val audioKbps: Int = 128, val portrait: Boolean = false
+) {
+    /** Stream key tidak pernah ikut tercetak di log. */
+    override fun toString() = "StreamSettings(url=$rtmpUrl, key=***, ${height}p@$fps, v=$videoKbps, a=$audioKbps)"
+}
+
+class SettingsRepository(private val ctx: Context) {
+    private object K {
+        val url = stringPreferencesKey("url"); val key = stringPreferencesKey("key")
+        val h = intPreferencesKey("h"); val fps = intPreferencesKey("fps")
+        val vb = intPreferencesKey("vb"); val ab = intPreferencesKey("ab")
+        val portrait = booleanPreferencesKey("portrait")
+    }
+    val settings: Flow<StreamSettings> = ctx.store.data.map {
+        val d = StreamSettings()
+        StreamSettings(it[K.url] ?: d.rtmpUrl, it[K.key] ?: d.streamKey, it[K.h] ?: d.height,
+            it[K.fps] ?: d.fps, it[K.vb] ?: d.videoKbps, it[K.ab] ?: d.audioKbps, it[K.portrait] ?: d.portrait)
+    }
+    suspend fun save(s: StreamSettings) = ctx.store.edit {
+        it[K.url] = s.rtmpUrl; it[K.key] = s.streamKey; it[K.h] = s.height; it[K.fps] = s.fps
+        it[K.vb] = s.videoKbps; it[K.ab] = s.audioKbps; it[K.portrait] = s.portrait
+    }
+}
