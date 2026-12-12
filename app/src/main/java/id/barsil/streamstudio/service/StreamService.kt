@@ -191,7 +191,7 @@ class StreamService : Service(), ConnectChecker {
         sceneJob = scope.launch {
             var shownId = scene.id
             var shownScene = scene
-            repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId } }
+            repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId }.withoutLocks() }
                 .drop(1).collectLatest { x ->
                     val next = x.scenes.first { it.id == x.activeId }
                     val changed = next.id != shownId

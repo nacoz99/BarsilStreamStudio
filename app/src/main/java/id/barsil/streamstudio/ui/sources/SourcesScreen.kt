@@ -7,6 +7,15 @@ import android.annotation.SuppressLint
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +49,7 @@ import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val ctx = LocalContext.current
@@ -75,6 +85,71 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         lutFor = null
     }
 
+    // ---- tarik untuk mengurutkan: selama ditarik urutan disimpan sementara, baru ditulis saat dilepas ----
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var dragOrder by remember { mutableStateOf<List<String>?>(null) }
+    val sceneNow by rememberUpdatedState(scene)
+    val savedIds = scene.sources.map { it.id }
+    LaunchedEffect(scene.id, savedIds) { dragOrder = null }
+    val byId = scene.sources.associateBy { it.id }
+    val shown = (dragOrder ?: savedIds.asReversed()).mapNotNull { byId[it] }   // layer teratas di paling atas daftar
+
+    // Tukar dengan tetangga bila tepi kartu yang ditarik melewati tengah tetangga (hanya searah tarikan).
+    fun swapIfNeeded(direction: Float) {
+        val order = dragOrder ?: return
+        val items = listState.layoutInfo.visibleItemsInfo
+        val me = items.firstOrNull { it.key == dragId } ?: return
+        val from = order.indexOf(dragId)
+        val to = if (direction > 0) from + 1 else from - 1
+        val other = items.firstOrNull { it.key == order.getOrNull(to) } ?: return
+        val middle = other.offset + other.size / 2f
+        val passed = if (direction > 0) me.offset + dragY + me.size > middle else me.offset + dragY < middle
+        if (!passed) return
+        val newOffset = if (direction > 0) other.offset + other.size - me.size else other.offset
+        dragY -= newOffset - me.offset
+        val first = listState.firstVisibleItemIndex
+        val firstOffset = listState.firstVisibleItemScrollOffset
+        dragOrder = order.toMutableList().apply { add(to, removeAt(from)) }
+        // Cegah daftar ikut melompat saat item teratas yang terlihat ditukar.
+        if (from == first || to == first) scope.launch { listState.scrollToItem(first, firstOffset) }
+    }
+    fun startDrag(id: String) {
+        dragOrder = sceneNow.sources.map { it.id }.asReversed(); dragId = id; dragY = 0f
+    }
+    fun drag(dy: Float) { dragY += dy; swapIfNeeded(dy) }
+    fun endDrag() {
+        val order = dragOrder
+        dragId = null; dragY = 0f
+        if (order == null) return
+        val bottomFirst = order.asReversed()
+        if (bottomFirst == sceneNow.sources.map { it.id }) dragOrder = null
+        else vm.reorder(sceneNow.id, bottomFirst)
+    }
+    // Gulir otomatis saat kartu ditarik ke tepi daftar.
+    LaunchedEffect(dragId) {
+        while (dragId != null) {
+            val info = listState.layoutInfo
+            val me = info.visibleItemsInfo.firstOrNull { it.key == dragId }
+            if (me != null) {
+                val top = me.offset + dragY
+                val over = when {
+                    dragY > 0 && top + me.size > info.viewportEndOffset -> 12f
+                    dragY < 0 && top < info.viewportStartOffset -> -12f
+                    else -> 0f
+                }
+                if (over != 0f) {
+                    val moved = listState.scrollBy(over)
+                    dragY += moved
+                    swapIfNeeded(over)
+                }
+            }
+            delay(16)
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -95,6 +170,9 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
             picked?.let { p ->
+                OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
+            }
+            picked?.takeIf { !it.locked }?.let { p ->
                 val cx = (1f - p.w.coerceIn(0.05f, 1f)) / 2
                 val cy = (1f - p.h.coerceIn(0.05f, 1f)) / 2
                 Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text("TENGAH") }
@@ -102,26 +180,38 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Text("↕") }
             }
         }
-        if (!big) Text("Seret kotak di pratinjau untuk memindah. Cubit dengan dua jari atau tarik sudut biru untuk ubah ukuran.",
+        if (!big) Text("Seret kotak di pratinjau untuk memindah, cubit atau tarik sudut biru untuk ubah ukuran. Tahan ikon ≡ di daftar lalu tarik untuk mengubah urutan layer.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         if (!big && scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
-        if (!big) LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-            val shown = scene.sources.asReversed()   // layer teratas di paling atas daftar
+        if (!big) LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             items(shown, key = { it.id }) { src ->
                 val idx = scene.sources.indexOf(src)
                 val open = expanded == src.id
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                val dragging = dragId == src.id
+                Card((if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY }
+                      else Modifier.animateItemPlacement()).fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
-                    border = if (open) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
+                    border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
                     Column {
-                        Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
+                            Box(Modifier.size(width = 40.dp, height = 44.dp).pointerInput(src.id, scene.id) {
+                                detectDragGestures(
+                                    onDragStart = { startDrag(src.id) },
+                                    onDrag = { change, amount -> change.consume(); drag(amount.y) },
+                                    onDragEnd = { endDrag() },
+                                    onDragCancel = { endDrag() })
+                            }, Alignment.Center) { Icon(Icons.Default.DragHandle, "Tarik untuk mengurutkan", tint = BarsilColors.Muted) }
                             IconTile(src.type)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
                                 Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(if (src.visible) src.type.label else "${src.type.label} · disembunyikan",
                                     color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                             }
+                            if (src.type !in MAIN_VIDEO_TYPES) SmallIcon(
+                                if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
+                                vm.update(scene.id, src.copy(locked = !src.locked)) }
                             SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
                                 vm.update(scene.id, src.copy(visible = !src.visible)) }
                             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
@@ -283,7 +373,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
     var o by remember(src) { mutableStateOf(src) }
     @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
-        Slider(v, { o = set(it) }, valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
+        Slider(v, { o = set(it) }, enabled = label == "Opacity" || !src.locked,
+            valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
     }
     if (src.type in MAIN_VIDEO_TYPES) {
         Text("Video utama selalu memenuhi seluruh kanvas, jadi posisi, ukuran, dan opacity tidak berlaku. " +
@@ -292,6 +383,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
         return
     }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
+        if (src.locked) Text("Terkunci: posisi dan ukuran tidak bisa diubah.", color = BarsilColors.Muted,
+            style = MaterialTheme.typography.bodySmall)
         row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
         var manual by remember { mutableStateOf(false) }
         TextButton({ manual = !manual }) { Text(if (manual) "SEMBUNYIKAN ANGKA" else "ATUR DENGAN ANGKA") }
@@ -312,11 +405,11 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Slider(v, { o = set(it) }, valueRange = r, onValueChangeFinished = { onCommit(o) })
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton({
+                    OutlinedButton(enabled = !src.locked, onClick = {
                         val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
                         o = o.copy(h = h, y = o.y.coerceAtMost(1f - h)); onCommit(o)
                     }) { Text("RASIO 16:9") }
-                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }) { Text("PENUH") }
+                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }, enabled = !src.locked) { Text("PENUH") }
                 }
                 Text("Rotasi (searah jarum jam)", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted,
                     modifier = Modifier.padding(top = 8.dp))

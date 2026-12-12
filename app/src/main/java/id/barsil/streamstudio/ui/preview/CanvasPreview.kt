@@ -198,7 +198,7 @@ private fun OverlayBox(
     val appCtx = LocalContext.current
     var cur by remember(s) { mutableStateOf(s) }      // nilai lokal selama menggeser; disimpan saat dilepas
     val w = cur.w.coerceIn(0.05f, 1f); val h = cur.h.coerceIn(0.05f, 1f)
-    val color = if (selected) BarsilColors.Cyan else BarsilColors.Accent
+    val color = if (s.locked) BarsilColors.Muted else if (selected) BarsilColors.Cyan else BarsilColors.Accent
     val cwPx = with(density) { cw.toPx() }; val chPx = with(density) { ch.toPx() }
 
     var base = Modifier
@@ -206,7 +206,7 @@ private fun OverlayBox(
         .size(cw * w, ch * h)
         .alpha(cur.opacity.coerceIn(0.1f, 1f))
         .border(if (selected) 2.dp else 1.dp, if (interactive) color else Color.Transparent)
-    if (interactive) {
+    if (interactive && !s.locked) {
         base = base
             .pointerInput(s.id) { detectTapGestures { onSelect(s.id) } }
             // Kunci memakai s (bukan s.id) supaya gestur selalu mengubah nilai terbaru setelah disimpan.
@@ -269,7 +269,7 @@ private fun OverlayBox(
                     }
             }
         }
-        if (interactive && selected) {
+        if (interactive && selected && !s.locked) {
             Box(Modifier.align(Alignment.BottomEnd).size(26.dp).background(BarsilColors.Cyan)
                 .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->

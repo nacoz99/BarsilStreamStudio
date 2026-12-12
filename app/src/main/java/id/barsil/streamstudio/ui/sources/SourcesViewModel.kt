@@ -14,5 +14,6 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.addSource(scene, t, title, uri) }
     fun update(scene: String, s: Source) = viewModelScope.launch { repo.updateSource(scene, s) }
     fun delete(scene: String, id: String) = viewModelScope.launch { repo.deleteSource(scene, id) }
+    fun reorder(scene: String, ids: List<String>) = viewModelScope.launch { repo.reorderSources(scene, ids) }
     fun move(scene: String, id: String, d: Int) = viewModelScope.launch { repo.moveSource(scene, id, d) }
 }

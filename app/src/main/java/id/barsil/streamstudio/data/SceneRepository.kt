@@ -30,7 +30,9 @@ data class Source(
     /** Khusus webcam USB: kecerahan -0.5..0.5, kontras 0.5..1.5, saturasi 0..2, hangat -1..1. */
     val brightness: Float = 0f, val contrast: Float = 1f, val saturation: Float = 1f, val warmth: Float = 0f,
     /** Khusus webcam USB: "" = tanpa LUT, "preset:Nama" = bawaan, selain itu = Uri file .cube / PNG 512x512. */
-    val lut: String = "", val lutStrength: Float = 1f
+    val lut: String = "", val lutStrength: Float = 1f,
+    /** true = posisi dan ukuran dikunci: tidak bisa digeser atau diubah ukurannya. */
+    val locked: Boolean = false
 )
 
 /**
@@ -91,7 +93,8 @@ class SceneRepository(private val ctx: Context) {
         rotation = o.optInt("rotation", 0), mirror = o.optBoolean("mirror", false), flipV = o.optBoolean("flipV", false),
         brightness = o.optDouble("brightness", 0.0).toFloat(), contrast = o.optDouble("contrast", 1.0).toFloat(),
         saturation = o.optDouble("saturation", 1.0).toFloat(), warmth = o.optDouble("warmth", 0.0).toFloat(),
-        lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat())
+        lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat(),
+        locked = o.optBoolean("locked", false))
 
     private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
         JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
@@ -102,7 +105,7 @@ class SceneRepository(private val ctx: Context) {
                 .put("rotation", s.rotation).put("mirror", s.mirror).put("flipV", s.flipV)
                 .put("brightness", s.brightness.toDouble()).put("contrast", s.contrast.toDouble())
                 .put("saturation", s.saturation.toDouble()).put("warmth", s.warmth.toDouble())
-                .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble())
+                .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble()).put("locked", s.locked)
         }))
     }).toString()
 
@@ -157,6 +160,9 @@ class SceneRepository(private val ctx: Context) {
         sc.copy(sources = sc.sources.map { if (it.id == src.id) src else it }) }
     suspend fun deleteSource(sceneId: String, id: String) = mutateScene(sceneId) { sc ->
         sc.copy(sources = sc.sources.filter { it.id != id }) }
+    /** Susun ulang layer sesuai daftar id (urutan pertama = paling bawah). */
+    suspend fun reorderSources(sceneId: String, ids: List<String>) = mutateScene(sceneId) { sc ->
+        sc.copy(sources = sc.sources.sortedBy { ids.indexOf(it.id) }) }
     /** delta +1 = naik satu layer (lebih ke atas), -1 = turun. */
     suspend fun moveSource(sceneId: String, id: String, delta: Int) = mutateScene(sceneId) { sc ->
         val l = sc.sources.toMutableList(); val i = l.indexOfFirst { it.id == id }
@@ -182,8 +188,11 @@ fun Scene.usbSource(): Source? = sources.lastOrNull { it.visible && it.type == S
 /** Ada sumber video apa pun (utama atau webcam) yang bisa disiarkan. */
 fun Scene.hasVideo(): Boolean = mainSource() != null || usbSource() != null
 
+/** Kunci hanya berpengaruh di pratinjau, jadi diabaikan oleh layanan siaran. */
+fun Scene.withoutLocks(): Scene = copy(sources = sources.map { it.copy(locked = false) })
+
 /** Salinan webcam dengan semua pengaturan tampilan di-nol-kan, untuk mengetahui apakah hanya tampilan webcam yang berubah. */
-fun Scene.withoutUsbLook(): Scene = copy(sources = sources.map {
+fun Scene.withoutUsbLook(): Scene = copy(sources = withoutLocks().sources.map {
     if (it.type != SourceType.CAMERA_USB) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, rotation = 0,
         mirror = false, flipV = false, brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f, lut = "", lutStrength = 1f)
 })
