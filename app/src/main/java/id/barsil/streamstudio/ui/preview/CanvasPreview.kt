@@ -50,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.barsil.streamstudio.data.*
+import id.barsil.streamstudio.service.StreamService
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -74,6 +75,8 @@ fun CanvasPreview(
     var hasCam by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     val main = scene.mainSource()
+    val engine by StreamService.previewStream.collectAsState()
+    val live = if (busy) engine else null   // saat siaran: tampilkan hasil siaran langsung dari engine
     // COMPATIBLE (TextureView) supaya frame terakhir bisa dipotret untuk transisi.
     val cameraView = remember {
         PreviewView(ctx).apply {
@@ -87,7 +90,7 @@ fun CanvasPreview(
     val trKey = Triple(scene.id, transition, replay)
     val cover = remember(trKey) {
         val old = last[0]
-        if (old == null || transition == TransitionType.CUT) null
+        if (old == null || transition == TransitionType.CUT || busy) null
         else Cover(old, if (old.mainSource()?.type in CAMERA_TYPES && !busy) cameraView.bitmap else null)
     }
     SideEffect { last[0] = scene }
@@ -117,6 +120,7 @@ fun CanvasPreview(
             val cw = maxWidth; val ch = maxHeight
             // ---- video utama: selalu memenuhi kanvas ----
             when {
+                live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
                 main.type == SourceType.SCREEN -> Hint("Layar HP\n(tampil di siaran, tidak bisa dipratinjau)")
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
@@ -132,7 +136,7 @@ fun CanvasPreview(
                     val usbMode = if (s.type != SourceType.CAMERA_USB || s.id != liveUsbId) 0 else if (busy) 3 else if (!hasCam) 2 else 1
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
                         // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
-                        showWidget = !busy, portrait = portrait, onTap = onTap,
+                        showWidget = !busy, portrait = portrait, onTap = onTap, baked = live != null,
                         usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) })
                 }
             }
@@ -218,7 +222,7 @@ private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
     showWidget: Boolean = false, portrait: Boolean = false, onTap: (String) -> Unit = {},
-    usbMode: Int = 0, onAskCam: () -> Unit = {}
+    usbMode: Int = 0, onAskCam: () -> Unit = {}, baked: Boolean = false
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -263,7 +267,8 @@ private fun OverlayBox(
             }
     }
     Box(base) {
-        when (s.type) {
+        // baked = gambar layer sudah ada di pratinjau siaran; kotak ini hanya untuk geser/ubah ukuran.
+        if (!baked) when (s.type) {
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
             SourceType.VIDEO -> Hint("Video\n(belum didukung di siaran)")

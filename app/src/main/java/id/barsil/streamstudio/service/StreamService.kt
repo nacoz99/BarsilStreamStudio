@@ -185,6 +185,7 @@ class StreamService : Service(), ConnectChecker {
         st.getStreamClient().setReTries(10)
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
         st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
+        previewStream.value = st   // layar boleh menempelkan pratinjau
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
         audioJob = scope.launch {
@@ -482,6 +483,7 @@ class StreamService : Service(), ConnectChecker {
         sceneJob?.cancel(); sceneJob = null
         overlayFilters.clear()
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
+        closePreview()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         stream = null; cameraSource = null
         projection?.stop(); projection = null
@@ -490,11 +492,16 @@ class StreamService : Service(), ConnectChecker {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
 
+    private fun closePreview() {
+        previewStream.value = null
+        stream?.let { if (it.isOnPreview) it.stopPreview() }
+    }
+
     override fun onDestroy() {
         stopChat()
         stopWebcam()
         destroyWidgets()
-        scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
+        scope.cancel(); closePreview(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()
     }
 
@@ -506,6 +513,8 @@ class StreamService : Service(), ConnectChecker {
     }
 
     companion object {
+        /** Engine siaran yang sedang berjalan, dipakai layar untuk menampilkan pratinjau langsung. */
+        val previewStream = MutableStateFlow<GenericStream?>(null)
         const val ACTION_STOP = "id.barsil.streamstudio.STOP"
         private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"; private const val EXTRA_CAMERA = "camera"
         /** data = hasil izin rekam layar; null bila tidak diminta atau ditolak. camera = scene memakai kamera. */
