@@ -1,6 +1,8 @@
 package id.barsil.streamstudio.ui.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +45,11 @@ fun DockPanel(
     action: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel)) {
+    val glass = BarsilColors.current.id == "glass"
+    val shape = RoundedCornerShape(if (glass) 22.dp else 10.dp)
+    val rim = if (glass) Modifier.border(1.dp,
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f))), shape) else Modifier
+    Column(modifier.fillMaxWidth().clip(shape).background(BarsilColors.Panel).then(rim)) {
         Row(Modifier.fillMaxWidth().background(BarsilColors.PanelHigh).heightIn(min = 36.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title.uppercase(), Modifier.weight(1f), color = BarsilColors.Muted,

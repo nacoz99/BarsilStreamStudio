@@ -19,6 +19,8 @@ class Palette(
 
 object BarsilColors {
     val palettes = listOf(
+        Palette("glass", "Glass", false, Color(0xFF0E0E11), Color(0xFF1B1B20), Color(0xFF29292F), Color(0xFF3A3A42),
+            Color(0xFF9D9DA6), Color(0xFFF2F2F5), Color(0xFF8AB4FF), Color(0xFFFFFFFF), Color(0xFFFF5A52)),
         Palette("malam", "Biru malam", false, Color(0xFF0B0F19), Color(0xFF151B29), Color(0xFF1C2438), Color(0xFF263049),
             Color(0xFF8A94A8), Color(0xFFE6EAF2), Color(0xFF3B82F6), Color(0xFF22D3EE), Color(0xFFEF4444)),
         Palette("hitam", "Hitam", false, Color(0xFF000000), Color(0xFF0E0E0F), Color(0xFF18181A), Color(0xFF28282B),

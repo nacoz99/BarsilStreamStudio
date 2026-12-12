@@ -69,7 +69,7 @@ fun BarsilApp() {
         Box(Modifier.fillMaxSize()) {
             // Isi layar memanjang sampai ke tepi bawah (terlihat di belakang bar, seperti Instagram);
             // tiap layar memberi ruang kosong di ujung bawah sebesar LocalBarInset supaya item terakhir tidak tertutup.
-            val barInset = 64.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val barInset = 82.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             CompositionLocalProvider(LocalBarInset provides barInset) {
                 NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding()) {
                     composable("studio") { StudioScreen() }
@@ -81,41 +81,10 @@ fun BarsilApp() {
                     composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
                 }
             }
-            FloatingTabBar(current, Modifier.align(Alignment.BottomCenter)) { t ->
-                nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true }
-            }
-        }
-    }
-}
-
-/** Bar menu melayang ramping: ikon saja, tab aktif menampilkan label. Bisa digeser kiri-kanan bila tidak muat. */
-@Composable
-private fun FloatingTabBar(current: String?, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
-    val tabs = Tab.values()
-    val list = rememberLazyListState()
-    val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && current == "dock") }
-    LaunchedEffect(sel) { if (sel >= 0) list.animateScrollToItem(sel, scrollOffset = -80) }
-    Surface(
-        modifier = modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
-        shape = CircleShape, color = BarsilColors.Panel, shadowElevation = 0.dp, tonalElevation = 0.dp
-    ) {
-        LazyRow(state = list, contentPadding = PaddingValues(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            itemsIndexed(tabs) { i, t ->
-                val on = i == sel
-                val tint by animateColorAsState(if (on) BarsilColors.Cyan else BarsilColors.Muted, label = "tint")
-                val bg by animateColorAsState(if (on) BarsilColors.PanelHigh else Color.Transparent, label = "bg")
-                Row(
-                    Modifier.animateContentSize().height(42.dp).clip(CircleShape).background(bg)
-                        .clickable { onSelect(t) }.padding(horizontal = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(t.icon, t.label, Modifier.size(22.dp), tint = tint)
-                    if (on) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(t.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
+            val tabs = Tab.values()
+            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && current == "dock") }
+            GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
+                nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }
             }
         }
     }
