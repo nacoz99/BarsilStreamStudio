@@ -128,8 +128,9 @@ fun CanvasPreview(
                 live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
                 main.type == SourceType.SCREEN -> {
-                    val mw = main.w.coerceIn(0.05f, 1f); val mh = main.h.coerceIn(0.05f, 1f)
-                    Box(Modifier.offset(cw * main.x.coerceIn(0f, 1f - mw), ch * main.y.coerceIn(0f, 1f - mh))
+                    val mw = main.w.coerceIn(0.05f, main.maxSize); val mh = main.h.coerceIn(0.05f, main.maxSize)
+                    Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset(cw * main.x.coerceIn(main.xRange(mw)), ch * main.y.coerceIn(main.yRange(mh)))
                         .size(cw * mw, ch * mh)) { ScreenLayer(portrait, busy, interactive) }
                 }
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
@@ -268,11 +269,12 @@ private fun OverlayBox(
     val density = LocalDensity.current
     val appCtx = LocalContext.current
     var cur by remember(s) { mutableStateOf(s) }      // nilai lokal selama menggeser; disimpan saat dilepas
-    val w = cur.w.coerceIn(0.05f, 1f); val h = cur.h.coerceIn(0.05f, 1f)
+    val w = cur.w.coerceIn(0.05f, s.maxSize); val h = cur.h.coerceIn(0.05f, s.maxSize)
     val cwPx = with(density) { cw.toPx() }; val chPx = with(density) { ch.toPx() }
 
     var base = Modifier
-        .offset(cw * cur.x.coerceIn(0f, 1f - w), ch * cur.y.coerceIn(0f, 1f - h))
+        .wrapContentSize(Alignment.TopStart, unbounded = true)
+        .offset(cw * cur.x.coerceIn(s.xRange(w)), ch * cur.y.coerceIn(s.yRange(h)))
         .size(cw * w, ch * h)
         .alpha(cur.opacity.coerceIn(0.1f, 1f))
         .border(2.dp, if (interactive && selected && !s.locked) BarsilColors.Cyan else Color.Transparent)
@@ -345,7 +347,14 @@ private fun OverlayBox(
                 .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
                         change.consume()
-                        if (s.type in IMAGE_TYPES || s.type == SourceType.SCREEN) {
+                        if (s.type == SourceType.SCREEN) {
+                            // Persen lebar dan tinggi disamakan supaya layar tidak gepeng.
+                            val old = cur.w.coerceIn(0.05f, s.maxSize)
+                            val size = (old * (1f + (drag.x * cwPx + drag.y * chPx) * old / ((old * cwPx) * (old * cwPx) + (old * chPx) * (old * chPx))))
+                                .coerceIn(0.2f, s.maxSize)
+                            cur = cur.copy(w = size, h = size,
+                                x = cur.x.coerceIn(s.xRange(size)), y = cur.y.coerceIn(s.yRange(size)))
+                        } else if (s.type in IMAGE_TYPES) {
                             // Proporsional supaya gambar tidak gepeng: tarikan diproyeksikan ke diagonal kotak.
                             val ow = cur.w.coerceIn(0.05f, 1f); val oh = cur.h.coerceIn(0.05f, 1f)
                             val pw = ow * cwPx; val ph = oh * chPx
@@ -372,13 +381,13 @@ private fun LiveWidget(url: String, s: Source, portrait: Boolean) {
 
 /** Geser sejauh (dx, dy) lalu perbesar [zoom] kali dari titik tengah; tetap di dalam kanvas. */
 private fun Source.moved(dx: Float, dy: Float, zoom: Float): Source {
-    val ow = w.coerceIn(0.05f, 1f); val oh = h.coerceIn(0.05f, 1f)
-    val lo = maxOf(0.05f / ow, 0.05f / oh); val hi = minOf(1f / ow, 1f / oh)
+    val ow = w.coerceIn(0.05f, maxSize); val oh = h.coerceIn(0.05f, maxSize)
+    val lo = maxOf(0.05f / ow, 0.05f / oh); val hi = minOf(maxSize / ow, maxSize / oh)
     val k = zoom.coerceIn(minOf(lo, hi), hi)
-    val nw = (ow * k).coerceIn(0.05f, 1f); val nh = (oh * k).coerceIn(0.05f, 1f)
+    val nw = (ow * k).coerceIn(0.05f, maxSize); val nh = (oh * k).coerceIn(0.05f, maxSize)
     return copy(w = nw, h = nh,
-        x = (x + dx - (nw - ow) / 2).coerceIn(0f, 1f - nw),
-        y = (y + dy - (nh - oh) / 2).coerceIn(0f, 1f - nh))
+        x = (x + dx - (nw - ow) / 2).coerceIn(xRange(nw)),
+        y = (y + dy - (nh - oh) / 2).coerceIn(yRange(nh)))
 }
 
 val IMAGE_TYPES = setOf(SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY)

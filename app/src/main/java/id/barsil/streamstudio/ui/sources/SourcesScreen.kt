@@ -182,7 +182,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
                 portraitHeight = if (big) maxHeight else 300.dp)
         }
-        val picked = scene.sources.firstOrNull { it.id == expanded && it.visible && it.type !in MAIN_VIDEO_TYPES }
+        val picked = scene.sources.firstOrNull { it.id == expanded && it.visible }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
@@ -192,8 +192,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
             }
             picked?.takeIf { !it.locked }?.let { p ->
-                val cx = (1f - p.w.coerceIn(0.05f, 1f)) / 2
-                val cy = (1f - p.h.coerceIn(0.05f, 1f)) / 2
+                val cx = (1f - p.w.coerceIn(0.05f, p.maxSize)) / 2
+                val cy = (1f - p.h.coerceIn(0.05f, p.maxSize)) / 2
                 Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text("TENGAH") }
                 OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Icon(Icons.Default.SwapHoriz, "Tengah mendatar") }
                 OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, "Tengah tegak") }
@@ -216,7 +216,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(target.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (target.type !in MAIN_VIDEO_TYPES) SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
+                            SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
                                 vm.update(scene.id, target.copy(locked = !target.locked)) }
                             SmallIcon(if (target.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
                                 vm.update(scene.id, target.copy(visible = !target.visible)) }
@@ -257,7 +257,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                 Text(if (src.visible) src.type.label else "${src.type.label} · disembunyikan",
                                     color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                             }
-                            if (src.type !in MAIN_VIDEO_TYPES) SmallIcon(
+                            SmallIcon(
                                 if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
                                 vm.update(scene.id, src.copy(locked = !src.locked)) }
                             SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
@@ -417,23 +417,30 @@ private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, 
 private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit,
                          portrait: Boolean, onPickLut: () -> Unit) {
     var o by remember(src) { mutableStateOf(src) }
-    @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source) {
+    @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source, hi: Float = 1f) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
         Slider(v, { o = set(it) }, enabled = label == "Opacity" || !src.locked,
-            valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
+            valueRange = lo..hi, onValueChangeFinished = { onCommit(o) })
     }
     if (src.type == SourceType.SCREEN) {
         Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
-            Text("Perkecil dulu, lalu seret layar di pratinjau ke tempat yang diinginkan. Sisa kanvas berwarna hitam.",
+            Text(if (src.locked) "Terkunci: tekan ikon gembok untuk menggeser lagi."
+                else "Seret layar di pratinjau untuk memindah, cubit untuk memperbesar atau memperkecil. Bagian kosong berwarna hitam.",
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            // Lebar dan tinggi selalu sama besar persennya, supaya layar tidak gepeng.
-            row("Ukuran", o.w, 0.2f) { v ->
-                val cx = o.x + o.w / 2; val cy = o.y + o.h / 2
-                o.copy(w = v, h = v, x = (cx - v / 2).coerceIn(0f, 1f - v), y = (cy - v / 2).coerceIn(0f, 1f - v))
-            }
-            row("Posisi X", o.x, 0f) { o.copy(x = it.coerceAtMost(1f - o.w)) }
-            row("Posisi Y", o.y, 0f) { o.copy(y = it.coerceAtMost(1f - o.h)) }
-            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }) { Text("PENUHI KANVAS") }
+            val size = o.w.coerceIn(0.2f, src.maxSize)
+            val xr = src.xRange(size)
+            val px = o.x.coerceIn(xr); val py = o.y.coerceIn(xr)
+            // Lebar dan tinggi selalu sama persennya, supaya layar tidak gepeng. Titik tengah tetap di tempat.
+            row("Ukuran", size, 0.2f, { v ->
+                val r = src.xRange(v)
+                o.copy(w = v, h = v, x = (o.x + (o.w - v) / 2).coerceIn(r), y = (o.y + (o.h - v) / 2).coerceIn(r))
+            }, src.maxSize)
+            // Posisi 0% = paling kiri/atas, 100% = paling kanan/bawah.
+            fun part(v: Float) = (v - xr.start) / (xr.endInclusive - xr.start)
+            fun back(t: Float) = xr.start + t * (xr.endInclusive - xr.start)
+            row("Geser kiri-kanan", part(px), 0f, { o.copy(x = back(it)) })
+            row("Geser atas-bawah", part(py), 0f, { o.copy(y = back(it)) })
+            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text("KEMBALIKAN PENUH") }
         }
         return
     }

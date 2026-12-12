@@ -194,6 +194,14 @@ fun normalizeWidgetUrl(raw: String): String? {
 }
 
 /** Sumber video utama siaran = source Screen/Kamera HP yang tampil dan paling atas di scene (selalu memenuhi kanvas). */
+/*
+ * Layar HP boleh lebih besar dari kanvas (sampai 2x) dan keluar sebagian dari tepinya, supaya tetap bisa digeser
+ * walau ukurannya penuh (layar lanskap di kanvas potret hanya mengisi bagian tengah). Source lain harus di dalam kanvas.
+ */
+val Source.maxSize: Float get() = if (type == SourceType.SCREEN) 2f else 1f
+fun Source.xRange(width: Float) = if (type == SourceType.SCREEN) -width / 2..1f - width / 2 else 0f..maxOf(0f, 1f - width)
+fun Source.yRange(height: Float) = xRange(height)
+
 val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 fun Scene.mainSource(): Source? = sources.lastOrNull { it.visible && it.type in MAIN_VIDEO_TYPES }
 /** Webcam USB berupa layer yang bisa digeser/diubah ukuran. Yang dipakai: yang tampil dan paling atas. */

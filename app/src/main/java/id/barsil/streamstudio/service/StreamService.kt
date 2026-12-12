@@ -316,7 +316,7 @@ class StreamService : Service(), ConnectChecker {
             updateCameraColor(main)
         }
         // Layar HP yang digeser/diperkecil: digambar di dalam kotaknya, sisanya hitam (juga filter paling bawah).
-        scene.mainSource()?.takeIf { mainKind == 1 && (it.w < 1f || it.h < 1f) }?.let { main ->
+        scene.mainSource()?.takeIf { mainKind == 1 && (it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f) }?.let { main ->
             val f = CameraColorFilterRender()
             attach(f); place(f, main.copy(opacity = 1f))
         }
