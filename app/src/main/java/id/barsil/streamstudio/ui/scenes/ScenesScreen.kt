@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.Scene
+import id.barsil.streamstudio.data.TRANSITION_DURATIONS
+import id.barsil.streamstudio.data.TransitionType
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
 @Composable
@@ -31,7 +33,15 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah")
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TransitionPicker(s.transition) { vm.transition(it) }
+        if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Durasi", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+            TRANSITION_DURATIONS.forEach { ms ->
+                FilterChip(s.transitionMs == ms, { vm.transitionMs(ms) }, { Text("${ms / 1000f} dtk") })
+            }
+        }
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(s.scenes, key = { it.id }) { sc ->
                 val active = sc.id == s.activeId
                 var menu by remember { mutableStateOf(false) }
@@ -54,7 +64,7 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
                 }
             }
         }
-        Text("Ketuk scene untuk memilihnya. Pengaruhnya ke siaran dibuat di Tahap 4c.",
+        Text("Ketuk scene untuk memilihnya. Saat siaran, pergantian memakai transisi di atas.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 

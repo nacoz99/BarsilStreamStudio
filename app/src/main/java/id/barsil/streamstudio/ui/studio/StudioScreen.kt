@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import id.barsil.streamstudio.ui.scenes.TransitionPicker
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,7 +68,7 @@ fun StudioScreen() {
     val dur = state.startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("BARSIL STREAM STUDIO", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
             Spacer(Modifier.weight(1f))
@@ -80,6 +83,7 @@ fun StudioScreen() {
                 }
             }
         }
+        scenes?.let { s -> TransitionPicker(s.transition) { t -> scope.launch { sceneRepo.setTransition(t) } } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))

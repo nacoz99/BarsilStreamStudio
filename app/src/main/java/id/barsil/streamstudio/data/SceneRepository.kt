@@ -23,18 +23,29 @@ data class Source(
     val opacity: Float = 1f, val text: String = "", val uri: String = ""
 )
 data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
-data class SceneState(val scenes: List<Scene>, val activeId: String)
+enum class TransitionType(val label: String) {
+    CUT("Cut"), FADE("Fade"), FADE_BLACK("Fade hitam"), FLASH("Kilat"),
+    SLIDE_LEFT("Geser kiri"), SLIDE_UP("Geser atas"), ZOOM("Zoom")
+}
+val TRANSITION_DURATIONS = listOf(200, 400, 700, 1000)
+data class SceneState(
+    val scenes: List<Scene>, val activeId: String,
+    val transition: TransitionType = TransitionType.FADE, val transitionMs: Int = 400
+)
 
 class SceneRepository(private val ctx: Context) {
     private val kScenes = stringPreferencesKey("scenes")
     private val kActive = stringPreferencesKey("active")
+    private val kTransition = stringPreferencesKey("transition")
+    private val kTransitionMs = intPreferencesKey("transition_ms")
 
     val state: Flow<SceneState> = ctx.sceneStore.data.map { read(it) }
 
     private fun read(p: Preferences): SceneState {
         val list = p[kScenes]?.let(::parse).orEmpty().ifEmpty { listOf(Scene("default", "Scene 1")) }
         val active = p[kActive]?.takeIf { id -> list.any { it.id == id } } ?: list.first().id
-        return SceneState(list, active)
+        val t = runCatching { TransitionType.valueOf(p[kTransition] ?: "") }.getOrDefault(TransitionType.FADE)
+        return SceneState(list, active, t, p[kTransitionMs] ?: 400)
     }
 
     private fun parse(json: String): List<Scene> = runCatching {
@@ -70,6 +81,9 @@ class SceneRepository(private val ctx: Context) {
 
     private fun clean(name: String) = name.trim().take(40)
     private fun newId() = UUID.randomUUID().toString()
+
+    suspend fun setTransition(t: TransitionType) { ctx.sceneStore.edit { it[kTransition] = t.name } }
+    suspend fun setTransitionMs(ms: Int) { ctx.sceneStore.edit { it[kTransitionMs] = ms } }
 
     // ---- Scene ----
     suspend fun add(name: String) { val n = clean(name); if (n.isNotEmpty())

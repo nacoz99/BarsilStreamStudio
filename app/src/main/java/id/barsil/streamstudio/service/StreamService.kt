@@ -58,6 +58,10 @@ class StreamService : Service(), ConnectChecker {
     private var sizeInfo = ""
     private var outW = 1280
     private var outH = 720
+    private var outFps = 30
+    private var flipX = false
+    private var flipY = false
+    private val overlayFilters = mutableListOf<com.pedro.encoder.input.gl.render.filters.BaseFilterRender>()
     /** Widget web dipertahankan saat scene diterapkan ulang supaya halaman tidak dimuat dari awal. */
     private val widgets = mutableMapOf<String, WebWidget>()
     private val micEffect = LevelEffect { AudioLevels.mic.value = it }
@@ -105,6 +109,10 @@ class StreamService : Service(), ConnectChecker {
         cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
         outW = if (s.portrait) h else w
         outH = if (s.portrait) w else h
+        outFps = s.fps
+        // Rotasi 180 dan cermin hanya berlaku untuk kamera; rotasi 180 sama dengan membalik kedua sumbu.
+        flipX = !isScreen && (s.rotate180 != s.mirror)
+        flipY = !isScreen && s.rotate180
         sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
         val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource().apply { setAudioEffect(micEffect) }).apply {
@@ -157,8 +165,22 @@ class StreamService : Service(), ConnectChecker {
         }
         // Berpindah scene / mengubah source saat live.
         sceneJob = scope.launch {
-            repo.state.map { x -> x.scenes.first { it.id == x.activeId } }
-                .distinctUntilChanged().drop(1).collect { applySceneLive(it) }
+            var shownId = scene.id
+            repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId } }
+                .drop(1).collectLatest { x ->
+                    val next = x.scenes.first { it.id == x.activeId }
+                    val changed = next.id != shownId
+                    val gl = stream?.getGlInterface() ?: return@collectLatest
+                    if (changed && x.transition != TransitionType.CUT && canApply(next)) {
+                        SceneTransition(gl, outFps, flipX, flipY).run(x.transition, x.transitionMs) {
+                            shownId = next.id
+                            applySceneLive(next)
+                        }
+                    } else {
+                        shownId = next.id
+                        applySceneLive(next)
+                    }
+                }
         }
     }
 
@@ -172,19 +194,31 @@ class StreamService : Service(), ConnectChecker {
         return best.width to best.height
     }
 
-    private fun applySceneLive(scene: Scene) {
+    /** Jenis sumber video (layar atau kamera) tidak bisa ditukar di tengah siaran. */
+    private fun canApply(scene: Scene): Boolean {
+        val main = scene.mainSource() ?: return false
+        return (main.type == SourceType.SCREEN) == mainIsScreen
+    }
+
+    /** Mengembalikan perkiraan waktu (ms) sampai tampilan scene baru siap. */
+    private fun applySceneLive(scene: Scene): Long {
         val main = scene.mainSource()
-        val isScreen = main?.type == SourceType.SCREEN
-        if (main == null || isScreen != mainIsScreen) {
+        if (main == null || !canApply(scene)) {
             note("Scene \"${scene.name}\" memakai sumber video berbeda dari siaran ini. Overlay tidak diubah. Hentikan lalu mulai siaran lagi untuk memakainya.")
-            return
+            return 0
         }
-        if (!isScreen) {
+        var cameraWait = 0L
+        if (main.type != SourceType.SCREEN) {
             val wantFront = main.type == SourceType.CAMERA_FRONT
-            cameraSource?.let { if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) it.switchCamera() }
+            cameraSource?.let {
+                if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); cameraWait = 500L }
+            }
         }
+        val changes = overlayFilters.size
         applyOverlays(scene)
         note(null)
+        // Library memasang/melepas satu filter per frame.
+        return cameraWait + (changes + overlayFilters.size + 2) * 1000L / outFps.coerceAtLeast(1)
     }
 
     private fun note(msg: String?) {
@@ -195,7 +229,13 @@ class StreamService : Service(), ConnectChecker {
     /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
     private fun applyOverlays(scene: Scene) {
         val gl = stream?.getGlInterface() ?: return
-        gl.clearFilters()
+        // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
+        overlayFilters.forEach { gl.removeFilter(it) }
+        overlayFilters.clear()
+        fun attach(f: com.pedro.encoder.input.gl.render.filters.BaseFilterRender) {
+            gl.addFilter(overlayFilters.size, f)
+            overlayFilters.add(f)
+        }
         val used = mutableSetOf<String>()
         widgets.values.forEach { it.onFrame = null }
         scene.sources.filter { it.visible }.forEach { src ->
@@ -203,11 +243,11 @@ class StreamService : Service(), ConnectChecker {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
                     val bmp = if (src.uri.isEmpty()) null else loadBitmap(src.uri)
                     if (bmp != null) ImageObjectFilterRender().also {
-                        gl.addFilter(it); it.setImage(bmp); place(it, src)
+                        attach(it); it.setImage(bmp); place(it, src)
                     }
                 }
                 SourceType.TEXT -> if (src.text.isNotBlank()) TextObjectFilterRender().also {
-                    gl.addFilter(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
+                    attach(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
                 }
                 SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
                     val ww = (src.w * outW).toInt().coerceIn(64, 1280)
@@ -215,7 +255,7 @@ class StreamService : Service(), ConnectChecker {
                     val key = "${src.id}|$url|$ww|$wh"
                     used += key
                     val filter = ImageObjectFilterRender()
-                    gl.addFilter(filter); place(filter, src)
+                    attach(filter); place(filter, src)
                     widgets.getOrPut(key) { WebWidget(this, url, ww, wh) }.onFrame = { filter.setImage(it) }
                 }
                 else -> {}   // Video: belum didukung; Screen/Kamera ditangani sebagai sumber utama
@@ -297,6 +337,7 @@ class StreamService : Service(), ConnectChecker {
         stopChat()
         destroyWidgets()
         sceneJob?.cancel(); sceneJob = null
+        overlayFilters.clear()
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         stream = null; cameraSource = null

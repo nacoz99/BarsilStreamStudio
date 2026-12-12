@@ -15,4 +15,6 @@ class ScenesViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(id: String) = viewModelScope.launch { repo.delete(id) }
     fun duplicate(id: String) = viewModelScope.launch { repo.duplicate(id) }
     fun select(id: String) = viewModelScope.launch { repo.setActive(id) }
+    fun transition(t: TransitionType) = viewModelScope.launch { repo.setTransition(t) }
+    fun transitionMs(ms: Int) = viewModelScope.launch { repo.setTransitionMs(ms) }
 }
