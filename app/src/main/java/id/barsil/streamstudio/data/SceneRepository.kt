@@ -13,7 +13,7 @@ private val Context.sceneStore by preferencesDataStore("barsil_scenes")
 
 enum class SourceType(val label: String) {
     SCREEN("Screen Capture"), CAMERA_FRONT("Front Camera"), CAMERA_BACK("Rear Camera"),
-    IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay")
+    IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay"), BROWSER("Alert / Widget")
 }
 
 /** Posisi/ukuran berupa pecahan layar (0..1). Urutan list = urutan layer (terakhir = paling atas). */
@@ -91,16 +91,18 @@ class SceneRepository(private val ctx: Context) {
     suspend fun setActive(id: String) = mutate { it.copy(activeId = id) }
 
     // ---- Source ----
-    suspend fun addSource(sceneId: String, type: SourceType) = mutateScene(sceneId) { sc ->
+    suspend fun addSource(sceneId: String, type: SourceType, title: String = "", uri: String = "") = mutateScene(sceneId) { sc ->
         val n = sc.sources.count { it.type == type }
         val d = when (type) {
             SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
             SourceType.IMAGE, SourceType.OVERLAY -> floatArrayOf(0.25f, 0.25f, 0.5f, 0.5f)
             SourceType.LOGO -> floatArrayOf(0.03f, 0.04f, 0.18f, 0.18f)
             SourceType.TEXT -> floatArrayOf(0.1f, 0.78f, 0.8f, 0.16f)
+            SourceType.BROWSER -> floatArrayOf(0.15f, 0.05f, 0.7f, 0.5f)
         }
-        val name = if (n == 0) type.label else "${type.label} ${n + 1}"
-        sc.copy(sources = sc.sources + Source(newId(), type, name, x = d[0], y = d[1], w = d[2], h = d[3],
+        val base = title.ifBlank { type.label }
+        val name = if (n == 0) base else "$base ${n + 1}"
+        sc.copy(sources = sc.sources + Source(newId(), type, name, uri = uri, x = d[0], y = d[1], w = d[2], h = d[3],
             text = if (type == SourceType.TEXT) "Teks baru" else ""))
     }
     suspend fun updateSource(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
@@ -113,6 +115,15 @@ class SceneRepository(private val ctx: Context) {
         val j = i + delta
         if (i < 0 || j !in l.indices) sc else { val t = l[i]; l[i] = l[j]; l[j] = t; sc.copy(sources = l) }
     }
+}
+
+/** Link overlay yang boleh dipakai: https dengan nama host. Mengembalikan null kalau tidak valid. */
+fun normalizeWidgetUrl(raw: String): String? {
+    val r = raw.trim()
+    if (r.isEmpty() || r.any { it.isWhitespace() }) return null
+    val full = if ("://" in r) r else "https://$r"
+    val u = android.net.Uri.parse(full)
+    return full.takeIf { u.scheme == "https" && u.host?.contains('.') == true }
 }
 
 /** Sumber video utama siaran = source Screen/Kamera yang tampil dan paling atas di scene. */

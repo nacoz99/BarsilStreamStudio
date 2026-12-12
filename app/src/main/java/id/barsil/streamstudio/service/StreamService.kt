@@ -56,6 +56,10 @@ class StreamService : Service(), ConnectChecker {
     private var sceneJob: Job? = null
     private var mainIsScreen = true
     private var sizeInfo = ""
+    private var outW = 1280
+    private var outH = 720
+    /** Widget web dipertahankan saat scene diterapkan ulang supaya halaman tidak dimuat dari awal. */
+    private val widgets = mutableMapOf<String, WebWidget>()
     private val micEffect = LevelEffect { AudioLevels.mic.value = it }
     private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
     private var audioJob: Job? = null
@@ -99,6 +103,8 @@ class StreamService : Service(), ConnectChecker {
         }
         // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan pilihan resolusi Anda.
         cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
+        outW = if (s.portrait) h else w
+        outH = if (s.portrait) w else h
         sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
         val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource().apply { setAudioEffect(micEffect) }).apply {
@@ -190,6 +196,8 @@ class StreamService : Service(), ConnectChecker {
     private fun applyOverlays(scene: Scene) {
         val gl = stream?.getGlInterface() ?: return
         gl.clearFilters()
+        val used = mutableSetOf<String>()
+        widgets.values.forEach { it.onFrame = null }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
@@ -201,9 +209,24 @@ class StreamService : Service(), ConnectChecker {
                 SourceType.TEXT -> if (src.text.isNotBlank()) TextObjectFilterRender().also {
                     gl.addFilter(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
                 }
-                else -> {}   // Video & Browser: belum didukung; Screen/Kamera ditangani sebagai sumber utama
+                SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
+                    val ww = (src.w * outW).toInt().coerceIn(64, 1280)
+                    val wh = (src.h * outH).toInt().coerceIn(64, 1280)
+                    val key = "${src.id}|$url|$ww|$wh"
+                    used += key
+                    val filter = ImageObjectFilterRender()
+                    gl.addFilter(filter); place(filter, src)
+                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh) }.onFrame = { filter.setImage(it) }
+                }
+                else -> {}   // Video: belum didukung; Screen/Kamera ditangani sebagai sumber utama
             }
         }
+        widgets.keys.filter { it !in used }.forEach { widgets.remove(it)?.destroy() }
+    }
+
+    private fun destroyWidgets() {
+        widgets.values.forEach { it.destroy() }
+        widgets.clear()
     }
 
     private fun place(f: com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, s: Source) {
@@ -272,6 +295,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun shutdown(error: String?) {
         stopChat()
+        destroyWidgets()
         sceneJob?.cancel(); sceneJob = null
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
@@ -284,6 +308,7 @@ class StreamService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         stopChat()
+        destroyWidgets()
         scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()
     }

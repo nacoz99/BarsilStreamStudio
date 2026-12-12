@@ -144,6 +144,9 @@ private fun OverlayBox(
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
             SourceType.VIDEO -> Hint("Video\n(belum didukung di siaran)")
+            SourceType.BROWSER -> Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
+                Text("🔔 ${s.name}", fontSize = 11.sp, color = Color.White)
+            }
             else -> {
                 val bmp by produceState<Bitmap?>(null, s.uri) {
                     value = if (s.uri.isEmpty()) null else withContext(Dispatchers.IO) { loadPreviewBitmap(appCtx, s.uri) }

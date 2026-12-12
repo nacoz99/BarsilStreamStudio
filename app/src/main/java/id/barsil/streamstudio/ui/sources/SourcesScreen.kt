@@ -3,8 +3,19 @@ package id.barsil.streamstudio.ui.sources
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.annotation.SuppressLint
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,7 +31,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.*
@@ -37,6 +47,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val scene = s.scenes.first { it.id == s.activeId }
     var expanded by remember { mutableStateOf<String?>(null) }
     var addDialog by remember { mutableStateOf(false) }
+    var widgetDialog by remember { mutableStateOf(false) }
+    var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
     val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
     val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
@@ -61,47 +73,179 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
         CanvasPreview(scene, portrait = cfg?.portrait == true, busy = streamBusy, interactive = true,
             selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) })
-        if (scene.sources.isEmpty()) Text("Belum ada source di scene ini.", color = BarsilColors.Muted)
+        Text("Ketuk kotak di pratinjau untuk memilih, geser untuk memindah, tarik sudut biru untuk ubah ukuran.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             val shown = scene.sources.asReversed()   // layer teratas di paling atas daftar
             items(shown, key = { it.id }) { src ->
                 val idx = scene.sources.indexOf(src)
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
-                    Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).clickable { expanded = if (expanded == src.id) null else src.id }) {
-                                Text(src.name, style = MaterialTheme.typography.titleSmall)
-                                Text(src.type.label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                val open = expanded == src.id
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
+                    border = if (open) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
+                    Column {
+                        Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(src.type)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
+                                Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (src.visible) src.type.label else "${src.type.label} · disembunyikan",
+                                    color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                             }
                             SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
                                 vm.update(scene.id, src.copy(visible = !src.visible)) }
-                            SmallIcon(Icons.Default.ArrowUpward, "Naik", idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
-                            SmallIcon(Icons.Default.ArrowDownward, "Turun", idx > 0) { vm.move(scene.id, src.id, -1) }
-                            SmallIcon(Icons.Default.Delete, "Hapus") { vm.delete(scene.id, src.id) }
+                            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
+                                Modifier.padding(horizontal = 6.dp), tint = BarsilColors.Muted)
                         }
-                        if (expanded == src.id) SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
-                            picker.launch(arrayOf(if (src.type == SourceType.VIDEO) "video/*" else "image/*")) })
+                        if (open) Column(Modifier.padding(horizontal = 12.dp)) {
+                            SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
+                                picker.launch(arrayOf(if (src.type == SourceType.VIDEO) "video/*" else "image/*")) },
+                                { testUrl = it })
+                            HorizontalDivider(color = BarsilColors.Background)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Urutan layer", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                                SmallIcon(Icons.Default.ArrowUpward, "Naik", idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
+                                SmallIcon(Icons.Default.ArrowDownward, "Turun", idx > 0) { vm.move(scene.id, src.id, -1) }
+                                Spacer(Modifier.weight(1f))
+                                TextButton({ vm.delete(scene.id, src.id) }) { Text("HAPUS", color = BarsilColors.Live) }
+                            }
+                        }
                     }
                 }
             }
         }
-        Text("Ketuk kotak di pratinjau untuk memilih, geser untuk memindah, tarik kotak biru kecil di pojok untuk ubah ukuran.",
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Tambah source") },
-        text = { Column { SourceType.values().forEach { t ->
-            TextButton({ vm.add(scene.id, t); addDialog = false }) { Text(t.label) } } } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Section("Donasi & alert")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BarsilColors.Panel)
+                    .clickable { addDialog = false; widgetDialog = true }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile(SourceType.BROWSER)
+                    Column {
+                        Text("Alert / Widget", style = MaterialTheme.typography.titleSmall)
+                        Text("Tempel link alert, mediashare, target", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Section("Video utama")
+                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)) { vm.add(scene.id, it); addDialog = false }
+                Section("Hiasan")
+                TypeGrid(listOf(SourceType.IMAGE, SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY)) { vm.add(scene.id, it); addDialog = false }
+            }
+        },
         confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text("BATAL") } })
+
+    if (widgetDialog) {
+        var name by remember { mutableStateOf(WIDGET_NAMES.first()) }
+        var link by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(onDismissRequest = { widgetDialog = false }, title = { Text("Alert / Widget") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WIDGET_NAMES.forEach { n -> FilterChip(n == name, { name = n }, { Text(n) }) }
+                    }
+                    OutlinedTextField(link, { link = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Tempel link overlay (https://…)") })
+                    Text("Salin link overlay/widget dari dashboard layanan donasi Anda (yang biasa dipakai di OBS), " +
+                        "bukan link halaman untuk berdonasi. Link ini rahasia, jangan dibagikan.",
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton({
+                val url = normalizeWidgetUrl(link)
+                if (url == null) error = "Link tidak valid. Harus link https."
+                else { vm.add(scene.id, SourceType.BROWSER, name, url); widgetDialog = false }
+            }) { Text("TAMBAH") } },
+            dismissButton = { TextButton({ widgetDialog = false }) { Text("BATAL") } })
+    }
+
+    testUrl?.let { url ->
+        AlertDialog(onDismissRequest = { testUrl = null }, title = { Text("Pratinjau widget") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WidgetTest(url)
+                    Text("Kosong itu normal sampai ada donasi. Kirim alert percobaan dari dashboard layanannya.",
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton({ testUrl = null }) { Text("TUTUP") } })
+    }
+}
+
+private val WIDGET_NAMES = listOf("Alert Donasi", "Mediashare", "Target Donasi", "Running Text", "Widget")
+
+private fun styleOf(t: SourceType): Pair<ImageVector, Color> = when (t) {
+    SourceType.SCREEN -> Icons.Default.PhoneAndroid to Color(0xFF3B82F6)
+    SourceType.CAMERA_FRONT -> Icons.Default.CameraFront to Color(0xFF8B5CF6)
+    SourceType.CAMERA_BACK -> Icons.Default.CameraRear to Color(0xFF6366F1)
+    SourceType.IMAGE -> Icons.Default.Image to Color(0xFF10B981)
+    SourceType.VIDEO -> Icons.Default.Movie to Color(0xFF64748B)
+    SourceType.TEXT -> Icons.Default.TextFields to Color(0xFFF59E0B)
+    SourceType.LOGO -> Icons.Default.Star to Color(0xFFEC4899)
+    SourceType.OVERLAY -> Icons.Default.Layers to Color(0xFF14B8A6)
+    SourceType.BROWSER -> Icons.Default.NotificationsActive to Color(0xFFEF4444)
 }
 
 @Composable
-private fun SmallIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, enabled: Boolean = true, onClick: () -> Unit) =
+private fun IconTile(t: SourceType) {
+    val (icon, color) = styleOf(t)
+    Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.2f)), Alignment.Center) {
+        Icon(icon, null, tint = color)
+    }
+}
+
+@Composable
+private fun Section(text: String) =
+    Text(text, color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+
+@Composable
+private fun TypeGrid(types: List<SourceType>, onPick: (SourceType) -> Unit) {
+    types.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { t ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(BarsilColors.Panel)
+                    .clickable { onPick(t) }.padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconTile(t)
+                    Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WidgetTest(url: String) {
+    AndroidView(
+        factory = { c ->
+            WebView(c).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mediaPlaybackRequiresUserGesture = false
+                setBackgroundColor(0xFF000000.toInt())
+                webViewClient = WebViewClient()
+                loadUrl(url)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(240.dp),
+        onRelease = { it.destroy() })
+}
+
+@Composable
+private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, onClick: () -> Unit) =
     IconButton(onClick, Modifier.size(36.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(20.dp)) }
 
 @Composable
-private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit) {
+private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit) {
     var o by remember(src) { mutableStateOf(src) }
     @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
@@ -126,6 +270,21 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             }
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO ->
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
+            SourceType.BROWSER -> {
+                var link by remember(src.uri) { mutableStateOf(src.uri) }
+                var bad by remember(src.uri) { mutableStateOf(false) }
+                // Disamarkan karena link overlay memuat token rahasia (dan layar bisa sedang disiarkan).
+                OutlinedTextField(link, { link = it; bad = false }, Modifier.fillMaxWidth(), singleLine = true,
+                    isError = bad, label = { Text(if (bad) "Link harus https" else "Link overlay") },
+                    visualTransformation = PasswordVisualTransformation())
+                Row {
+                    TextButton({
+                        val url = normalizeWidgetUrl(link)
+                        if (url == null) bad = true else onCommit(o.copy(uri = url))
+                    }) { Text("SIMPAN LINK") }
+                    TextButton({ onTest(src.uri) }) { Text("PRATINJAU") }
+                }
+            }
             else -> {}
         }
     }
