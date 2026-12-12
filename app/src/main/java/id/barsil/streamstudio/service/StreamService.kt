@@ -102,6 +102,11 @@ class StreamService : Service(), ConnectChecker {
         if (isUsb && !hasUsbCamera()) {
             shutdown("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi."); return
         }
+        if (isUsb) {
+            // Webcam hanya boleh dipakai satu pihak: tandai sibuk dulu supaya pratinjau melepasnya.
+            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menyiapkan webcam…"))
+            delay(1200)
+        }
         val audioRepo = AudioRepository(applicationContext)
         val a0 = audioRepo.settings.first()
         applyAudio(a0)
