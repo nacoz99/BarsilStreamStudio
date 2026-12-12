@@ -114,3 +114,7 @@ class SceneRepository(private val ctx: Context) {
         if (i < 0 || j !in l.indices) sc else { val t = l[i]; l[i] = l[j]; l[j] = t; sc.copy(sources = l) }
     }
 }
+
+/** Sumber video utama siaran = source Screen/Kamera yang tampil dan paling atas di scene. */
+val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
+fun Scene.mainSource(): Source? = sources.lastOrNull { it.visible && it.type in MAIN_VIDEO_TYPES }

@@ -18,20 +18,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import id.barsil.streamstudio.data.SettingsRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudioScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
+    val scenes by sceneRepo.state.collectAsStateWithLifecycle(initialValue = null)
     val state by StreamStateHolder.state.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var wantScreen by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -42,14 +47,21 @@ fun StudioScreen() {
         } else localError = "Izin rekam layar dibatalkan."
     }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res[Manifest.permission.RECORD_AUDIO] == true)
-            capture.launch(ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE).let { (it as MediaProjectionManager).createScreenCaptureIntent() })
-        else localError = "Izin mikrofon diperlukan untuk siaran."
+        when {
+            res[Manifest.permission.RECORD_AUDIO] != true -> localError = "Izin mikrofon diperlukan untuk siaran."
+            !wantScreen && res[Manifest.permission.CAMERA] != true -> localError = "Izin kamera diperlukan untuk scene ini."
+            wantScreen -> capture.launch((ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            else -> {
+                StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
+                ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, 0, null))
+            }
+        }
     }
 
     val busy = state.status != StreamStatus.OFFLINE && state.status != StreamStatus.ERROR
     val live = state.status == StreamStatus.LIVE
     val dur = state.startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
+    val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -59,7 +71,18 @@ fun StudioScreen() {
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
             .background(BarsilColors.Panel), Alignment.Center) {
-            Text(if (busy) "Menyiarkan layar HP Anda" else "Siap menyiarkan layar", color = BarsilColors.Muted)
+            val main = active?.mainSource()
+            Text(if (busy) "Menyiarkan: ${active?.name ?: ""}"
+                 else "Scene: ${active?.name ?: "…"}\nVideo utama: ${main?.type?.label ?: "belum ada (tab Sources)"}",
+                color = BarsilColors.Muted)
+        }
+        scenes?.let { s ->
+            Text("Scene", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                s.scenes.forEach { sc ->
+                    FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
@@ -71,12 +94,20 @@ fun StudioScreen() {
                 localError = null
                 scope.launch {
                     val s = SettingsRepository(ctx).settings.first()
-                    if (s.rtmpUrl.isBlank() || s.streamKey.isBlank()) {
-                        localError = "Isi URL server dan Stream Key di tab Settings dulu."
-                    } else {
-                        val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                        if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
-                        perms.launch(p.toTypedArray())
+                    val ss = sceneRepo.state.first()
+                    val main = ss.scenes.first { it.id == ss.activeId }.mainSource()
+                    when {
+                        s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
+                            localError = "Isi URL server dan Stream Key di tab Settings dulu."
+                        main == null ->
+                            localError = "Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."
+                        else -> {
+                            wantScreen = main.type == SourceType.SCREEN
+                            val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                            if (!wantScreen) p += Manifest.permission.CAMERA
+                            if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
+                            perms.launch(p.toTypedArray())
+                        }
                     }
                 }
             }, Modifier.weight(1f), enabled = !busy) { Text("START STREAM") }

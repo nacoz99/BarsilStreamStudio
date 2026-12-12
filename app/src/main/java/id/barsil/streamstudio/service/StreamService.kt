@@ -4,23 +4,29 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.TextObjectFilterRender
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.input.sources.video.VideoSource
+import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.generic.GenericStream
-import id.barsil.streamstudio.data.SettingsRepository
-import id.barsil.streamstudio.data.StreamSettings
+import id.barsil.streamstudio.data.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.*
 
 enum class StreamStatus { OFFLINE, CONNECTING, LIVE, RECONNECTING, ERROR }
 
@@ -38,11 +44,14 @@ object StreamStateHolder {
     fun update(s: StreamState) { _state.value = s }
 }
 
-/** Foreground Service: menangkap layar + mikrofon lalu mengirim ke server RTMP. */
+/** Foreground Service: menangkap layar/kamera + mikrofon, menempelkan overlay scene, lalu mengirim ke RTMP. */
 class StreamService : Service(), ConnectChecker {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var stream: GenericStream? = null
     private var projection: MediaProjection? = null
+    private var cameraSource: Camera2Source? = null
+    private var sceneJob: Job? = null
+    private var mainIsScreen = true
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -50,9 +59,10 @@ class StreamService : Service(), ConnectChecker {
         if (intent?.action == ACTION_STOP) { shutdown(null); return START_NOT_STICKY }
         val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
-        if (data == null) { shutdown("Izin rekam layar tidak diterima."); return START_NOT_STICKY }
-        ServiceCompat.startForeground(this, 1, notification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        val types = if (data != null)
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        else ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        ServiceCompat.startForeground(this, 1, notification(), types)
         scope.launch {
             val s = SettingsRepository(applicationContext).settings.first()
             try { begin(code, data, s) }
@@ -61,24 +71,108 @@ class StreamService : Service(), ConnectChecker {
         return START_NOT_STICKY
     }
 
-    private fun begin(code: Int, data: Intent, s: StreamSettings) {
+    private suspend fun begin(code: Int, data: Intent?, s: StreamSettings) {
+        val repo = SceneRepository(applicationContext)
+        val ss = repo.state.first()
+        val scene = ss.scenes.first { it.id == ss.activeId }
+        val main = scene.mainSource()
+            ?: run { shutdown("Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."); return }
+
         val h = s.height
-        val w = (h * 16 / 9) and 1.inv()           // sisi panjang, genap
+        val w = (h * 16 / 9) and 1.inv()
         val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource()).apply {
-            getGlInterface().setForceRender(true, s.fps)   // layar statis tetap menghasilkan frame
+            getGlInterface().setForceRender(true, s.fps)
         }
         stream = st
         val ok = st.prepareVideo(w, h, s.videoKbps * 1000, fps = s.fps, rotation = if (s.portrait) 90 else 0) &&
                 st.prepareAudio(44100, true, s.audioKbps * 1000, echoCanceler = true, noiseSuppressor = true)
         if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
-        val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
-            ?: run { shutdown("Gagal mendapat izin rekam layar."); return }
-        projection = mp
-        st.changeVideoSource(ScreenSource(applicationContext, mp))   // harus setelah prepareVideo
+
+        val source: VideoSource = if (main.type == SourceType.SCREEN) {
+            if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
+            val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
+                ?: run { shutdown("Gagal mendapat izin rekam layar."); return }
+            projection = mp
+            ScreenSource(applicationContext, mp)
+        } else {
+            Camera2Source(applicationContext).also {
+                if (main.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
+                cameraSource = it
+            }
+        }
+        mainIsScreen = main.type == SourceType.SCREEN
+        try { st.changeVideoSource(source) }   // harus setelah prepareVideo
+        catch (e: IllegalArgumentException) {
+            shutdown("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain."); return
+        }
+        applyOverlays(scene)
         st.getStreamClient().setReTries(10)
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
         st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
+
+        // Berpindah scene / mengubah source saat live.
+        sceneJob = scope.launch {
+            repo.state.map { x -> x.scenes.first { it.id == x.activeId } }
+                .distinctUntilChanged().drop(1).collect { applySceneLive(it) }
+        }
     }
+
+    private fun applySceneLive(scene: Scene) {
+        val main = scene.mainSource()
+        val isScreen = main?.type == SourceType.SCREEN
+        if (main == null || isScreen != mainIsScreen) {
+            note("Scene \"${scene.name}\" memakai sumber video berbeda dari siaran ini. Overlay tidak diubah. Hentikan lalu mulai siaran lagi untuk memakainya.")
+            return
+        }
+        if (!isScreen) {
+            val wantFront = main.type == SourceType.CAMERA_FRONT
+            cameraSource?.let { if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) it.switchCamera() }
+        }
+        applyOverlays(scene)
+        note(null)
+    }
+
+    private fun note(msg: String?) {
+        val cur = StreamStateHolder.state.value
+        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: "Terhubung"))
+    }
+
+    /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
+    private fun applyOverlays(scene: Scene) {
+        val gl = stream?.getGlInterface() ?: return
+        gl.clearFilters()
+        scene.sources.filter { it.visible }.forEach { src ->
+            when (src.type) {
+                SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
+                    val bmp = if (src.uri.isEmpty()) null else loadBitmap(src.uri)
+                    if (bmp != null) ImageObjectFilterRender().also {
+                        gl.addFilter(it); it.setImage(bmp); place(it, src)
+                    }
+                }
+                SourceType.TEXT -> if (src.text.isNotBlank()) TextObjectFilterRender().also {
+                    gl.addFilter(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
+                }
+                else -> {}   // Video & Browser: belum didukung; Screen/Kamera ditangani sebagai sumber utama
+            }
+        }
+    }
+
+    private fun place(f: com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, s: Source) {
+        f.setScale(s.w * 100f, s.h * 100f)
+        f.setPosition(s.x * 100f, s.y * 100f)
+        f.setAlpha(s.opacity)
+    }
+
+    private fun loadBitmap(uri: String): Bitmap? = runCatching {
+        val u = Uri.parse(uri)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+        contentResolver.openInputStream(u)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
 
     // --- ConnectChecker (bisa dipanggil dari thread lain) ---
     override fun onConnectionStarted(url: String) =
@@ -100,15 +194,19 @@ class StreamService : Service(), ConnectChecker {
     override fun onAuthSuccess() {}
 
     private fun shutdown(error: String?) {
+        sceneJob?.cancel(); sceneJob = null
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
-        stream = null
+        stream = null; cameraSource = null
         projection?.stop(); projection = null
         StreamStateHolder.update(
             if (error == null) StreamState() else StreamState(StreamStatus.ERROR, message = error))
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
 
-    override fun onDestroy() { scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }; projection?.stop(); super.onDestroy() }
+    override fun onDestroy() {
+        scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
+        projection?.stop(); super.onDestroy()
+    }
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java)
@@ -120,8 +218,9 @@ class StreamService : Service(), ConnectChecker {
     companion object {
         const val ACTION_STOP = "id.barsil.streamstudio.STOP"
         private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"
-        fun startIntent(c: Context, code: Int, data: Intent) = Intent(c, StreamService::class.java)
-            .putExtra(EXTRA_CODE, code).putExtra(EXTRA_DATA, data)
+        /** data = hasil izin rekam layar; null untuk scene berbasis kamera. */
+        fun startIntent(c: Context, code: Int, data: Intent?) = Intent(c, StreamService::class.java)
+            .putExtra(EXTRA_CODE, code).apply { if (data != null) putExtra(EXTRA_DATA, data) }
         fun stop(c: Context) { c.startService(Intent(c, StreamService::class.java).setAction(ACTION_STOP)) }
     }
 }
