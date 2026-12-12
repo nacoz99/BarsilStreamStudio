@@ -90,7 +90,8 @@ class WebWidget(
         }
         report()
         web?.loadUrl(url)
-        scope.launch { while (isActive) { capture(); delay(if (tracked) 100 else 300) }   // pratinjau lebih jarang agar menu tidak berat }
+        // Pratinjau digambar lebih jarang agar menu tidak berat.
+        scope.launch { while (isActive) { capture(); delay(if (tracked) 100 else 300) } }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
