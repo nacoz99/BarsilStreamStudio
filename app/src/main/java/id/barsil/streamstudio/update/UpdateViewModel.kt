@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -43,28 +42,26 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Sengaja tidak memakai api.github.com: jatahnya hanya 60 permintaan per jam per alamat IP, dan IP
+    // operator seluler dipakai banyak orang. Halaman releases/latest cukup dibaca alamat pengalihannya.
     private fun fetchLatest(): UpdateState = runCatching {
-        val c = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
-        c.setRequestProperty("Accept", "application/vnd.github+json")
+        val c = URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = false
+        c.requestMethod = "HEAD"
         c.connectTimeout = 10000; c.readTimeout = 10000
-        when (c.responseCode) {
-            404 -> return UpdateState.Error("Belum ada rilis, atau repo bukan public.")
-            403 -> return UpdateState.Error("GitHub membatasi permintaan. Coba lagi nanti.")
-        }
-        val o = JSONObject(c.inputStream.bufferedReader().readText())
-        val code = o.getString("tag_name").removePrefix("build-").toIntOrNull()
-            ?: return UpdateState.Error("Format versi rilis tidak dikenali.")
-        val assets = o.getJSONArray("assets")
-        var url: String? = null
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            if (a.getString("name").endsWith(".apk")) url = a.getString("browser_download_url")
-        }
+        val status = c.responseCode
+        val location = c.getHeaderField("Location").orEmpty()
+        c.disconnect()
         when {
-            code <= currentCode -> UpdateState.UpToDate
-            url == null -> UpdateState.Error("Rilis build $code tidak berisi file APK.")
-            else -> UpdateState.Available(code, url)
+            status == 404 -> return UpdateState.Error("Belum ada rilis, atau repo bukan public.")
+            status == 429 -> return UpdateState.Error("GitHub membatasi permintaan. Coba lagi nanti.")
+            status !in 300..399 -> return UpdateState.Error("GitHub menjawab kode $status. Coba lagi nanti.")
         }
+        val tag = location.substringAfter("/releases/tag/", "")
+        val code = tag.removePrefix("build-").toIntOrNull()
+            ?: return UpdateState.Error("Format versi rilis tidak dikenali.")
+        if (code <= currentCode) UpdateState.UpToDate
+        else UpdateState.Available(code, "https://github.com/$REPO/releases/download/$tag/app-debug.apk")
     }.getOrElse { UpdateState.Error("Gagal memeriksa pembaruan. Periksa koneksi internet.") }
 
     fun downloadAndInstall(a: UpdateState.Available) {
@@ -77,6 +74,7 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
                     val f = File(File(app.cacheDir, "updates").apply { mkdirs() }, "update.apk")
                     val c = URL(a.url).openConnection() as HttpURLConnection
                     c.connectTimeout = 15000; c.readTimeout = 30000
+                    if (c.responseCode != 200) error("HTTP ${c.responseCode}")
                     val total = c.contentLengthLong
                     c.inputStream.use { input ->
                         f.outputStream().use { out ->
