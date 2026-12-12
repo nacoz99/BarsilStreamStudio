@@ -26,6 +26,7 @@ import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.generic.GenericStream
+import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -58,6 +59,7 @@ class StreamService : Service(), ConnectChecker {
     private val micEffect = LevelEffect { AudioLevels.mic.value = it }
     private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
     private var audioJob: Job? = null
+    private var chatJob: Job? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -224,8 +226,10 @@ class StreamService : Service(), ConnectChecker {
     // --- ConnectChecker (bisa dipanggil dari thread lain) ---
     override fun onConnectionStarted(url: String) =
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
-    override fun onConnectionSuccess() =
+    override fun onConnectionSuccess() {
         StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = "Terhubung$sizeInfo"))
+        scope.launch { startChat() }
+    }
     override fun onNewBitrate(bitrate: Long) {
         val cur = StreamStateHolder.state.value
         StreamStateHolder.update(cur.copy(bitrateKbps = (bitrate / 1000).toInt()))
@@ -240,7 +244,34 @@ class StreamService : Service(), ConnectChecker {
     override fun onAuthError() { scope.launch { shutdown("Server menolak login. Periksa stream key.") } }
     override fun onAuthSuccess() {}
 
+    /** Sambungkan chat TikTok yang aktif di layar Koneksi selama siaran berlangsung. */
+    private fun startChat() {
+        if (stream == null || chatJob?.isActive == true) return
+        chatJob = scope.launch {
+            ChatRepository(applicationContext).state
+                .map { c -> c.sources.firstOrNull { it.platform == ChatPlatform.TIKTOK && it.enabled }?.ref }
+                .distinctUntilChanged()
+                .collectLatest { user ->
+                    if (user == null) { TikTokChatHub.stop(); return@collectLatest }
+                    TikTokChatHub.ensure(user, BuildConfig.EULER_API_KEY)
+                    // TikTok bisa belum terbaca "live" di detik-detik awal: coba lagi tiap 30 detik, maksimal 20 kali.
+                    var tries = 0
+                    while (tries < 20) {
+                        delay(30_000)
+                        if (!TikTokChatHub.active) { tries++; TikTokChatHub.ensure(user, BuildConfig.EULER_API_KEY) }
+                    }
+                }
+        }
+    }
+
+    private fun stopChat() {
+        if (chatJob == null) return
+        chatJob?.cancel(); chatJob = null
+        TikTokChatHub.release()
+    }
+
     private fun shutdown(error: String?) {
+        stopChat()
         sceneJob?.cancel(); sceneJob = null
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
@@ -252,6 +283,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     override fun onDestroy() {
+        stopChat()
         scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()
     }

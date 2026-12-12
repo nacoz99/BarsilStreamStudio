@@ -25,7 +25,8 @@ data class TtLine(val id: Long, val user: String, val text: String)
  */
 class TikTokLiveClient(
     private val onStatus: (String) -> Unit,
-    private val onChat: (user: String, text: String) -> Unit
+    private val onChat: (user: String, text: String) -> Unit,
+    private val onEnd: () -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
@@ -70,7 +71,9 @@ class TikTokLiveClient(
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = status(gen, closeText(code, reason))
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                status(gen, closeText(code, reason)); ended(gen)
+            }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val code = response?.code
@@ -80,7 +83,7 @@ class TikTokLiveClient(
                     null -> "Gagal tersambung: ${t.message ?: "tidak ada koneksi internet"}"
                     else -> "Gagal tersambung (kode $code)."
                 }
-                status(gen, msg)
+                status(gen, msg); ended(gen)
             }
         })
     }
@@ -92,6 +95,7 @@ class TikTokLiveClient(
     }
 
     private fun status(gen: Int, s: String) { main.post { if (gen == generation) onStatus(s) } }
+    private fun ended(gen: Int) { main.post { if (gen == generation) onEnd() } }
     private fun emit(gen: Int, u: String, t: String) { chats++; main.post { if (gen == generation) onChat(u, t) } }
     private fun report(gen: Int) {
         val extra = if (chats == 0 && frames >= 1) " · frame pertama: ${firstHex ?: "-"}" else ""

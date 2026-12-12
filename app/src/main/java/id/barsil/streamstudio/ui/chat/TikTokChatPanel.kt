@@ -1,6 +1,12 @@
 package id.barsil.streamstudio.ui.chat
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalContext
+import id.barsil.streamstudio.service.ChatOverlayService
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,39 +20,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import id.barsil.streamstudio.BuildConfig
-import id.barsil.streamstudio.data.TikTokLiveClient
-import id.barsil.streamstudio.data.TtLine
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.barsil.streamstudio.data.TikTokChatHub
+import id.barsil.streamstudio.service.StreamStateHolder
+import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
 /** Daftar chat TikTok bawaan (tanpa WebView), disambungkan lewat username. */
 @Composable
-fun TikTokChatPanel(uniqueId: String, reloadTick: Int) {
-    val apiKey = BuildConfig.EULER_API_KEY
-    val lines = remember(uniqueId) { mutableStateListOf<TtLine>() }
-    var status by remember(uniqueId) { mutableStateOf("") }
+fun TikTokChatPanel(uniqueId: String) {
+    val lines by TikTokChatHub.lines.collectAsStateWithLifecycle()
+    val status by TikTokChatHub.status.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    DisposableEffect(uniqueId, reloadTick) {
-        var client: TikTokLiveClient? = null
-        if (apiKey.isBlank()) {
-            status = "API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY)."
-        } else {
-            var seq = lines.size.toLong()
-            val c = TikTokLiveClient(
-                onStatus = { status = it },
-                onChat = { u, t ->
-                    lines.add(TtLine(seq++, u, t))
-                    while (lines.size > 300) lines.removeAt(0)
-                }
-            )
-            c.connect(uniqueId, apiKey)
-            client = c
+    DisposableEffect(uniqueId) {
+        TikTokChatHub.ensure(uniqueId, BuildConfig.EULER_API_KEY)
+        onDispose {
+            // Saat tidak sedang siaran, putuskan supaya kuota tidak terpakai.
+            val s = StreamStateHolder.state.value.status
+            if (s == StreamStatus.OFFLINE || s == StreamStatus.ERROR) TikTokChatHub.release()
         }
-        onDispose { client?.close() }
     }
-    LaunchedEffect(lines.size) { if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex) }
+    LaunchedEffect(lines.lastOrNull()?.id) { if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex) }
+
+    val ctx = LocalContext.current
+    val floating by ChatOverlayService.running.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
+        OutlinedButton({
+            when {
+                floating -> ChatOverlayService.stop(ctx)
+                Settings.canDrawOverlays(ctx) -> ChatOverlayService.start(ctx)
+                else -> {
+                    Toast.makeText(ctx, "Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
+                        Toast.LENGTH_LONG).show()
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                }
+            }
+        }, Modifier.fillMaxWidth()) { Text(if (floating) "Tutup chat melayang" else "Tampilkan chat melayang") }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         }

@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <application android:label="BARSIL STREAM STUDIO" android:theme="@style/Theme.Barsil"
         android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"
@@ -26,5 +28,7 @@
         </provider>
         <service android:name=".service.StreamService" android:exported="false"
             android:foregroundServiceType="mediaProjection|camera|microphone"/>
+        <service android:name=".service.ChatOverlayService" android:exported="false"
+            android:foregroundServiceType="dataSync"/>
     </application>
 </manifest>

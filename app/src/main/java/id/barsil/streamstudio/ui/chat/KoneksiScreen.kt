@@ -34,6 +34,8 @@ private val ROWS = listOf(
     PlatformRow(ChatPlatform.TWITCH, "TW", "Twitch", Color(0xFF9146FF), Color.White)
 )
 
+internal fun platformColor(p: ChatPlatform): Color = ROWS.firstOrNull { it.p == p }?.color ?: BarsilColors.Panel
+
 @Composable
 fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()

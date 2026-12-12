@@ -10,10 +10,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.ChatPlatform
+import id.barsil.streamstudio.data.TikTokChatHub
 import id.barsil.streamstudio.data.chatUrl
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
@@ -32,14 +35,20 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
             Text("Dock Chat", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))
             if (current != null) {
                 if (current.platform != ChatPlatform.TIKTOK) TextButton({ desktop = !desktop }) { Text(if (desktop) "Mobile" else "Desktop") }
-                IconButton({ reload++ }) { Icon(Icons.Default.Refresh, "Muat ulang") }
+                IconButton({
+                    if (current.platform == ChatPlatform.TIKTOK) TikTokChatHub.reconnect(current.ref, BuildConfig.EULER_API_KEY)
+                    else reload++
+                }) { Icon(Icons.Default.Refresh, "Muat ulang") }
             }
         }
         if (enabled.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 enabled.forEach { src ->
                     FilterChip(src.platform == current?.platform, { vm.select(src.platform) },
-                        { Text(src.platform.label.substringBefore(" (")) })
+                        { Text(src.platform.label.substringBefore(" (")) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = platformColor(src.platform),
+                            selectedLabelColor = if (src.platform == ChatPlatform.KICK) Color.Black else Color.White))
                 }
             }
         }
@@ -47,7 +56,7 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
             when {
                 current == null -> Text("Belum ada koneksi aktif. Atur dan aktifkan akun di layar Koneksi.",
                     color = BarsilColors.Muted, modifier = Modifier.align(Alignment.Center).padding(24.dp))
-                current.platform == ChatPlatform.TIKTOK -> TikTokChatPanel(current.ref, reload)
+                current.platform == ChatPlatform.TIKTOK -> TikTokChatPanel(current.ref)
                 else -> ChatWebView(chatUrl(current.platform, current.ref), reload, desktop)
             }
         }
