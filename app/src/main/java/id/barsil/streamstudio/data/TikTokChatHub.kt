@@ -13,11 +13,24 @@ object TikTokChatHub {
     private val _status = MutableStateFlow("")
     val status: StateFlow<String> = _status
 
+    private val _viewers = MutableStateFlow<Int?>(null)
+    /** Jumlah penonton terakhir dari TikTok; null bila belum ada data atau koneksi putus. */
+    val viewers: StateFlow<Int?> = _viewers
+    private val _peak = MutableStateFlow(0)
+    /** Penonton tertinggi sejak akun ini mulai dipantau. */
+    val peak: StateFlow<Int> = _peak
+
     private var user: String? = null
     private var seq = 0L
+    private val _active = MutableStateFlow(false)
+    val activeFlow: StateFlow<Boolean> = _active
     /** true selama sedang menyambung atau tersambung. */
-    var active = false
-        private set
+    var active: Boolean
+        get() = _active.value
+        private set(v) { _active.value = v }
+
+    /** true bila pengguna menekan Pantau di layar Koneksi; koneksi tidak diputus oleh layar lain. */
+    var monitoring = false
 
     /** true selama jendela chat melayang tampil; koneksi jangan diputus oleh layar lain. */
     var overlayOn = false
@@ -25,13 +38,14 @@ object TikTokChatHub {
     private val client = TikTokLiveClient(
         onStatus = { _status.value = it },
         onChat = { u, t -> _lines.value = (_lines.value + TtLine(seq++, u, t)).takeLast(300) },
-        onEnd = { active = false }
+        onEnd = { active = false; _viewers.value = null },
+        onViewers = { n -> _viewers.value = n; if (n > _peak.value) _peak.value = n }
     )
 
     /** Menyambung bila belum tersambung ke akun ini. Riwayat chat dihapus hanya kalau akunnya ganti. */
     fun ensure(uniqueId: String, apiKey: String) {
         if (active && user == uniqueId) return
-        if (user != uniqueId) { _lines.value = emptyList(); user = uniqueId }
+        if (user != uniqueId) { _lines.value = emptyList(); _viewers.value = null; _peak.value = 0; user = uniqueId }
         if (apiKey.isBlank()) {
             _status.value = "API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY)."
             return
@@ -47,10 +61,18 @@ object TikTokChatHub {
 
     /** Dipanggil saat layar chat ditutup atau siaran selesai. */
     fun release() {
-        if (!overlayOn) stop()
+        if (!overlayOn && !monitoring) stop()
+    }
+
+    /** Berhenti memantau dari layar Koneksi. Puncak penonton direset untuk sesi berikutnya. */
+    fun stopMonitoring() {
+        monitoring = false
+        _peak.value = 0
+        stop()
     }
 
     fun stop() {
+        _viewers.value = null
         if (!active) return
         client.close()
         active = false

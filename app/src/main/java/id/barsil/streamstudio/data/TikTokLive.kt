@@ -26,7 +26,8 @@ data class TtLine(val id: Long, val user: String, val text: String)
 class TikTokLiveClient(
     private val onStatus: (String) -> Unit,
     private val onChat: (user: String, text: String) -> Unit,
-    private val onEnd: () -> Unit
+    private val onEnd: () -> Unit,
+    private val onViewers: (Int) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
@@ -57,7 +58,10 @@ class TikTokLiveClient(
                 val b = bytes.toByteArray()
                 if (firstHex == null) firstHex = b.take(16).joinToString("") { "%02x".format(it) }
                 Pb.scanMessages(b) { method, payload ->
-                    if (method == "WebcastChatMessage") parseChat(payload)?.let { (u, t) -> emit(gen, u, t) }
+                    when (method) {
+                        "WebcastChatMessage" -> parseChat(payload)?.let { (u, t) -> emit(gen, u, t) }
+                        "WebcastRoomUserSeqMessage" -> parseViewers(payload)?.let { v -> viewers(gen, v) }
+                    }
                 }
                 report(gen)
             }
@@ -95,6 +99,7 @@ class TikTokLiveClient(
     }
 
     private fun status(gen: Int, s: String) { main.post { if (gen == generation) onStatus(s) } }
+    private fun viewers(gen: Int, n: Int) { main.post { if (gen == generation) onViewers(n) } }
     private fun ended(gen: Int) { main.post { if (gen == generation) onEnd() } }
     private fun emit(gen: Int, u: String, t: String) { chats++; main.post { if (gen == generation) onChat(u, t) } }
     private fun report(gen: Int) {
@@ -115,6 +120,13 @@ class TikTokLiveClient(
         4555 -> "Batas waktu koneksi 8 jam tercapai. Tekan muat ulang."
         4556, 4557 -> "Server tidak bisa mengambil data live dari TikTok (kode $code). Coba lagi nanti."
         else -> "Koneksi putus (kode $code${if (reason.isNotBlank()) ", $reason" else ""})."
+    }
+
+    /** Jumlah penonton saat ini: field 3 (varint) pada WebcastRoomUserSeqMessage. */
+    private fun parseViewers(payload: ByteArray): Int? {
+        val f = Pb.parse(payload) ?: return null
+        val v = f.firstOrNull { it.num == 3 && it.wire == 0 }?.v ?: return null
+        return v.takeIf { it in 0..100_000_000L }?.toInt()
     }
 
     private fun parseChat(payload: ByteArray): Pair<String, String>? {
