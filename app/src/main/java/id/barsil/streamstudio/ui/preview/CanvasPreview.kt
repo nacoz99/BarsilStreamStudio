@@ -314,7 +314,8 @@ private fun OverlayBox(
         if (!baked) when (s.type) {
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
-            SourceType.VIDEO -> VideoThumb(s)
+            // showWidget = tidak sedang siaran: video boleh diputar di sini.
+            SourceType.VIDEO -> if (showWidget && s.uri.isNotEmpty()) VideoLive(s) else VideoThumb(s)
             SourceType.CAMERA_USB -> when (usbMode) {
                 1 -> UsbCameraLayer(s)
                 2 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Button(onAskCam) { Text("Aktifkan pratinjau webcam", fontSize = 11.sp) } }

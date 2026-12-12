@@ -2,9 +2,11 @@ package id.barsil.streamstudio.ui.preview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,9 +19,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import id.barsil.streamstudio.data.Source
+import id.barsil.streamstudio.service.VideoPlayer
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.sqrt
 
@@ -65,7 +70,7 @@ private fun keyed(src: Bitmap, s: Source): Bitmap {
     return Bitmap.createBitmap(px, src.width, src.height, Bitmap.Config.ARGB_8888)
 }
 
-/** Pratinjau layer video: gambar diam dengan chroma key. Videonya sendiri bergerak di siaran. */
+/** Gambar diam dengan chroma key, dipakai saat video tidak boleh diputar (siaran, transisi). */
 @Composable
 fun VideoThumb(s: Source) {
     val ctx = LocalContext.current
@@ -80,5 +85,59 @@ fun VideoThumb(s: Source) {
     if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     else Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.3f)), Alignment.Center) {
         Text(if (s.uri.isEmpty()) "${s.name}\n(pilih video)" else s.name, fontSize = 10.sp, color = Color.White)
+    }
+}
+
+/**
+ * Video yang benar-benar diputar di pratinjau. Tanpa chroma key, TextureView ditampilkan langsung.
+ * Dengan chroma key, frame-nya dibaca sekitar 12 kali per detik lalu latarnya dihapus.
+ */
+@Composable
+fun VideoLive(s: Source) {
+    val ctx = LocalContext.current
+    var aspect by remember(s.uri) { mutableFloatStateOf(16f / 9f) }
+    var failed by remember(s.uri) { mutableStateOf(false) }
+    val player = remember(s.uri) {
+        var p: VideoPlayer? = null
+        p = VideoPlayer(ctx.applicationContext, s.uri,
+            onAspect = { p?.let { aspect = it.aspect } }, onError = { failed = true })
+        p!!
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(player, s.loop, s.muted) { player.setOptions(s.loop, s.muted) }
+
+    val view = remember(s.uri) {
+        TextureView(ctx).apply {
+            isOpaque = false
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) { player.attach(t) }
+                override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) {}
+                override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { player.detach(); return true }
+                override fun onSurfaceTextureUpdated(t: SurfaceTexture) {}
+            }
+        }
+    }
+    var cut by remember(s.uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(player, s.chroma, s.chromaColor, s.chromaSim, s.chromaSmooth, s.chromaSpill) {
+        cut = null
+        while (s.chroma) {
+            if (view.isAvailable) {
+                val w = if (aspect >= 1f) 320 else (320 * aspect).toInt().coerceAtLeast(16)
+                val h = if (aspect >= 1f) (320 / aspect).toInt().coerceAtLeast(16) else 320
+                view.getBitmap(w, h)?.let { f -> cut = withContext(Dispatchers.Default) { keyed(f, s) } }
+            }
+            delay(80)
+        }
+    }
+
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        if (failed) Text("${s.name}\nvideo tidak bisa diputar, pilih ulang", fontSize = 10.sp, color = Color.White)
+        else Box(Modifier.aspectRatio(aspect)) {
+            key(s.uri) {
+                // Saat chroma key, gambar asli disembunyikan dan yang tampil hasil potongannya.
+                AndroidView({ view }, Modifier.fillMaxSize(), update = { it.alpha = if (s.chroma) 0.01f else 1f })
+            }
+            if (s.chroma) cut?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        }
     }
 }
