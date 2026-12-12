@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.update.UpdateState
 import id.barsil.streamstudio.update.UpdateViewModel
+import id.barsil.streamstudio.ui.audio.AudioScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
@@ -64,7 +65,8 @@ fun BarsilApp() {
             composable("settings") { SettingsScreen(updater) }
             composable("scenes") { ScenesScreen() }
             composable("sources") { SourcesScreen() }
-            Tab.values().filter { it != Tab.Studio && it != Tab.Settings && it != Tab.Scenes && it != Tab.Sources }
+            composable("audio") { AudioScreen() }
+            Tab.values().filter { it != Tab.Studio && it != Tab.Settings && it != Tab.Scenes && it != Tab.Sources && it != Tab.Audio }
                 .forEach { t -> composable(t.route) { Pending(t.label) } }
         }
     }

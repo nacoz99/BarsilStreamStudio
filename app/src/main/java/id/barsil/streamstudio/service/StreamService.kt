@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -54,6 +55,9 @@ class StreamService : Service(), ConnectChecker {
     private var sceneJob: Job? = null
     private var mainIsScreen = true
     private var sizeInfo = ""
+    private val micEffect = LevelEffect { AudioLevels.mic.value = it }
+    private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
+    private var audioJob: Job? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -80,6 +84,10 @@ class StreamService : Service(), ConnectChecker {
         val main = scene.mainSource()
             ?: run { shutdown("Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."); return }
         val isScreen = main.type == SourceType.SCREEN
+        val audioRepo = AudioRepository(applicationContext)
+        val a0 = audioRepo.settings.first()
+        micEffect.gain = a0.micVolume; micEffect.muted = a0.micMuted
+        internalEffect.gain = a0.internalVolume; internalEffect.muted = a0.internalMuted
 
         var h = s.height
         var w = (h * 16 / 9) and 1.inv()
@@ -91,7 +99,7 @@ class StreamService : Service(), ConnectChecker {
         cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
         sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
-        val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource()).apply {
+        val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource().apply { setAudioEffect(micEffect) }).apply {
             getGlInterface().setForceRender(true, s.fps)
         }
         stream = st
@@ -99,14 +107,23 @@ class StreamService : Service(), ConnectChecker {
                 st.prepareAudio(44100, true, s.audioKbps * 1000, echoCanceler = true, noiseSuppressor = true)
         if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
 
+        var audioNote = " · mic"
         val source: VideoSource = if (isScreen) {
             if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
             val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
                 ?: run { shutdown("Gagal mendapat izin rekam layar."); return }
             projection = mp
+            if (a0.internalOn) {
+                audioNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    try { st.changeAudioSource(MixSource(mp, micEffect, internalEffect)); " · mic+internal" }
+                    catch (e: Exception) { " · audio internal gagal, mic saja" }
+                } else " · audio internal butuh Android 10+"
+            }
             ScreenSource(applicationContext, mp)
         } else cam!!
         mainIsScreen = isScreen
+        if (!isScreen && a0.internalOn) audioNote = " · audio internal hanya di scene Screen Capture"
+        sizeInfo += audioNote
         try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
             shutdown("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain."); return
@@ -123,6 +140,13 @@ class StreamService : Service(), ConnectChecker {
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
         st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
 
+        // Volume & mute dari tab Audio berlaku langsung saat live.
+        audioJob = scope.launch {
+            audioRepo.settings.collect { a ->
+                micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
+                internalEffect.gain = a.internalVolume; internalEffect.muted = a.internalMuted
+            }
+        }
         // Berpindah scene / mengubah source saat live.
         sceneJob = scope.launch {
             repo.state.map { x -> x.scenes.first { it.id == x.activeId } }
@@ -218,6 +242,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun shutdown(error: String?) {
         sceneJob?.cancel(); sceneJob = null
+        audioJob?.cancel(); audioJob = null; AudioLevels.reset()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         stream = null; cameraSource = null
         projection?.stop(); projection = null
