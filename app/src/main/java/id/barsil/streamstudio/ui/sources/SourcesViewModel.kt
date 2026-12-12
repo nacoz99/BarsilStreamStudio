@@ -4,16 +4,48 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.barsil.streamstudio.data.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class SourcesViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = SceneRepository(app)
     val state: StateFlow<SceneState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    fun add(scene: String, t: SourceType, title: String = "", uri: String = "") =
-        viewModelScope.launch { repo.addSource(scene, t, title, uri) }
-    fun update(scene: String, s: Source) = viewModelScope.launch { repo.updateSource(scene, s) }
-    fun delete(scene: String, id: String) = viewModelScope.launch { repo.deleteSource(scene, id) }
-    fun reorder(scene: String, ids: List<String>) = viewModelScope.launch { repo.reorderSources(scene, ids) }
-    fun move(scene: String, id: String, d: Int) = viewModelScope.launch { repo.moveSource(scene, id, d) }
+
+    private fun sourcesOf(scene: String): List<Source>? = state.value?.scenes?.firstOrNull { it.id == scene }?.sources
+    /** Catat keadaan sekarang ke riwayat Undo sebelum sebuah perubahan dijalankan. */
+    private fun remember(scene: String, key: String? = null) { sourcesOf(scene)?.let { SourceHistory.record(scene, it, key) } }
+
+    fun add(scene: String, t: SourceType, title: String = "", uri: String = ""): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.addSource(scene, t, title, uri) }
+    }
+    fun update(scene: String, s: Source): Job {
+        val old = sourcesOf(scene)?.firstOrNull { it.id == s.id }
+        if (old != null && old != s) remember(scene, "upd:${s.id}")   // geser/cubit/slider beruntun = satu langkah
+        return viewModelScope.launch { repo.updateSource(scene, s) }
+    }
+    fun delete(scene: String, id: String): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.deleteSource(scene, id) }
+    }
+    fun reorder(scene: String, ids: List<String>): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.reorderSources(scene, ids) }
+    }
+    fun move(scene: String, id: String, d: Int): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.moveSource(scene, id, d) }
+    }
+
+    fun undo(scene: String) {
+        val now = sourcesOf(scene) ?: return
+        val prev = SourceHistory.popUndo(scene, now) ?: return
+        viewModelScope.launch { repo.restoreSources(scene, prev) }
+    }
+    fun redo(scene: String) {
+        val now = sourcesOf(scene) ?: return
+        val next = SourceHistory.popRedo(scene, now) ?: return
+        viewModelScope.launch { repo.restoreSources(scene, next) }
+    }
 }

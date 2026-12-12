@@ -63,6 +63,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     val scene = s.scenes.first { it.id == s.activeId }
+    val historyTick by SourceHistory.tick.collectAsStateWithLifecycle()   // memicu tombol Undo/Redo diperbarui
     var expanded by remember { mutableStateOf<String?>(null) }
     var big by rememberSaveable { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
@@ -168,6 +169,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Sources", "Scene: ${scene.name}") {
+            IconButton({ vm.undo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canUndo(scene.id)) { Icon(Icons.Default.Undo, "Undo") }
+            IconButton({ vm.redo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canRedo(scene.id)) { Icon(Icons.Default.Redo, "Redo") }
             Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
         val portrait = cfg?.portrait == true

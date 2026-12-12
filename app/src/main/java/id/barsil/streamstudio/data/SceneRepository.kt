@@ -169,6 +169,8 @@ class SceneRepository(private val ctx: Context) {
     /** Susun ulang layer sesuai daftar id (urutan pertama = paling bawah). */
     suspend fun reorderSources(sceneId: String, ids: List<String>) = mutateScene(sceneId) { sc ->
         sc.copy(sources = sc.sources.sortedBy { ids.indexOf(it.id) }) }
+    /** Kembalikan seluruh daftar source sebuah scene (dipakai Undo/Redo). */
+    suspend fun restoreSources(sceneId: String, sources: List<Source>) = mutateScene(sceneId) { it.copy(sources = sources) }
     /** delta +1 = naik satu layer (lebih ke atas), -1 = turun. */
     suspend fun moveSource(sceneId: String, id: String, delta: Int) = mutateScene(sceneId) { sc ->
         val l = sc.sources.toMutableList(); val i = l.indexOfFirst { it.id == id }
