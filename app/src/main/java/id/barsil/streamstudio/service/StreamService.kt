@@ -20,7 +20,6 @@ import androidx.core.content.IntentCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.TextObjectFilterRender
-import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.sources.video.NoVideoSource
@@ -177,7 +176,8 @@ class StreamService : Service(), ConnectChecker {
         if (hasPhoneCam) {
             // Samakan orientasi kamera dengan kanvas supaya gambar tidak melar, lalu terapkan pilihan pengguna.
             val gl = st.getGlInterface()
-            gl.forceOrientation(if (s.portrait) OrientationForced.PORTRAIT else OrientationForced.LANDSCAPE)
+            // Nilai bawaan library: 0 untuk kanvas 9:16, 270 untuk 16:9. (forceOrientation meleset 90 derajat.)
+            gl.setCameraOrientation(if (s.portrait) 0 else 270)
             gl.setStreamRotation(if (s.rotate180) 180 else 0)
             gl.setIsStreamHorizontalFlip(s.mirror)
         }
