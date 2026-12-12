@@ -1,7 +1,16 @@
 package id.barsil.streamstudio.ui
 
 import id.barsil.streamstudio.ui.preview.PreviewWidgetHost
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -49,32 +58,51 @@ fun BarsilApp() {
             dismissButton = { TextButton({ dismissed = true }) { Text("NANTI") } })
     }
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
-    Scaffold(
-        containerColor = BarsilColors.Background,
-        bottomBar = {
-            NavigationBar(containerColor = BarsilColors.Panel, tonalElevation = 0.dp) {
-                Tab.values().forEach { t ->
-                    NavigationBarItem(
-                        selected = current == t.route || (t == Tab.Koneksi && current == "dock"),
-                        onClick = { nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true } },
-                        icon = { Icon(t.icon, t.label) },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BarsilColors.Cyan, selectedTextColor = BarsilColors.Cyan,
-                            indicatorColor = BarsilColors.Background)
-                    )
-                }
+    Scaffold(containerColor = BarsilColors.Background) { pad ->
+        Box(Modifier.fillMaxSize()) {
+            // Ruang kosong di bawah supaya isi layar tidak tertutup bar melayang.
+            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 88.dp)) {
+                composable("studio") { StudioScreen() }
+                composable("settings") { SettingsScreen(updater) }
+                composable("scenes") { ScenesScreen() }
+                composable("sources") { SourcesScreen() }
+                composable("audio") { AudioScreen() }
+                composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
+                composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
+            }
+            FloatingTabBar(current, Modifier.align(Alignment.BottomCenter)) { t ->
+                nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true }
             }
         }
-    ) { pad ->
-        NavHost(nav, "studio", Modifier.padding(pad)) {
-            composable("studio") { StudioScreen() }
-            composable("settings") { SettingsScreen(updater) }
-            composable("scenes") { ScenesScreen() }
-            composable("sources") { SourcesScreen() }
-            composable("audio") { AudioScreen() }
-            composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
-            composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
+    }
+}
+
+/** Bar menu melayang berbentuk kapsul; bisa digeser kiri-kanan bila tab tidak muat di layar. */
+@Composable
+private fun FloatingTabBar(current: String?, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
+    val tabs = Tab.values()
+    val list = rememberLazyListState()
+    val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && current == "dock") }
+    LaunchedEffect(sel) { if (sel >= 0) list.animateScrollToItem(sel, scrollOffset = -120) }
+    Surface(
+        modifier = modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(50), color = BarsilColors.Panel, shadowElevation = 10.dp, tonalElevation = 2.dp
+    ) {
+        LazyRow(state = list, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            itemsIndexed(tabs) { i, t ->
+                val on = i == sel
+                val tint = if (on) BarsilColors.Cyan else BarsilColors.Muted
+                Column(
+                    Modifier.width(76.dp).clip(RoundedCornerShape(50))
+                        .background(if (on) BarsilColors.Background else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { onSelect(t) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(t.icon, t.label, tint = tint)
+                    Text(t.label, color = tint, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
+                }
+            }
         }
     }
 }
