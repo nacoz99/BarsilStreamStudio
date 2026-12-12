@@ -274,7 +274,15 @@ private fun OverlayBox(
                 .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
                         change.consume()
-                        cur = cur.copy(
+                        if (s.type in IMAGE_TYPES) {
+                            // Proporsional supaya gambar tidak gepeng: tarikan diproyeksikan ke diagonal kotak.
+                            val ow = cur.w.coerceIn(0.05f, 1f); val oh = cur.h.coerceIn(0.05f, 1f)
+                            val pw = ow * cwPx; val ph = oh * chPx
+                            val hi = minOf((1f - cur.x.coerceIn(0f, 0.95f)) / ow, (1f - cur.y.coerceIn(0f, 0.95f)) / oh)
+                            val lo = minOf(maxOf(0.05f / ow, 0.05f / oh), hi)
+                            val k = (1f + (drag.x * pw + drag.y * ph) / (pw * pw + ph * ph)).coerceIn(lo, hi)
+                            cur = cur.copy(w = ow * k, h = oh * k)
+                        } else cur = cur.copy(
                             w = (cur.w + drag.x / cwPx).coerceIn(0.05f, 1f - cur.x.coerceIn(0f, 0.95f)),
                             h = (cur.h + drag.y / chPx).coerceIn(0.05f, 1f - cur.y.coerceIn(0f, 0.95f)))
                     }
@@ -300,6 +308,26 @@ private fun Source.moved(dx: Float, dy: Float, zoom: Float): Source {
     return copy(w = nw, h = nh,
         x = (x + dx - (nw - ow) / 2).coerceIn(0f, 1f - nw),
         y = (y + dy - (nh - oh) / 2).coerceIn(0f, 1f - nh))
+}
+
+val IMAGE_TYPES = setOf(SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY)
+
+/** Rasio lebar/tinggi file gambar, atau null kalau tidak bisa dibaca. */
+fun imageAspect(ctx: Context, uri: String): Float? = runCatching {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it, null, o) }
+    if (o.outWidth > 0 && o.outHeight > 0) o.outWidth.toFloat() / o.outHeight else null
+}.getOrNull()
+
+/** Samakan bentuk kotak dengan rasio gambar di kanvas 9:16 / 16:9. Kotak terkunci tidak diubah. */
+fun Source.fitRatio(image: Float, portrait: Boolean): Source {
+    if (locked) return this
+    val canvas = if (portrait) 9f / 16f else 16f / 9f
+    var nw = w.coerceIn(0.05f, 1f)
+    var nh = nw * canvas / image
+    if (nh > 1f) { nh = 1f; nw = image / canvas }
+    if (nh < 0.05f) { nh = 0.05f; nw = minOf(1f, nh * image / canvas) }
+    return copy(w = nw, h = nh, x = x.coerceIn(0f, maxOf(0f, 1f - nw)), y = y.coerceIn(0f, maxOf(0f, 1f - nh)))
 }
 
 private class Cover(val scene: Scene, val frame: Bitmap?)

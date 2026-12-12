@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +50,9 @@ import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.preview.CanvasPreview
+import id.barsil.streamstudio.ui.preview.IMAGE_TYPES
+import id.barsil.streamstudio.ui.preview.fitRatio
+import id.barsil.streamstudio.ui.preview.imageAspect
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -68,11 +73,19 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
     val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
+    val fitScope = rememberCoroutineScope()
+    var tools by rememberSaveable { mutableStateOf(false) }   // panel pengaturan pada mode besar
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pickFor
         if (uri != null && target != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            vm.update(scene.id, target.copy(uri = uri.toString()))
+            val chosen = target.copy(uri = uri.toString())
+            val portraitNow = cfg?.portrait == true
+            fitScope.launch {
+                val ratio = if (chosen.type in IMAGE_TYPES)
+                    withContext(Dispatchers.IO) { imageAspect(ctx, chosen.uri) } else null
+                vm.update(scene.id, if (ratio != null) chosen.fitRatio(ratio, portraitNow) else chosen)
+            }
         }
         pickFor = null
     }
@@ -172,6 +185,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
+            if (big) OutlinedButton({ tools = !tools }) { Text(if (tools) "TUTUP ATUR" else "ATUR") }
             picked?.let { p ->
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
             }
@@ -179,8 +193,37 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 val cx = (1f - p.w.coerceIn(0.05f, 1f)) / 2
                 val cy = (1f - p.h.coerceIn(0.05f, 1f)) / 2
                 Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text("TENGAH") }
-                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Text("↔") }
-                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Text("↕") }
+                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Icon(Icons.Default.SwapHoriz, "Tengah mendatar") }
+                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, "Tengah tegak") }
+            }
+        }
+        if (big) {
+            val layers = scene.sources.asReversed().filter { it.type !in MAIN_VIDEO_TYPES }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                layers.forEach { l ->
+                    FilterChip(expanded == l.id, { expanded = if (expanded == l.id) null else l.id }, { Text(l.name) })
+                }
+            }
+            if (tools) Card(Modifier.fillMaxWidth().height(230.dp).pointerInput(Unit) { detectTapGestures { } },
+                shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
+                val target = layers.firstOrNull { it.id == expanded }
+                if (target == null) Text("Pilih overlay di atas atau ketuk di pratinjau.", Modifier.padding(12.dp),
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                else key(target.id) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(target.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
+                                vm.update(scene.id, target.copy(locked = !target.locked)) }
+                            SmallIcon(if (target.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
+                                vm.update(scene.id, target.copy(visible = !target.visible)) }
+                        }
+                        SourceEditor(target, { vm.update(scene.id, it) },
+                            { pickFor = target; picker.launch(arrayOf("image/*")) },
+                            { testUrl = it }, portrait, { lutFor = target; lutPicker.launch(arrayOf("*/*")) })
+                    }
+                }
             }
         }
         if (!big) Text("Seret kotak di pratinjau untuk memindah, cubit atau tarik sudut biru untuk ubah ukuran. Tahan ikon ≡ di daftar lalu tarik untuk mengubah urutan layer.",
@@ -449,8 +492,19 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
                     color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             }
-            SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO ->
+            SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO -> {
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
+                if (src.type in IMAGE_TYPES && src.uri.isNotEmpty()) {
+                    val ctx = LocalContext.current
+                    val scope = rememberCoroutineScope()
+                    TextButton({
+                        scope.launch {
+                            val ratio = withContext(Dispatchers.IO) { imageAspect(ctx, src.uri) }
+                            if (ratio != null) onCommit(o.fitRatio(ratio, portrait))
+                        }
+                    }, enabled = !src.locked) { Text("RASIO ASLI (TIDAK GEPENG)") }
+                }
+            }
             SourceType.BROWSER -> {
                 Text("Ukuran isi: ${(o.zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                 Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
