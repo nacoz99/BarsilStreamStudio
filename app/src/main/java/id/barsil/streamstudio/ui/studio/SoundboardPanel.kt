@@ -74,8 +74,6 @@ fun SoundboardPanel() {
             Spacer(Modifier.width(8.dp))
             Text("Tambah suara")
         }
-        val missing = repo.missingDefaults(pads)
-        if (missing > 0) TextButton({ pads = repo.restoreDefaults() }, Modifier.fillMaxWidth()) { Text("Pulihkan suara bawaan ($missing)") }
         msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
         if (pads.isNotEmpty()) HintText("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.")
     }
