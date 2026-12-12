@@ -104,7 +104,7 @@ private fun FloatingTabBar(current: String?, modifier: Modifier = Modifier, onSe
             itemsIndexed(tabs) { i, t ->
                 val on = i == sel
                 val tint by animateColorAsState(if (on) BarsilColors.Cyan else BarsilColors.Muted, label = "tint")
-                val bg by animateColorAsState(if (on) Color.White.copy(alpha = 0.09f) else Color.Transparent, label = "bg")
+                val bg by animateColorAsState(if (on) BarsilColors.PanelHigh else Color.Transparent, label = "bg")
                 Row(
                     Modifier.animateContentSize().height(42.dp).clip(CircleShape).background(bg)
                         .clickable { onSelect(t) }.padding(horizontal = 13.dp),

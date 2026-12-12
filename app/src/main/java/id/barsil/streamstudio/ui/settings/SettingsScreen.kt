@@ -1,5 +1,15 @@
 package id.barsil.streamstudio.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import id.barsil.streamstudio.ui.theme.Palette
+
 import id.barsil.streamstudio.ui.LocalBarInset
 
 import androidx.compose.foundation.layout.*
@@ -47,6 +57,14 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Settings", "Pengaturan siaran")
+
+        DockPanel("Tema warna") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BarsilColors.palettes.forEach { pal ->
+                    ThemeSwatch(pal, BarsilColors.current.id == pal.id) { BarsilColors.select(ctx, pal) }
+                }
+            }
+        }
 
         DockPanel("Server siaran") {
             OutlinedTextField(s.rtmpUrl, { s = s.copy(rtmpUrl = it) }, Modifier.fillMaxWidth(),
@@ -121,3 +139,17 @@ private fun Chips(opts: List<Int>, sel: Int, label: (Int) -> String, onPick: (In
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         opts.forEach { FilterChip(sel == it, { onPick(it) }, { Text(label(it)) }) }
     }
+
+@Composable
+private fun ThemeSwatch(p: Palette, selected: Boolean, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(10.dp)).background(p.background)
+            .border(if (selected) 2.dp else 1.dp, if (selected) BarsilColors.Cyan else BarsilColors.Line, RoundedCornerShape(10.dp))
+            .padding(6.dp)) {
+            Box(Modifier.size(10.dp).align(Alignment.TopStart).clip(CircleShape).background(p.cyan))
+            Box(Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(7.dp)).background(p.panel))
+        }
+        Text(p.label, fontSize = 11.sp, color = if (selected) BarsilColors.Cyan else BarsilColors.Muted)
+    }
+}

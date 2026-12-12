@@ -13,6 +13,7 @@ import id.barsil.streamstudio.ui.theme.BarsilTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        id.barsil.streamstudio.ui.theme.BarsilColors.load(this)
         // Layar penuh: aplikasi tergambar sampai tepi bawah dan atas, bilah sistem transparan (seperti Instagram).
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
