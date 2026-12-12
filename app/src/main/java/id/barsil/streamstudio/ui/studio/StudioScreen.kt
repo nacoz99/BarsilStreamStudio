@@ -33,7 +33,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
-import id.barsil.streamstudio.ui.preview.CanvasPicker
 import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.audio.Meter
 import id.barsil.streamstudio.ui.theme.*
@@ -132,9 +131,9 @@ fun StudioScreen() {
             StatusPill(when { live -> "LIVE"; busy -> "MENGHUBUNGKAN"; else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
-        // Pilihan arah siaran. Tidak bisa diganti saat live.
-        CanvasPicker(cfg?.portrait, enabled = !busy) { portrait ->
-            scope.launch { SettingsRepository(ctx).setOrientation(portrait) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
+            MiniStat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
         }
         active?.let { scene ->
             Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
@@ -172,21 +171,16 @@ fun StudioScreen() {
         if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
         if (dockOpen) StudioDock(onClose = { dockOpen = false })
 
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
-            Text(localError ?: state.message ?: if (busy) state.status.name else "Siap untuk siaran.",
-                style = MaterialTheme.typography.bodyMedium)
+        (localError ?: state.message)?.let { note ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
+                Text(note, style = MaterialTheme.typography.bodyMedium)
+            }
         }
         layout.order.filter { it !in layout.hidden }.forEach { part ->
             key(part) {
                 when (part) {
-                    StudioPart.STATS -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-                        Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
-                    }
-                    }
                     StudioPart.WIDGETS -> {
                     val widgets by WidgetStatus.state.collectAsState()
                     widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
@@ -258,4 +252,12 @@ private fun Stat(label: String, value: String, modifier: Modifier) =
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text(label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+
+@Composable
+private fun MiniStat(label: String, value: String, modifier: Modifier) =
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+        Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
