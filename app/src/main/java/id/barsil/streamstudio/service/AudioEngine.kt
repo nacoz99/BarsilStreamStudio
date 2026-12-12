@@ -25,6 +25,9 @@ object AudioLevels {
     val alert = MutableStateFlow(0f)
     /** true bila siaran yang berjalan menangkap suara HP/alert, sehingga bisa dinyalakan-matikan saat live. */
     val playback = MutableStateFlow(false)
+    /** true selagi mode pantau (tanpa siaran) berjalan. */
+    val monitoring = MutableStateFlow(false)
+    @Volatile var duckMic = true
     fun reset() { mic.value = 0f; internal.value = 0f; alert.value = 0f; playback.value = false }
 }
 
@@ -57,6 +60,9 @@ private class Playback(private val record: AudioRecord, private val effect: Leve
     private var pos = 0
     @Volatile private var running = false
     private var thread: Thread? = null
+    /** Puncak sinyal asli (sebelum volume/off) dari potongan terakhir yang diambil. */
+    var peak = 0
+        private set
 
     fun start() {
         queue.clear(); rest = ByteArray(0); pos = 0
@@ -83,11 +89,71 @@ private class Playback(private val record: AudioRecord, private val effect: Leve
             System.arraycopy(rest, pos, out, filled, k)
             pos += k; filled += k
         }
+        var p = 0
+        var i = 0
+        while (i + 1 < out.size) {
+            val v = ((out[i + 1].toInt() shl 8) or (out[i].toInt() and 0xff)).toShort().toInt()
+            val a = if (v < 0) -v else v
+            if (a > p) p = a
+            i += 2
+        }
+        peak = p
         return effect.process(out)
     }
 
     fun stop() { running = false; runCatching { record.stop() }; thread?.join(200); thread = null }
     fun release() = record.release()
+}
+
+/** Suara aplikasi lain (game, musik). */
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun capturePhone(mp: MediaProjection, rate: Int, stereo: Boolean, appUid: Int, effect: LevelEffect) =
+    capture(mp, rate, stereo, effect) {
+        addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+        addMatchingUsage(AudioAttributes.USAGE_GAME)
+        addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+        excludeUid(appUid)
+    }
+
+/** Suara widget aplikasi ini sendiri. */
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun captureAlert(mp: MediaProjection, rate: Int, stereo: Boolean, appUid: Int, effect: LevelEffect) =
+    capture(mp, rate, stereo, effect) { addMatchingUid(appUid) }
+
+@RequiresApi(Build.VERSION_CODES.Q)
+@SuppressLint("MissingPermission")
+private fun capture(
+    mp: MediaProjection, sampleRate: Int, isStereo: Boolean, effect: LevelEffect,
+    rules: AudioPlaybackCaptureConfiguration.Builder.() -> Unit
+): Playback? = runCatching {
+    val mask = if (isStereo) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+    val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+        .setSampleRate(sampleRate).setChannelMask(mask).build()
+    val min = AudioRecord.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
+    val record = AudioRecord.Builder()
+        .setAudioPlaybackCaptureConfig(AudioPlaybackCaptureConfiguration.Builder(mp).apply(rules).build())
+        .setAudioFormat(format).setBufferSizeInBytes(maxOf(min, 4096) * 2).build()
+    if (record.state == AudioRecord.STATE_INITIALIZED) Playback(record, effect) else { record.release(); null }
+}.getOrNull()
+
+/** Menggerakkan meter Suara HP dan Alert tanpa siaran; suaranya tidak dikirim ke mana pun. */
+@RequiresApi(Build.VERSION_CODES.Q)
+class PlaybackMonitor(mp: MediaProjection, appUid: Int, phoneEffect: LevelEffect, alertEffect: LevelEffect) {
+    private val parts = listOfNotNull(
+        capturePhone(mp, 44100, true, appUid, phoneEffect), captureAlert(mp, 44100, true, appUid, alertEffect))
+    val ready get() = parts.isNotEmpty()
+    private val scope = CoroutineScope(Dispatchers.IO)
+    private var job: Job? = null
+
+    fun start() {
+        parts.forEach { it.start() }
+        job = scope.launch { while (isActive) { parts.forEach { it.take(4096) }; delay(30) } }
+    }
+
+    fun release() {
+        job?.cancel()
+        parts.forEach { it.stop(); it.release() }
+    }
 }
 
 /**
@@ -109,37 +175,19 @@ class MixSource(
     private val scope = CoroutineScope(Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var running = false
+    private var duckUntil = 0L
 
     override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean): Boolean {
-        phone = capture(sampleRate, isStereo, phoneEffect) {
-            addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-            addMatchingUsage(AudioAttributes.USAGE_GAME)
-            addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-            excludeUid(appUid)
-        }
-        alert = capture(sampleRate, isStereo, alertEffect) { addMatchingUid(appUid) }
+        phone = capturePhone(projection, sampleRate, isStereo, appUid, phoneEffect)
+        alert = captureAlert(projection, sampleRate, isStereo, appUid, alertEffect)
         return mic.init(sampleRate, isStereo, echoCanceler, noiseSuppressor)
     }
-
-    @SuppressLint("MissingPermission")
-    private fun capture(
-        sampleRate: Int, isStereo: Boolean, effect: LevelEffect,
-        rules: AudioPlaybackCaptureConfiguration.Builder.() -> Unit
-    ): Playback? = runCatching {
-        val mask = if (isStereo) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
-        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(sampleRate).setChannelMask(mask).build()
-        val min = AudioRecord.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
-        val record = AudioRecord.Builder()
-            .setAudioPlaybackCaptureConfig(AudioPlaybackCaptureConfiguration.Builder(projection).apply(rules).build())
-            .setAudioFormat(format).setBufferSizeInBytes(maxOf(min, 4096) * 2).build()
-        if (record.state == AudioRecord.STATE_INITIALIZED) Playback(record, effect) else { record.release(); null }
-    }.getOrNull()
 
     override fun start(getMicrophoneData: GetMicrophoneData) {
         this.getMicrophoneData = getMicrophoneData
         if (running) return
         micQ.clear()
+        duckUntil = 0L
         mic.start(object : GetMicrophoneData { override fun inputPCMData(frame: Frame) { micQ.offer(frame) } })
         phone?.start(); alert?.start()
         running = true
@@ -147,10 +195,25 @@ class MixSource(
             while (running) {
                 val a = micQ.poll(100, TimeUnit.MILLISECONDS) ?: continue
                 val out = a.buffer.copyOfRange(a.offset, a.offset + a.size)
-                phone?.let { add(out, it.take(out.size)) }
-                alert?.let { add(out, it.take(out.size)) }
+                val phonePart = phone?.take(out.size)
+                val alertPart = alert?.take(out.size)
+                // Pantulan speaker tiba di mic sedikit terlambat, jadi mic tetap diredam 0,6 detik setelahnya.
+                val now = System.nanoTime()
+                if ((alert?.peak ?: 0) > 600) duckUntil = now + 600_000_000L
+                if (AudioLevels.duckMic && now < duckUntil) quieten(out)
+                phonePart?.let { add(out, it) }
+                alertPart?.let { add(out, it) }
                 getMicrophoneData.inputPCMData(Frame(out, 0, out.size, a.timeStamp))
             }
+        }
+    }
+
+    private fun quieten(pcm: ByteArray) {
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val v = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xff)).toShort().toInt() / 8
+            pcm[i] = v.toByte(); pcm[i + 1] = (v shr 8).toByte()
+            i += 2
         }
     }
 

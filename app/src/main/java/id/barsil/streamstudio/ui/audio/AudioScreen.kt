@@ -1,11 +1,14 @@
 package id.barsil.streamstudio.ui.audio
 
 import android.Manifest
+import android.app.Activity
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.AudioSettings
 import id.barsil.streamstudio.service.AudioLevels
+import id.barsil.streamstudio.service.MonitorService
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
@@ -77,6 +81,11 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     val liveInt by AudioLevels.internal.collectAsStateWithLifecycle()
     val liveAlert by AudioLevels.alert.collectAsStateWithLifecycle()
     val playback by AudioLevels.playback.collectAsStateWithLifecycle()
+    val monitoring by AudioLevels.monitoring.collectAsStateWithLifecycle()
+    val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (Build.VERSION.SDK_INT >= 29 && r.resultCode == Activity.RESULT_OK && d != null) MonitorService.start(ctx, r.resultCode, d)
+    }
 
     var hasMic by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasMic = it }
@@ -97,19 +106,32 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
             onToggle = { commit(s.copy(micMuted = !it)) })
         if (!hasMic && !busy) OutlinedButton({ askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Aktifkan meter mikrofon") }
 
-        Channel("Suara HP", "Game, musik, dan aplikasi lain", if (busy) liveInt else 0f, s.internalVolume, s.internalOn,
+        if (!busy && hasMic && Build.VERSION.SDK_INT >= 29) OutlinedButton({
+            if (monitoring) MonitorService.stop(ctx) else capture.launch(
+                ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+        }, Modifier.fillMaxWidth()) { Text(if (monitoring) "BERHENTI PANTAU" else "PANTAU SUARA HP & ALERT") }
+
+        Channel("Suara HP", "Game, musik, dan aplikasi lain", if (busy || monitoring) liveInt else 0f, s.internalVolume, s.internalOn,
             onVolume = { s = s.copy(internalVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(internalOn = it)) })
 
-        Channel("Alert & widget", "Donasi dan mediashare", if (busy) liveAlert else 0f, s.alertVolume, s.alertOn,
+        Channel("Alert & widget", "Donasi dan mediashare", if (busy || monitoring) liveAlert else 0f, s.alertVolume, s.alertOn,
             onVolume = { s = s.copy(alertVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(alertOn = it)) })
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Redam mic saat alert bunyi", style = MaterialTheme.typography.titleSmall)
+                Text("Mengurangi pantulan speaker di siaran; suara Anda ikut mengecil sebentar.",
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(s.duck, { commit(s.copy(duck = it)) })
+        }
         if (busy && !playback) Text("Siaran ini hanya menangkap mikrofon. Untuk Suara HP atau Alert, aktifkan dulu lalu mulai siaran lagi.",
             color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
         Text("Butuh Android 10+. Saat mulai siaran, izinkan rekam layar (pilih seluruh layar); di scene kamera izin itu hanya " +
             "dipakai untuk suara. Sebagian aplikasi melarang suaranya direkam. Pakai headset agar suara dari speaker tidak " +
-            "masuk lagi ke mikrofon. Meter Suara HP dan Alert bergerak hanya saat siaran.",
+            "masuk lagi ke mikrofon. Sebelum live, tekan Pantau untuk menggerakkan meter Suara HP dan Alert.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -189,6 +189,7 @@ class StreamService : Service(), ConnectChecker {
         micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
         internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn
         alertEffect.gain = a.alertVolume; alertEffect.muted = !a.alertOn
+        AudioLevels.duckMic = a.duck
     }
 
     /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */

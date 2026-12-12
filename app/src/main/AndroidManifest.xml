@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <application android:label="BARSIL STREAM STUDIO" android:theme="@style/Theme.Barsil"
-        android:allowBackup="false">
+        android:allowBackup="false" android:allowAudioPlaybackCapture="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
@@ -28,6 +28,8 @@
         </provider>
         <service android:name=".service.StreamService" android:exported="false"
             android:foregroundServiceType="mediaProjection|camera|microphone"/>
+        <service android:name=".service.MonitorService" android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
         <service android:name=".service.ChatOverlayService" android:exported="false"
             android:foregroundServiceType="dataSync"/>
     </application>
