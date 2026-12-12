@@ -71,7 +71,7 @@ fun BarsilApp() {
             // tiap layar memberi ruang kosong di ujung bawah sebesar LocalBarInset supaya item terakhir tidak tertutup.
             val barInset = 64.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             CompositionLocalProvider(LocalBarInset provides barInset) {
-                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding())) {
+                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding()) {
                     composable("studio") { StudioScreen() }
                     composable("settings") { SettingsScreen(updater) }
                     composable("scenes") { ScenesScreen() }
