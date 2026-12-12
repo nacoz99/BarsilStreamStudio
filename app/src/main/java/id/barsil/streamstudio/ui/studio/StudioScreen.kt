@@ -31,7 +31,6 @@ import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
 import id.barsil.streamstudio.ui.preview.CanvasPicker
 import id.barsil.streamstudio.ui.preview.CanvasPreview
-import id.barsil.streamstudio.ui.preview.OrientationLock
 import id.barsil.streamstudio.ui.audio.Meter
 import id.barsil.streamstudio.ui.theme.*
 import kotlinx.coroutines.delay
@@ -127,14 +126,9 @@ fun StudioScreen() {
             StatusPill(when { live -> "LIVE"; busy -> "MENGHUBUNGKAN"; else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
-        val camera = active?.mainSource()?.type.let { it == SourceType.CAMERA_FRONT || it == SourceType.CAMERA_BACK }
-        OrientationLock(camera, cfg?.portrait)
         // Pilihan arah siaran. Tidak bisa diganti saat live.
         CanvasPicker(cfg?.portrait, enabled = !busy) { portrait ->
-            scope.launch {
-                val repo = SettingsRepository(ctx)
-                repo.save(repo.settings.first().copy(portrait = portrait))
-            }
+            scope.launch { SettingsRepository(ctx).setOrientation(portrait) }
         }
         active?.let { scene ->
             Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {

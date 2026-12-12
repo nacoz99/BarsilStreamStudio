@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.store by preferencesDataStore("barsil_settings")
@@ -36,6 +37,18 @@ class SettingsRepository(private val ctx: Context) {
             it[K.rot180] ?: d.rotate180, it[K.mirror] ?: d.mirror,
             it[K.canvasW] ?: d.canvasWidth, it[K.canvasH] ?: d.canvasHeight)
     }
+    /**
+     * Preset kanvas langsung jadi: 9:16 (portrait) atau 16:9 (lanskap). Ukuran manual dihapus supaya
+     * outputnya selalu searah pilihan; resolusi (480/720/1080) tetap, atau diambil dari ukuran manual
+     * lama bila cocok. Hanya kanvas siaran yang berubah, layar HP tidak ikut.
+     */
+    suspend fun setOrientation(portrait: Boolean) {
+        val cur = settings.first()
+        val short = minOf(cur.canvasWidth, cur.canvasHeight)
+        val height = if (cur.canvasWidth > 0 && short in listOf(480, 720, 1080)) short else cur.height
+        save(cur.copy(portrait = portrait, canvasWidth = 0, canvasHeight = 0, height = height))
+    }
+
     suspend fun save(s: StreamSettings) = ctx.store.edit {
         it[K.url] = s.rtmpUrl; it[K.key] = s.streamKey; it[K.h] = s.height; it[K.fps] = s.fps
         it[K.vb] = s.videoKbps; it[K.ab] = s.audioKbps; it[K.portrait] = s.portrait; it[K.rot180] = s.rotate180; it[K.mirror] = s.mirror

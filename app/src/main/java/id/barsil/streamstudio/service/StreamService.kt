@@ -138,8 +138,11 @@ class StreamService : Service(), ConnectChecker {
         }
         // Ukuran custom adalah ukuran output akhir; encoder menerima ukuran sebelum rotasi.
         if (s.canvasWidth > 0 && s.canvasHeight > 0) {
-            w = (if (s.portrait) s.canvasHeight else s.canvasWidth) and 1.inv()
-            h = (if (s.portrait) s.canvasWidth else s.canvasHeight) and 1.inv()
+            // Arah output selalu mengikuti pilihan 9:16 / 16:9, apa pun urutan lebar-tinggi yang tersimpan.
+            val shortSide = minOf(s.canvasWidth, s.canvasHeight)
+            val longSide = maxOf(s.canvasWidth, s.canvasHeight)
+            w = longSide and 1.inv()
+            h = shortSide and 1.inv()
         } else {
             // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan preset.
             cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }

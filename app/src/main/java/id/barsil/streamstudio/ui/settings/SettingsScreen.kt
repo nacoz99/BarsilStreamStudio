@@ -9,11 +9,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import id.barsil.streamstudio.data.SettingsRepository
+import id.barsil.streamstudio.service.StreamStateHolder
+import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import id.barsil.streamstudio.ui.theme.DockPanel
 import id.barsil.streamstudio.ui.theme.ScreenHeader
@@ -26,8 +30,16 @@ import id.barsil.streamstudio.update.UpdateViewModel
 fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val loaded = saved ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-    var s by remember(loaded) { mutableStateOf(loaded) }
+    // Tidak di-reset tiap data tersimpan berubah, supaya ketikan yang belum disimpan tidak hilang saat preset kanvas dipilih.
+    var s by remember { mutableStateOf(loaded) }
+    LaunchedEffect(loaded.portrait, loaded.canvasWidth, loaded.canvasHeight, loaded.height) {
+        s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight, height = loaded.height)
+    }
     var info by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val streamState by StreamStateHolder.state.collectAsState()
+    val streaming = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -74,20 +86,18 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         }
 
         DockPanel("Kanvas & kamera") {
-            SwitchRow("Kanvas portrait (9:16)", s.portrait, { s = s.copy(portrait = it) },
-                "Pegang HP sesuai kanvas: portrait = berdiri, landscape = miring. Kalau tidak sesuai, gambar bisa melar.")
-            Label("Ukuran canvas manual (piksel)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(if (s.canvasWidth == 0) "" else s.canvasWidth.toString(),
-                    { s = s.copy(canvasWidth = it.toIntOrNull() ?: 0) }, Modifier.weight(1f),
-                    label = { Text("Lebar (px)") }, placeholder = { Text("Otomatis") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(if (s.canvasHeight == 0) "" else s.canvasHeight.toString(),
-                    { s = s.copy(canvasHeight = it.toIntOrNull() ?: 0) }, Modifier.weight(1f),
-                    label = { Text("Tinggi (px)") }, placeholder = { Text("Otomatis") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Label("Kanvas siaran")
+            val shortSide = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
+            val longSide = (shortSide * 16 / 9) and 1.inv()
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                FilterChip(!s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(false) } },
+                    { Text("16:9 Lanskap") }, Modifier.weight(1f), enabled = !streaming)
+                FilterChip(s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(true) } },
+                    { Text("9:16 Potret") }, Modifier.weight(1f), enabled = !streaming)
             }
-            Text("Kosongkan kedua kolom untuk otomatis. Ukuran custom diterapkan pada output encoder; gunakan angka genap, 320–2560 px.",
+            Text("Ukuran siaran: " + (if (s.portrait) "${shortSide}×$longSide" else "${longSide}×$shortSide") +
+                    ". Pilihan ini hanya mengubah kanvas siaran; layar HP tidak ikut berputar. Resolusi diatur di pilihan Resolusi di atas." +
+                    (if (streaming) " Hentikan siaran untuk mengganti kanvas." else ""),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             SwitchRow("Putar gambar 180° (kamera)", s.rotate180, { s = s.copy(rotate180 = it) })
             SwitchRow("Cermin kiri-kanan (kamera)", s.mirror, { s = s.copy(mirror = it) })
