@@ -190,8 +190,8 @@ class StreamService : Service(), ConnectChecker {
             gl.setStreamRotation(if (s.rotate180) 180 else 0)
             gl.setIsStreamHorizontalFlip(s.mirror)
         } else if (isScreen) {
-            // Arah layar mengikuti kanvas, bukan cara HP dipegang saat menekan Start.
-            st.getGlInterface().setCameraOrientation(if (s.portrait) 0 else 270)
+            // Selalu 0: MediaProjection sudah mengurus arah layar, untuk kanvas potret maupun lanskap.
+            st.getGlInterface().setCameraOrientation(0)
         }
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)
@@ -314,6 +314,11 @@ class StreamService : Service(), ConnectChecker {
             val f = CameraColorFilterRender()
             attach(f); cameraFilter = f
             updateCameraColor(main)
+        }
+        // Layar HP yang digeser/diperkecil: digambar di dalam kotaknya, sisanya hitam (juga filter paling bawah).
+        scene.mainSource()?.takeIf { mainKind == 1 && (it.w < 1f || it.h < 1f) }?.let { main ->
+            val f = CameraColorFilterRender()
+            attach(f); place(f, main.copy(opacity = 1f))
         }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {

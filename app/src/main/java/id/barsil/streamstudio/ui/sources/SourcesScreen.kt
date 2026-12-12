@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import id.barsil.streamstudio.ui.preview.ScreenShotButton
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
@@ -185,6 +186,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
+            if (!streamBusy && scene.mainSource()?.type == SourceType.SCREEN) ScreenShotButton(portrait)
             if (big) OutlinedButton({ tools = !tools }) { Text(if (tools) "TUTUP ATUR" else "ATUR") }
             picked?.let { p ->
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
@@ -198,7 +200,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             }
         }
         if (big) {
-            val layers = scene.sources.asReversed().filter { it.type != SourceType.SCREEN }
+            val layers = scene.sources.asReversed()
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 layers.forEach { l ->
                     FilterChip(expanded == l.id, { expanded = if (expanded == l.id) null else l.id }, { Text(l.name) })
@@ -422,8 +424,16 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
     }
     if (src.type == SourceType.SCREEN) {
         Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
-            Text("Rekaman layar selalu memenuhi seluruh kanvas.", color = BarsilColors.Muted,
-                style = MaterialTheme.typography.bodySmall)
+            Text("Perkecil dulu, lalu seret layar di pratinjau ke tempat yang diinginkan. Sisa kanvas berwarna hitam.",
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            // Lebar dan tinggi selalu sama besar persennya, supaya layar tidak gepeng.
+            row("Ukuran", o.w, 0.2f) { v ->
+                val cx = o.x + o.w / 2; val cy = o.y + o.h / 2
+                o.copy(w = v, h = v, x = (cx - v / 2).coerceIn(0f, 1f - v), y = (cy - v / 2).coerceIn(0f, 1f - v))
+            }
+            row("Posisi X", o.x, 0f) { o.copy(x = it.coerceAtMost(1f - o.w)) }
+            row("Posisi Y", o.y, 0f) { o.copy(y = it.coerceAtMost(1f - o.h)) }
+            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }) { Text("PENUHI KANVAS") }
         }
         return
     }

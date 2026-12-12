@@ -127,7 +127,11 @@ fun CanvasPreview(
             when {
                 live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
-                main.type == SourceType.SCREEN -> ScreenLayer(portrait, busy)
+                main.type == SourceType.SCREEN -> {
+                    val mw = main.w.coerceIn(0.05f, 1f); val mh = main.h.coerceIn(0.05f, 1f)
+                    Box(Modifier.offset(cw * main.x.coerceIn(0f, 1f - mw), ch * main.y.coerceIn(0f, 1f - mh))
+                        .size(cw * mw, ch * mh)) { ScreenLayer(portrait, busy, interactive) }
+                }
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
@@ -136,8 +140,8 @@ fun CanvasPreview(
                     VideoFrame(main, if (portrait) 9f / 16f else 16f / 9f) { CameraLayer(cameraView, main) }
                 }
             }
-            // Kotak geser/ubah ukuran untuk kamera HP (gambarnya sudah digambar di atas).
-            if (interactive && main != null && main.type in CAMERA_TYPES) key(main.id) {
+            // Kotak geser/ubah ukuran untuk kamera HP dan layar HP (gambarnya sudah digambar di atas).
+            if (interactive && main != null && (main.type in CAMERA_TYPES || main.type == SourceType.SCREEN)) key(main.id) {
                 OverlayBox(main.copy(opacity = 1f), cw, ch, true, selected = main.id == selectedId, onSelect,
                     { onUpdate(it.copy(opacity = main.opacity)) }, portrait = portrait, onTap = onTap, baked = true)
             }
@@ -188,14 +192,10 @@ private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
 
 /** Latar pratinjau untuk scene Screen Capture: gambar layar yang diambil pengguna. */
 @Composable
-private fun ScreenLayer(portrait: Boolean, busy: Boolean) {
+private fun ScreenLayer(portrait: Boolean, busy: Boolean, interactive: Boolean) {
     val ctx = LocalContext.current
     val frame by ScreenSnapshot.frame.collectAsState()
     val capturing by ScreenSnapshot.capturing.collectAsState()
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val d = r.data
-        if (r.resultCode == Activity.RESULT_OK && d != null) ScreenSnapshotService.start(ctx, r.resultCode, d, portrait)
-    }
     Box(Modifier.fillMaxSize()) {
         frame?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         when {
@@ -204,15 +204,30 @@ private fun ScreenLayer(portrait: Boolean, busy: Boolean) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Sekarang buka game atau aplikasi lain, tunggu 3 detik, lalu kembali.", color = Color.White,
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
-                TextButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL") }
+                // Saat bisa digeser, tombolnya ada di luar kotak supaya tidak tertutup area geser.
+                if (!interactive) TextButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL") }
             }
-            else -> Button({
-                ask.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
-            }, Modifier.align(if (frame == null) Alignment.Center else Alignment.BottomStart).padding(4.dp)) {
-                Text(if (frame == null) "Ambil gambar layar" else "Ambil ulang")
-            }
+            frame == null -> if (interactive) Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.2f))) {
+                Hint("Layar HP")
+            } else Box(Modifier.align(Alignment.Center)) { ScreenShotButton(portrait) }
         }
     }
+}
+
+/** Tombol ambil gambar layar. Di tab Sources diletakkan di luar kotak pratinjau supaya tidak menutupi. */
+@Composable
+fun ScreenShotButton(portrait: Boolean) {
+    val ctx = LocalContext.current
+    val frame by ScreenSnapshot.frame.collectAsState()
+    val capturing by ScreenSnapshot.capturing.collectAsState()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == Activity.RESULT_OK && d != null) ScreenSnapshotService.start(ctx, r.resultCode, d, portrait)
+    }
+    if (capturing) OutlinedButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL AMBIL GAMBAR") }
+    else OutlinedButton({
+        ask.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+    }) { Text(if (frame == null) "Ambil gambar layar" else "Ambil ulang") }
 }
 
 @Composable
@@ -330,7 +345,7 @@ private fun OverlayBox(
                 .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
                         change.consume()
-                        if (s.type in IMAGE_TYPES) {
+                        if (s.type in IMAGE_TYPES || s.type == SourceType.SCREEN) {
                             // Proporsional supaya gambar tidak gepeng: tarikan diproyeksikan ke diagonal kotak.
                             val ow = cur.w.coerceIn(0.05f, 1f); val oh = cur.h.coerceIn(0.05f, 1f)
                             val pw = ow * cwPx; val ph = oh * chPx
