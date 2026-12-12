@@ -70,6 +70,9 @@ fun GlassTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier:
     val light = BarsilColors.current.isLight
     val ink = if (light) Color.Black else Color.White
     val pick by rememberUpdatedState(onSelect)
+    // Semua warna diambil dari tema yang dipilih.
+    val panel = BarsilColors.Panel
+    val accent = BarsilColors.Cyan
     var finger by remember { mutableStateOf<Float?>(null) }
     val lens = remember { Lens() }
 
@@ -101,7 +104,7 @@ fun GlassTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier:
             val top = Offset(side, mid - half)
             val bar = Size(size.width - side * 2, half * 2)
             val round = CornerRadius(half)
-            drawRoundRect((if (light) Color.White else Color(0xFF222227)).copy(alpha = 0.88f), top, bar, round)
+            drawRoundRect(panel.copy(alpha = 0.95f), top, bar, round)
             // Kilau kaca: terang di atas, tipis di bawah.
             drawRoundRect(Brush.verticalGradient(listOf(ink.copy(alpha = 0.10f), Color.Transparent), mid - half, mid + half),
                 top, bar, round)
@@ -109,8 +112,8 @@ fun GlassTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier:
                 mid - half, mid + half), top, bar, round, style = Stroke(1.dp.toPx()))
             val at = Offset(x - lw, mid - lh)
             val pill = Size(lw * 2, lh * 2)
-            drawRoundRect(ink.copy(alpha = 0.11f + 0.05f * press), at, pill, CornerRadius(lh))
-            drawRoundRect(ink.copy(alpha = 0.40f * press.coerceIn(0f, 1f)), at, pill, CornerRadius(lh), style = Stroke(1.dp.toPx()))
+            drawRoundRect(accent.copy(alpha = 0.15f + 0.05f * press), at, pill, CornerRadius(lh))
+            drawRoundRect(accent.copy(alpha = 0.55f * press.coerceIn(0f, 1f)), at, pill, CornerRadius(lh), style = Stroke(1.dp.toPx()))
         }) {
             Row(Modifier.align(Alignment.Center).padding(horizontal = 12.dp).fillMaxWidth().height(64.dp)
                 .pointerInput(item, items.size) {
@@ -131,7 +134,7 @@ fun GlassTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier:
                 }) {
                 items.forEachIndexed { i, (label, icon) ->
                     val on = i == selected
-                    val tint = if (on) ink else ink.copy(alpha = 0.6f)
+                    val tint = if (on) accent else ink.copy(alpha = 0.6f)
                     Column(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) {
                         role = Role.Tab
                         this.selected = on
