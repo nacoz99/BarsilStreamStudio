@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +31,7 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
     var reload by remember { mutableIntStateOf(0) }
     var desktop by remember(current?.platform) { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
             Text("Dock Chat", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))

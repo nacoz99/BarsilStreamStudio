@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.studio
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -119,7 +121,7 @@ fun StudioScreen() {
     val levelInt by AudioLevels.internal.collectAsState()
     val levelAlert by AudioLevels.alert.collectAsState()
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Studio") {
             IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, "Atur tampilan", tint = BarsilColors.Muted) }

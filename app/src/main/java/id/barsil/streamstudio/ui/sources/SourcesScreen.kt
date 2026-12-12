@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.sources
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import android.content.Intent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -253,6 +255,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
         if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = LocalBarInset.current),
             modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(resizer)) {
             items(shown, key = { it.id }) { src ->
                 val idx = scene.sources.indexOf(src)

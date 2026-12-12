@@ -46,6 +46,9 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     Settings("settings", "Settings", Icons.Default.Settings)
 }
 
+/** Tinggi ruang yang dipakai bar menu melayang di bawah layar. Dipakai tiap layar sebagai padding bawah. */
+val LocalBarInset = compositionLocalOf { 0.dp }
+
 @Composable
 fun BarsilApp() {
     val nav = rememberNavController()
@@ -64,15 +67,19 @@ fun BarsilApp() {
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
     Scaffold(containerColor = BarsilColors.Background) { pad ->
         Box(Modifier.fillMaxSize()) {
-            // Ruang kosong di bawah supaya isi layar tidak tertutup bar melayang.
-            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 64.dp)) {
-                composable("studio") { StudioScreen() }
-                composable("settings") { SettingsScreen(updater) }
-                composable("scenes") { ScenesScreen() }
-                composable("sources") { SourcesScreen() }
-                composable("audio") { AudioScreen() }
-                composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
-                composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
+            // Isi layar memanjang sampai ke tepi bawah (terlihat di belakang bar, seperti Instagram);
+            // tiap layar memberi ruang kosong di ujung bawah sebesar LocalBarInset supaya item terakhir tidak tertutup.
+            val barInset = 64.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            CompositionLocalProvider(LocalBarInset provides barInset) {
+                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding())) {
+                    composable("studio") { StudioScreen() }
+                    composable("settings") { SettingsScreen(updater) }
+                    composable("scenes") { ScenesScreen() }
+                    composable("sources") { SourcesScreen() }
+                    composable("audio") { AudioScreen() }
+                    composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
+                    composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
+                }
             }
             FloatingTabBar(current, Modifier.align(Alignment.BottomCenter)) { t ->
                 nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true }

@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.settings
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +44,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
     val streamState by StreamStateHolder.state.collectAsState()
     val streaming = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Settings", "Pengaturan siaran")
 

@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,7 +60,7 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
     val liveNow = stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
     val tiktok = s.sources.firstOrNull { it.platform == ChatPlatform.TIKTOK && it.enabled }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Koneksi", "Chat dari semua platform live") {
             StatusPill("$active aktif", if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)

@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.audio
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import android.Manifest
 import android.app.Activity
 import android.annotation.SuppressLint
@@ -98,7 +100,7 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     // Saat siaran level sudah memuat volume/mute; saat monitor, tampilkan perkiraan dengan pengaturan saat ini.
     val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Audio Mixer", "Atur volume tiap jalur suara")
 
         Channel("Mikrofon", "Suara Anda", micShown, s.micVolume, !s.micMuted,

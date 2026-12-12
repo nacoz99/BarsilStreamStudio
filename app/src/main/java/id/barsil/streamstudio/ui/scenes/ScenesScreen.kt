@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.scenes
 
+import id.barsil.streamstudio.ui.LocalBarInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,7 +34,7 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
     var nameDialog by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id atau null=baru, teks)
     var deleting by remember { mutableStateOf<Scene?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Scenes", "${s.scenes.size} scene") {
             Button({ nameDialog = null to "Scene ${s.scenes.size + 1}" }, shape = RoundedCornerShape(10.dp)) {
