@@ -76,19 +76,6 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         DockPanel("Kanvas & kamera") {
             SwitchRow("Kanvas portrait (9:16)", s.portrait, { s = s.copy(portrait = it) },
                 "Pegang HP sesuai kanvas: portrait = berdiri, landscape = miring. Kalau tidak sesuai, gambar bisa melar.")
-            Label("Ukuran canvas manual (piksel)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(if (s.canvasWidth == 0) "" else s.canvasWidth.toString(),
-                    { s = s.copy(canvasWidth = it.toIntOrNull() ?: 0) }, Modifier.weight(1f),
-                    label = { Text("Lebar (px)") }, placeholder = { Text("Otomatis") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(if (s.canvasHeight == 0) "" else s.canvasHeight.toString(),
-                    { s = s.copy(canvasHeight = it.toIntOrNull() ?: 0) }, Modifier.weight(1f),
-                    label = { Text("Tinggi (px)") }, placeholder = { Text("Otomatis") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            }
-            Text("Kosongkan kedua kolom untuk otomatis. Ukuran custom diterapkan pada output encoder; gunakan angka genap, 320–2560 px.",
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             SwitchRow("Putar gambar 180° (kamera)", s.rotate180, { s = s.copy(rotate180 = it) })
             SwitchRow("Cermin kiri-kanan (kamera)", s.mirror, { s = s.copy(mirror = it) })
         }

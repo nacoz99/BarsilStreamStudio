@@ -132,21 +132,15 @@ class StreamService : Service(), ConnectChecker {
             if (main?.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
             cameraSource = it
         }
-        // Ukuran custom adalah ukuran output akhir; encoder menerima ukuran sebelum rotasi.
-        if (s.canvasWidth > 0 && s.canvasHeight > 0) {
-            w = (if (s.portrait) s.canvasHeight else s.canvasWidth) and 1.inv()
-            h = (if (s.portrait) s.canvasWidth else s.canvasHeight) and 1.inv()
-        } else {
-            // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan preset.
-            cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
-        }
+        // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan pilihan resolusi Anda.
+        cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
         outW = if (s.portrait) h else w
         outH = if (s.portrait) w else h
         outFps = s.fps
         // Rotasi 180 dan cermin dari Settings hanya berlaku untuk kamera HP; webcam USB punya pengaturan sendiri per layer.
         flipX = hasPhoneCam && (s.rotate180 != s.mirror)
         flipY = hasPhoneCam && s.rotate180
-        sizeInfo = " · ${outW}x${outH}"
+        sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
         // Mikrofon sesuai tab Audio: perangkat, mode rekam, dan peredam (bawaan mati agar suara tidak tipis).
         val micDev = MicInput.resolve(applicationContext, a0.micDevice)
