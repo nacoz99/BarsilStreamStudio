@@ -9,7 +9,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -61,7 +65,7 @@ fun BarsilApp() {
     Scaffold(containerColor = BarsilColors.Background) { pad ->
         Box(Modifier.fillMaxSize()) {
             // Ruang kosong di bawah supaya isi layar tidak tertutup bar melayang.
-            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 88.dp)) {
+            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 68.dp)) {
                 composable("studio") { StudioScreen() }
                 composable("settings") { SettingsScreen(updater) }
                 composable("scenes") { ScenesScreen() }
@@ -77,30 +81,33 @@ fun BarsilApp() {
     }
 }
 
-/** Bar menu melayang berbentuk kapsul; bisa digeser kiri-kanan bila tab tidak muat di layar. */
+/** Bar menu melayang ramping: ikon saja, tab aktif menampilkan label. Bisa digeser kiri-kanan bila tidak muat. */
 @Composable
 private fun FloatingTabBar(current: String?, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
     val tabs = Tab.values()
     val list = rememberLazyListState()
     val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && current == "dock") }
-    LaunchedEffect(sel) { if (sel >= 0) list.animateScrollToItem(sel, scrollOffset = -120) }
+    LaunchedEffect(sel) { if (sel >= 0) list.animateScrollToItem(sel, scrollOffset = -80) }
     Surface(
-        modifier = modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(50), color = BarsilColors.Panel, shadowElevation = 10.dp, tonalElevation = 2.dp
+        modifier = modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
+        shape = CircleShape, color = BarsilColors.Panel, shadowElevation = 6.dp, tonalElevation = 0.dp
     ) {
-        LazyRow(state = list, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(state = list, contentPadding = PaddingValues(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             itemsIndexed(tabs) { i, t ->
                 val on = i == sel
-                val tint = if (on) BarsilColors.Cyan else BarsilColors.Muted
-                Column(
-                    Modifier.width(76.dp).clip(RoundedCornerShape(50))
-                        .background(if (on) BarsilColors.Background else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { onSelect(t) }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                val tint by animateColorAsState(if (on) BarsilColors.Cyan else BarsilColors.Muted, label = "tint")
+                val bg by animateColorAsState(if (on) Color.White.copy(alpha = 0.09f) else Color.Transparent, label = "bg")
+                Row(
+                    Modifier.animateContentSize().height(42.dp).clip(CircleShape).background(bg)
+                        .clickable { onSelect(t) }.padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                 ) {
-                    Icon(t.icon, t.label, tint = tint)
-                    Text(t.label, color = tint, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
+                    Icon(t.icon, t.label, Modifier.size(22.dp), tint = tint)
+                    if (on) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(t.label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             }
         }
