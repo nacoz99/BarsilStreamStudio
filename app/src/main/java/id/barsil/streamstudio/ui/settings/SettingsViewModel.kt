@@ -19,6 +19,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             return "URL server harus diawali rtmp:// atau rtmps://"
         if (s.videoKbps !in 300..12000) return "Bitrate video harus 300–12000 kbps"
         if (s.audioKbps !in 64..320) return "Bitrate audio harus 64–320 kbps"
+        if ((s.canvasWidth == 0) != (s.canvasHeight == 0)) return "Isi lebar dan tinggi canvas bersamaan, atau kosongkan keduanya dengan nilai 0"
+        if (s.canvasWidth != 0 && (s.canvasWidth !in 320..2560 || s.canvasHeight !in 320..2560)) return "Ukuran canvas harus 320–2560 px"
+        if (s.canvasWidth != 0 && (s.canvasWidth % 2 != 0 || s.canvasHeight % 2 != 0)) return "Lebar dan tinggi canvas harus angka genap"
         viewModelScope.launch { repo.save(s.copy(rtmpUrl = url, streamKey = s.streamKey.trim())) }
         return null
     }
