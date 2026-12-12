@@ -69,6 +69,10 @@ class StreamService : Service(), ConnectChecker {
     private var lutKey: Pair<WebcamFilterRender, String>? = null
     private var lutJob: Job? = null
     private var sizeInfo = ""
+    // Layer video: pemutar (bertahan antar penerapan) dan filter GL-nya.
+    private val videos = mutableMapOf<String, VideoPlayer>()
+    private val videoFilters = mutableMapOf<String, VideoFilterRender>()
+    private val videoSources = mutableMapOf<String, Source>()
     private var outW = 1280
     private var outH = 720
     private var outFps = 30
@@ -108,8 +112,8 @@ class StreamService : Service(), ConnectChecker {
         val scene = ss.scenes.first { it.id == ss.activeId }
         val main = scene.mainSource()
         val usb = scene.usbSource()
-        if (main == null && usb == null) {
-            shutdown("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."); return
+        if (!scene.hasVideo()) {
+            shutdown("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources."); return
         }
         val isScreen = main?.type == SourceType.SCREEN
         val hasPhoneCam = main != null && !isScreen
@@ -222,10 +226,12 @@ class StreamService : Service(), ConnectChecker {
                     val camNext = next.mainSource()?.takeIf { it.type in PHONE_CAMERA_TYPES }
                     if (!changed && next.withoutLooks() == shownScene.withoutLooks() &&
                         (usbNext == null || (webcamFilter != null && usbNext.id == usbNow?.id)) &&
-                        (camNext == null || cameraFilter != null)) {
+                        (camNext == null || cameraFilter != null) &&
+                        next.videoLayers().all { videoFilters.containsKey(it.id) }) {
                         shownScene = next
                         usbNext?.let { updateWebcam(it) }
                         camNext?.let { updateCameraColor(it) }
+                        next.videoLayers().forEach { updateVideo(it) }
                         return@collect
                     }
                     shownScene = next
@@ -305,6 +311,8 @@ class StreamService : Service(), ConnectChecker {
         detachWebcam()   // filter lama (beserta SurfaceTexture-nya) akan dilepas: putus webcam dulu
         webcamFilter = null
         cameraLutJob?.cancel(); cameraFilter = null; cameraLut = null
+        videos.values.forEach { it.detach() }
+        videoFilters.clear(); videoSources.clear()
         // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
         overlayFilters.forEach { gl.removeFilter(it) }
         overlayFilters.clear()
@@ -355,11 +363,52 @@ class StreamService : Service(), ConnectChecker {
                     ensureWebcam()
                     updateWebcam(src)
                 }
-                else -> {}   // Video: belum didukung; Screen/Kamera HP ditangani sebagai sumber utama
+                SourceType.VIDEO -> if (src.uri.isNotEmpty()) attachVideo(src) { attach(it) }
+                else -> {}   // Screen/Kamera HP ditangani sebagai sumber utama
             }
         }
         if (usbId == null) stopWebcam()
+        videos.keys.filter { it !in videoFilters }.forEach { videos.remove(it)?.release() }
+        AudioLevels.videoSound = videoSources.values.any { !it.muted }
         widgets.keys.filter { it !in used }.forEach { widgets.remove(it)?.destroy() }
+    }
+
+    // ---- layer video ----
+    private fun attachVideo(src: Source, add: (VideoFilterRender) -> Unit) {
+        val old = videos[src.id]
+        val player = if (old != null && old.uri == src.uri) old else {
+            old?.release()
+            VideoPlayer(applicationContext, src.uri,
+                onAspect = { videoSources[src.id]?.let { updateVideo(it) } },
+                onError = { note("${src.name}: video tidak bisa diputar.") }
+            ).also { videos[src.id] = it }
+        }
+        val holder = arrayOfNulls<VideoFilterRender>(1)
+        val f = VideoFilterRender { st -> if (videoFilters[src.id] === holder[0]) player.attach(st) }
+        holder[0] = f
+        add(f); videoFilters[src.id] = f
+        updateVideo(src)
+    }
+
+    private fun updateVideo(src: Source) {
+        val f = videoFilters[src.id] ?: return
+        val player = videos[src.id] ?: return
+        videoSources[src.id] = src
+        place(f, src)
+        val box = (src.w.coerceIn(0.05f, 1f) * outW) / (src.h.coerceIn(0.05f, 1f) * outH)
+        val key = runCatching { Color.parseColor(src.chromaColor) }.getOrDefault(Color.GREEN)
+        f.setLook(VideoLook(
+            if (player.aspect > box) 1f else player.aspect / box, if (player.aspect > box) box / player.aspect else 1f,
+            src.chroma, Color.red(key) / 255f, Color.green(key) / 255f, Color.blue(key) / 255f,
+            src.chromaSim, src.chromaSmooth, src.chromaSpill))
+        player.setOptions(src.loop, src.muted)
+        AudioLevels.videoSound = videoSources.values.any { !it.muted }
+    }
+
+    private fun stopVideos() {
+        videos.values.forEach { it.release() }
+        videos.clear(); videoFilters.clear(); videoSources.clear()
+        AudioLevels.videoSound = false
     }
 
     // ---- webcam USB sebagai layer ----
@@ -509,6 +558,7 @@ class StreamService : Service(), ConnectChecker {
     private fun shutdown(error: String?) {
         stopChat()
         stopWebcam()
+        stopVideos()
         destroyWidgets()
         sceneJob?.cancel(); sceneJob = null
         overlayFilters.clear()
@@ -530,6 +580,7 @@ class StreamService : Service(), ConnectChecker {
     override fun onDestroy() {
         stopChat()
         stopWebcam()
+        stopVideos()
         destroyWidgets()
         scope.cancel(); closePreview(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()

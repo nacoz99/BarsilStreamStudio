@@ -1,6 +1,7 @@
 package id.barsil.streamstudio.ui.sources
 
 import android.content.Intent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.annotation.SuppressLint
@@ -53,6 +54,7 @@ import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.preview.IMAGE_TYPES
 import id.barsil.streamstudio.ui.preview.fitRatio
+import id.barsil.streamstudio.ui.preview.videoStill
 import id.barsil.streamstudio.ui.preview.imageAspect
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import id.barsil.streamstudio.ui.theme.ScreenHeader
@@ -89,6 +91,16 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                     withContext(Dispatchers.IO) { imageAspect(ctx, chosen.uri) } else null
                 vm.update(scene.id, if (ratio != null) chosen.fitRatio(ratio, portraitNow) else chosen)
             }
+        }
+        pickFor = null
+    }
+
+    // Video dipilih langsung dari galeri.
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = pickFor
+        if (uri != null && target != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            vm.update(scene.id, target.copy(uri = uri.toString()))
         }
         pickFor = null
     }
@@ -267,7 +279,9 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         }
                         if (open) Column(Modifier.padding(horizontal = 12.dp)) {
                             SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
-                                picker.launch(arrayOf(if (src.type == SourceType.VIDEO) "video/*" else "image/*")) },
+                                if (src.type == SourceType.VIDEO)
+                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                else picker.launch(arrayOf("image/*")) },
                                 { testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
                             HorizontalDivider(color = BarsilColors.Background)
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +304,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 TypeGrid(listOf(
                     SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
                     SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
-                    SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY
+                    SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO
                 )) { type ->
                     if (type == SourceType.BROWSER) {
                         addDialog = false
@@ -494,7 +508,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 TextButton({ o = o.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f); onCommit(o) }) { Text("RESET CROP") }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
-            SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO -> {
+            SourceType.VIDEO -> VideoControls(src, o, { o = it }, onCommit, onPick)
+            SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
                 if (src.type in IMAGE_TYPES && src.uri.isNotEmpty()) {
                     val ctx = LocalContext.current
@@ -533,6 +548,48 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             else -> {}
         }
     }
+}
+
+/** File, suara, pengulangan, dan chroma key untuk layer video. */
+@Composable
+private fun VideoControls(src: Source, o: Source, set: (Source) -> Unit, onCommit: (Source) -> Unit, onPick: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun pick(n: Source) { set(n); onCommit(n) }
+    @Composable fun toggle(label: String, on: Boolean, change: (Boolean) -> Source) =
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(on, { pick(change(it)) })
+        }
+    // Nilai slider dipegang sendiri selama digeser, disimpan saat dilepas.
+    @Composable fun level(label: String, value: Float, max: Float, change: (Float) -> Source) {
+        var v by remember(value) { mutableFloatStateOf(value) }
+        Text("$label: ${(v / max * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+        Slider(v, { v = it }, valueRange = 0f..max, onValueChangeFinished = { pick(change(v)) })
+    }
+    TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH VIDEO DARI GALERI" else "VIDEO DIPILIH ✓  (GANTI)") }
+    toggle("Suara video", !o.muted) { o.copy(muted = !it) }
+    toggle("Ulangi terus", o.loop) { o.copy(loop = it) }
+    toggle("Chroma key (hapus latar)", o.chroma) { o.copy(chroma = it) }
+    if (o.chroma) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Hijau" to "#00FF00", "Biru" to "#0000FF", "Magenta" to "#FF00FF").forEach { (name, hex) ->
+                FilterChip(o.chromaColor == hex, { pick(o.copy(chromaColor = hex)) }, { Text(name) })
+            }
+        }
+        if (src.uri.isNotEmpty()) TextButton({
+            scope.launch {
+                // Warna sebenarnya layar hijau jarang persis; diambil dari pojok kiri atas gambar video.
+                val c = withContext(Dispatchers.IO) { videoStill(ctx, src.uri)?.let { it.getPixel(it.width / 20, it.height / 20) } }
+                if (c != null) pick(o.copy(chromaColor = "#%06X".format(c and 0xFFFFFF)))
+            }
+        }) { Text("AMBIL WARNA DARI POJOK VIDEO") }
+        level("Kemiripan warna", o.chromaSim, 0.5f) { o.copy(chromaSim = it) }
+        level("Kehalusan tepi", o.chromaSmooth, 0.3f) { o.copy(chromaSmooth = it) }
+        level("Buang pantulan warna", o.chromaSpill, 0.4f) { o.copy(chromaSpill = it) }
+    }
+    Text("Pratinjau menampilkan gambar diam; video bergerak dan bersuara saat siaran.",
+        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 }
 
 /** Warna dan LUT, dipakai webcam USB dan kamera HP. */

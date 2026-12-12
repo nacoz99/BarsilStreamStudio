@@ -97,14 +97,14 @@ fun StudioScreen() {
             when {
                 s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
                     localError = "Isi URL server dan Stream Key di tab Settings dulu."
-                main == null && usb == null ->
-                    localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."
+                !sc.hasVideo() ->
+                    localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources."
                 else -> {
                     wantScreen = main?.type == SourceType.SCREEN
                     wantCamera = (main != null && !wantScreen) || usb != null
                     val au = audioRepo.settings.first()
                     val hasAlert = ss.scenes.any { sc ->
-                        sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
+                        sc.sources.any { (it.type == SourceType.BROWSER || it.type == SourceType.VIDEO) && it.visible && !it.muted } }
                     val hasPads = SoundboardRepository(ctx.applicationContext).load().isNotEmpty()
                     wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && (hasAlert || hasPads)))
                     val p = mutableListOf(Manifest.permission.RECORD_AUDIO)

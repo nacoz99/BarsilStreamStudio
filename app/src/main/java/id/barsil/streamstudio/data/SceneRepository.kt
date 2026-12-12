@@ -34,7 +34,11 @@ data class Source(
     /** true = posisi dan ukuran dikunci: tidak bisa digeser atau diubah ukurannya. */
     val locked: Boolean = false,
     /** Kamera HP dan webcam: bagian gambar yang dipotong dari tiap sisi (0..0.45). */
-    val cropL: Float = 0f, val cropT: Float = 0f, val cropR: Float = 0f, val cropB: Float = 0f
+    val cropL: Float = 0f, val cropT: Float = 0f, val cropR: Float = 0f, val cropB: Float = 0f,
+    /** Khusus video: chroma key (hapus latar berwarna) dan pengulangan. Suara memakai [muted]. */
+    val chroma: Boolean = false, val chromaColor: String = "#00FF00",
+    val chromaSim: Float = 0.3f, val chromaSmooth: Float = 0.08f, val chromaSpill: Float = 0.1f,
+    val loop: Boolean = true
 )
 
 /**
@@ -98,7 +102,10 @@ class SceneRepository(private val ctx: Context) {
         lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat(),
         locked = o.optBoolean("locked", false),
         cropL = o.optDouble("cropL", 0.0).toFloat(), cropT = o.optDouble("cropT", 0.0).toFloat(),
-        cropR = o.optDouble("cropR", 0.0).toFloat(), cropB = o.optDouble("cropB", 0.0).toFloat())
+        cropR = o.optDouble("cropR", 0.0).toFloat(), cropB = o.optDouble("cropB", 0.0).toFloat(),
+        chroma = o.optBoolean("chroma", false), chromaColor = o.optString("chromaColor", "#00FF00"),
+        chromaSim = o.optDouble("chromaSim", 0.3).toFloat(), chromaSmooth = o.optDouble("chromaSmooth", 0.08).toFloat(),
+        chromaSpill = o.optDouble("chromaSpill", 0.1).toFloat(), loop = o.optBoolean("loop", true))
 
     private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
         JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
@@ -112,6 +119,8 @@ class SceneRepository(private val ctx: Context) {
                 .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble()).put("locked", s.locked)
                 .put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
                 .put("cropR", s.cropR.toDouble()).put("cropB", s.cropB.toDouble())
+                .put("chroma", s.chroma).put("chromaColor", s.chromaColor).put("chromaSim", s.chromaSim.toDouble())
+                .put("chromaSmooth", s.chromaSmooth.toDouble()).put("chromaSpill", s.chromaSpill.toDouble()).put("loop", s.loop)
         }))
     }).toString()
 
@@ -206,8 +215,11 @@ val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceT
 fun Scene.mainSource(): Source? = sources.lastOrNull { it.visible && it.type in MAIN_VIDEO_TYPES }
 /** Webcam USB berupa layer yang bisa digeser/diubah ukuran. Yang dipakai: yang tampil dan paling atas. */
 fun Scene.usbSource(): Source? = sources.lastOrNull { it.visible && it.type == SourceType.CAMERA_USB }
+/** Layer video yang tampil dan sudah punya file. */
+fun Scene.videoLayers(): List<Source> = sources.filter { it.visible && it.type == SourceType.VIDEO && it.uri.isNotEmpty() }
 /** Ada sumber video apa pun (utama atau webcam) yang bisa disiarkan. */
-fun Scene.hasVideo(): Boolean = mainSource() != null || usbSource() != null
+fun Scene.hasVideo(): Boolean = mainSource() != null || usbSource() != null ||
+    sources.any { it.visible && it.type == SourceType.VIDEO && it.uri.isNotEmpty() }
 
 /** Kunci hanya berpengaruh di pratinjau, jadi diabaikan oleh layanan siaran. */
 fun Scene.withoutLocks(): Scene = copy(sources = sources.map { it.copy(locked = false) })
@@ -215,7 +227,9 @@ fun Scene.withoutLocks(): Scene = copy(sources = sources.map { it.copy(locked = 
 val PHONE_CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 /** Tanpa semua pengaturan tampilan (webcam dan warna kamera HP): sama berarti tidak perlu memuat ulang layer. */
 fun Scene.withoutLooks(): Scene = withoutUsbLook().let { sc -> sc.copy(sources = sc.sources.map {
-    if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, rotation = 0, mirror = false,
+    if (it.type == SourceType.VIDEO) it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, muted = false, chroma = false,
+        chromaColor = "", chromaSim = 0f, chromaSmooth = 0f, chromaSpill = 0f, loop = true)
+    else if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, rotation = 0, mirror = false,
         flipV = false, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f, brightness = 0f, contrast = 1f, saturation = 1f,
         warmth = 0f, lut = "", lutStrength = 1f)
 }) }

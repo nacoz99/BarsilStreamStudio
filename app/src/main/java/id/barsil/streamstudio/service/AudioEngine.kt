@@ -28,6 +28,8 @@ object AudioLevels {
     /** true selagi mode pantau (tanpa siaran) berjalan. */
     val monitoring = MutableStateFlow(false)
     @Volatile var duckMic = true
+    /** true selagi layer video bersuara: mic tidak diredam, kalau tidak suara streamer terus mengecil. */
+    @Volatile var videoSound = false
     fun reset() { mic.value = 0f; internal.value = 0f; alert.value = 0f; playback.value = false }
 }
 
@@ -205,7 +207,7 @@ class MixSource(
                 // Pantulan speaker tiba di mic sedikit terlambat, jadi mic tetap diredam 0,6 detik setelahnya.
                 val now = System.nanoTime()
                 if ((alert?.peak ?: 0) > 600) duckUntil = now + 600_000_000L
-                if (AudioLevels.duckMic && now < duckUntil) quieten(out)
+                if (AudioLevels.duckMic && !AudioLevels.videoSound && now < duckUntil) quieten(out)
                 phonePart?.let { add(out, it) }
                 alertPart?.let { add(out, it) }
                 getMicrophoneData.inputPCMData(Frame(out, 0, out.size, a.timeStamp))
