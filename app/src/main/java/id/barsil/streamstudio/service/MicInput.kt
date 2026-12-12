@@ -95,45 +95,84 @@ object MicInput {
     }
 }
 
-/** Merekam 4 detik dengan pengaturan saat ini lalu memutarnya, supaya mutu suara bisa didengar sebelum live. */
+/**
+ * Tes suara: merekam dengan pengaturan saat ini lalu memutarnya lewat speaker HP.
+ * Bila rekaman kosong, otomatis dicoba lagi di 44,1 kHz dan tanpa peredam, lalu hasilnya dilaporkan.
+ */
 object MicTest {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var busy = false
+
+    private class Take(val pcm: ShortArray, val peak: Int, val rate: Int)
+
+    private fun capture(ctx: Context, s: AudioSettings, rate: Int, seconds: Int): Take? {
+        val h = MicInput.open(ctx, s, rate) ?: return null
+        val total = rate * seconds
+        val pcm = ShortArray(total)
+        var n = 0
+        runCatching { h.record.startRecording() }
+        while (n < total) {
+            val r = h.record.read(pcm, n, minOf(1024, total - n))
+            if (r <= 0) break
+            n += r
+        }
+        runCatching { h.record.stop() }
+        h.release()
+        if (n <= 0) return null
+        var p = 0
+        for (i in 0 until n) { val a = kotlin.math.abs(pcm[i].toInt()); if (a > p) p = a }
+        return Take(pcm.copyOf(n), p, rate)
+    }
 
     fun run(ctx: Context, s: AudioSettings, onMessage: (String) -> Unit, onDone: () -> Unit) {
         if (busy) return
         busy = true
         Thread {
-            fun say(m: String) = main.post { onMessage(m) }
+            fun say(m: String) { main.post { onMessage(m) } }
             try {
-                val rate = s.sampleRate
-                val h = MicInput.open(ctx, s, rate) ?: run { say("Mikrofon gagal dibuka. Coba pilihan lain."); return@Thread }
-                val total = rate * 4
-                val pcm = ShortArray(total)
-                var n = 0
+                Thread.sleep(400)   // beri waktu meter mikrofon melepas perangkat
+                val silent = 50
+                var take: Take? = null
+                var note = ""
                 say("Merekam… bicaralah")
-                runCatching { h.record.startRecording() }
-                while (n < total) {
-                    val r = h.record.read(pcm, n, minOf(1024, total - n))
-                    if (r <= 0) break
-                    n += r
+                take = capture(ctx, s, s.sampleRate, 4)
+                if ((take?.peak ?: 0) < silent && s.sampleRate != 44100) {
+                    say("Tidak ada sinyal di ${s.sampleRate / 1000} kHz. Mencoba 44,1 kHz… bicaralah")
+                    capture(ctx, s, 44100, 3)?.let { if (it.peak >= silent) { take = it; note = " Hanya terekam di 44,1 kHz: pilih 44,1 kHz." } }
                 }
-                runCatching { h.record.stop() }
-                h.release()
-                if (n <= 0) { say("Tidak ada suara terekam."); return@Thread }
-                for (i in 0 until n) pcm[i] = (pcm[i] * s.micVolume).toInt().coerceIn(-32768, 32767).toShort()
-                say("Memutar hasil rekaman…")
+                if ((take?.peak ?: 0) < silent && (s.echoCancel || s.noiseSuppress)) {
+                    say("Mencoba tanpa peredam… bicaralah")
+                    capture(ctx, s.copy(echoCancel = false, noiseSuppress = false), 44100, 3)
+                        ?.let { if (it.peak >= silent) { take = it; note = " Hanya terekam tanpa peredam: matikan peredam gema dan noise." } }
+                }
+                val t = take
+                if (t == null || t.peak < silent) {
+                    say("Mikrofon tidak mengirim suara (sinyal kosong). Coba mode rekam lain, atau cabut lalu colok lagi mic USB.")
+                    return@Thread
+                }
+                val pct = t.peak * 100 / 32768
+                var gain = s.micVolume
+                val quiet = t.peak * gain < 3000
+                if (quiet) gain = (16000f / t.peak).coerceAtMost(40f)   // agar hasil tes tetap terdengar
+                for (i in t.pcm.indices) t.pcm[i] = (t.pcm[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
+                say("Terekam (level puncak $pct%). Memutar lewat speaker HP…")
+                val rate = t.rate
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setBufferSizeInBytes(n * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
-                track.write(pcm, 0, n)
+                    .setBufferSizeInBytes(t.pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
+                // Saat mic USB terpasang, Android sering mengalihkan keluaran ke perangkat USB; paksa ke speaker HP.
+                ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { track.setPreferredDevice(it) }
+                track.write(t.pcm, 0, t.pcm.size)
                 track.play()
-                Thread.sleep(n * 1000L / rate + 300)
+                Thread.sleep(t.pcm.size * 1000L / rate + 300)
                 track.release()
-                say("Selesai. Kalau suara kurang jernih, coba ubah mode atau matikan peredam.")
+                say("Selesai. Level puncak $pct%." +
+                    (if (quiet) " Sinyal mic pelan: naikkan slider Mikrofon (sampai 200%) atau gain pada mic USB." else "") +
+                    note + " Kalau tetap tidak terdengar, cek volume media HP.")
             } catch (e: Exception) {
                 say("Tes gagal: ${e.javaClass.simpleName}")
             } finally {
