@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -150,7 +151,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Sources", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
@@ -162,7 +164,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         // Mode besar: pratinjau memakai seluruh sisa layar dan daftar source disembunyikan.
         BoxWithConstraints(if (big) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), Alignment.Center) {
             CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
-                selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) },
+                selectedId = expanded, onSelect = { expanded = it },
+                onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
                 portraitHeight = if (big) maxHeight else 300.dp)
         }
         val picked = scene.sources.firstOrNull { it.id == expanded && it.visible && it.type !in MAIN_VIDEO_TYPES }
@@ -189,7 +192,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 val open = expanded == src.id
                 val dragging = dragId == src.id
                 Card((if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY }
-                      else Modifier.animateItemPlacement()).fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                      else Modifier.animateItemPlacement()).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
                     border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
                     Column {

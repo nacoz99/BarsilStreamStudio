@@ -64,6 +64,7 @@ fun CanvasPreview(
     scene: Scene, portrait: Boolean, busy: Boolean,
     interactive: Boolean = false, selectedId: String? = null,
     onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {},
+    onTap: (String) -> Unit = onSelect,
     transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0,
     portraitHeight: Dp = 300.dp
 ) {
@@ -129,7 +130,7 @@ fun CanvasPreview(
                     val usbMode = if (s.type != SourceType.CAMERA_USB || s.id != liveUsbId) 0 else if (busy) 3 else if (!hasCam) 2 else 1
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
                         // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
-                        showWidget = !busy, portrait = portrait,
+                        showWidget = !busy, portrait = portrait, onTap = onTap,
                         usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) })
                 }
             }
@@ -191,24 +192,23 @@ private fun CameraLayer(view: PreviewView, front: Boolean) {
 private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
-    showWidget: Boolean = false, portrait: Boolean = false,
+    showWidget: Boolean = false, portrait: Boolean = false, onTap: (String) -> Unit = {},
     usbMode: Int = 0, onAskCam: () -> Unit = {}
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
     var cur by remember(s) { mutableStateOf(s) }      // nilai lokal selama menggeser; disimpan saat dilepas
     val w = cur.w.coerceIn(0.05f, 1f); val h = cur.h.coerceIn(0.05f, 1f)
-    val color = if (s.locked) BarsilColors.Muted else if (selected) BarsilColors.Cyan else BarsilColors.Accent
     val cwPx = with(density) { cw.toPx() }; val chPx = with(density) { ch.toPx() }
 
     var base = Modifier
         .offset(cw * cur.x.coerceIn(0f, 1f - w), ch * cur.y.coerceIn(0f, 1f - h))
         .size(cw * w, ch * h)
         .alpha(cur.opacity.coerceIn(0.1f, 1f))
-        .border(if (selected) 2.dp else 1.dp, if (interactive) color else Color.Transparent)
+        .border(2.dp, if (interactive && selected && !s.locked) BarsilColors.Cyan else Color.Transparent)
     if (interactive && !s.locked) {
         base = base
-            .pointerInput(s.id) { detectTapGestures { onSelect(s.id) } }
+            .pointerInput(s.id) { detectTapGestures { onTap(s.id) } }
             // Kunci memakai s (bukan s.id) supaya gestur selalu mengubah nilai terbaru setelah disimpan.
             .pointerInput(s, cwPx, chPx) {
                 awaitEachGesture {
