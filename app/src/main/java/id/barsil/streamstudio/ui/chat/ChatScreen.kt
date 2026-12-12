@@ -8,6 +8,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -134,6 +135,12 @@ private fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean) {
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                                 val u = r.url.toString()
+                                // Google menolak login di WebView ("Browser atau aplikasi ini mungkin tidak aman").
+                                // Jangan buka halaman buntu itu; beri tahu pengguna dan tetap di halaman sebelumnya.
+                                if (r.url.host?.lowercase() == "accounts.google.com") {
+                                    Toast.makeText(ctx, "Login Google tidak didukung di dalam aplikasi. Pakai login nomor HP, email, atau username.", Toast.LENGTH_LONG).show()
+                                    return true
+                                }
                                 if (isAllowedChatUrl(u)) return false
                                 // Hanya tautan https di luar daftar yang dibuka di browser; skema lain (tiktok://, intent://) diabaikan
                                 // supaya halaman tidak melempar pengguna ke aplikasi lain.
