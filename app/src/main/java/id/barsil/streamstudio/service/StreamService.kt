@@ -121,6 +121,7 @@ class StreamService : Service(), ConnectChecker {
             StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menyiapkan webcam…"))
             delay(1200)
         }
+        ScreenSnapshotService.stop(applicationContext)   // Android hanya mengizinkan satu perekaman layar
         val audioRepo = AudioRepository(applicationContext)
         val a0 = audioRepo.settings.first()
         applyAudio(a0)
@@ -188,6 +189,9 @@ class StreamService : Service(), ConnectChecker {
             gl.setCameraOrientation(if (s.portrait) 0 else 270)
             gl.setStreamRotation(if (s.rotate180) 180 else 0)
             gl.setIsStreamHorizontalFlip(s.mirror)
+        } else if (isScreen) {
+            // Arah layar mengikuti kanvas, bukan cara HP dipegang saat menekan Start.
+            st.getGlInterface().setCameraOrientation(if (s.portrait) 0 else 270)
         }
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)

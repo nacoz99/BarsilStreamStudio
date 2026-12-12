@@ -1,5 +1,10 @@
 package id.barsil.streamstudio.ui.preview
 
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import androidx.compose.ui.text.style.TextAlign
+import id.barsil.streamstudio.service.ScreenSnapshot
+import id.barsil.streamstudio.service.ScreenSnapshotService
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -122,7 +127,7 @@ fun CanvasPreview(
             when {
                 live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
-                main.type == SourceType.SCREEN -> Hint("Layar HP\n(tampil di siaran, tidak bisa dipratinjau)")
+                main.type == SourceType.SCREEN -> ScreenLayer(portrait, busy)
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
@@ -178,7 +183,36 @@ fun CanvasPreview(
 
 @Composable
 private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
-    Text(text, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+    Text(text, color = BarsilColors.Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+}
+
+/** Latar pratinjau untuk scene Screen Capture: gambar layar yang diambil pengguna. */
+@Composable
+private fun ScreenLayer(portrait: Boolean, busy: Boolean) {
+    val ctx = LocalContext.current
+    val frame by ScreenSnapshot.frame.collectAsState()
+    val capturing by ScreenSnapshot.capturing.collectAsState()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == Activity.RESULT_OK && d != null) ScreenSnapshotService.start(ctx, r.resultCode, d, portrait)
+    }
+    Box(Modifier.fillMaxSize()) {
+        frame?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        when {
+            busy -> if (frame == null) Hint("Layar HP sedang disiarkan")
+            capturing -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f)).padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Sekarang buka game atau aplikasi lain, tunggu 3 detik, lalu kembali.", color = Color.White,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                TextButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL") }
+            }
+            else -> Button({
+                ask.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+            }, Modifier.align(if (frame == null) Alignment.Center else Alignment.BottomStart).padding(4.dp)) {
+                Text(if (frame == null) "Ambil gambar layar" else "Ambil ulang")
+            }
+        }
+    }
 }
 
 @Composable

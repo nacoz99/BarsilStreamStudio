@@ -32,6 +32,8 @@
             android:foregroundServiceType="mediaProjection|camera|microphone"/>
         <service android:name=".service.MonitorService" android:exported="false"
             android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".service.ScreenSnapshotService" android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
         <service android:name=".service.ChatOverlayService" android:exported="false"
             android:foregroundServiceType="dataSync"/>
     </application>
