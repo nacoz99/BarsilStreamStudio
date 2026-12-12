@@ -38,12 +38,14 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var reload by remember { mutableIntStateOf(0) }
     val selected = s.sources.firstOrNull { it.id == s.selectedId }
     var desktop by remember(selected?.id) { mutableStateOf(false) }
+    var keyDialog by remember { mutableStateOf(false) }
+    val isTikTok = selected?.platform == ChatPlatform.TIKTOK
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Chat", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))
             if (selected != null) {
-                TextButton({ desktop = !desktop }) { Text(if (desktop) "Mobile" else "Desktop") }
+                if (!isTikTok) TextButton({ desktop = !desktop }) { Text(if (desktop) "Mobile" else "Desktop") }
                 IconButton({ reload++ }) { Icon(Icons.Default.Refresh, "Muat ulang") }
                 IconButton({ vm.remove(selected.id) }) { Icon(Icons.Default.Delete, "Hapus") }
             }
@@ -57,6 +59,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (selected == null) Text("Belum ada chat. Tekan Tambah, lalu pilih platform (YouTube, Twitch, Kick, Trovo, TikTok, Facebook).",
                 color = BarsilColors.Muted, modifier = Modifier.align(Alignment.Center).padding(24.dp))
+            else if (isTikTok) TikTokChatPanel(selected.ref, s.eulerKey, reload) { keyDialog = true }
             else ChatWebView(chatUrl(selected.platform, selected.ref), reload, desktop)
         }
         Text("Chat dibuka dari halaman resmi tiap platform. Untuk membalas chat, login di halaman itu. Satu platform ditampilkan sekali; ganti lewat chip di atas.",
@@ -67,6 +70,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         var platform by remember { mutableStateOf(ChatPlatform.YOUTUBE) }
         var text by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
+        var apiKey by remember { mutableStateOf(s.eulerKey) }
         AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Tambah chat") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,15 +80,27 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                         }
                     }
                     OutlinedTextField(text, { text = it; error = null }, singleLine = true, label = { Text(platform.hint) })
-                    if (platform == ChatPlatform.TIKTOK)
-                        Text("TikTok tidak punya chat resmi untuk dipasang. Halaman live-nya mungkin meminta login atau membuka aplikasi.",
+                    if (platform == ChatPlatform.TIKTOK) {
+                        OutlinedTextField(apiKey, { apiKey = it; error = null }, singleLine = true, label = { Text("API key Euler Stream") })
+                        Text("Chat TikTok memakai layanan tidak resmi (Euler Stream). Buat akun gratis di eulerstream.com, salin API key-nya ke sini. Akun harus sedang live.",
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    }
                     error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
                 }
             },
-            confirmButton = { TextButton({ error = vm.add(platform, text); if (error == null) addDialog = false }) { Text("TAMBAH") } },
+            confirmButton = { TextButton({ error = vm.add(platform, text, apiKey); if (error == null) addDialog = false }) { Text("TAMBAH") } },
             dismissButton = { TextButton({ addDialog = false }) { Text("BATAL") } })
     }
+    if (keyDialog) EulerKeyDialog(s.eulerKey, { vm.setKey(it); keyDialog = false }, { keyDialog = false })
+}
+
+@Composable
+private fun EulerKeyDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var k by remember { mutableStateOf(current) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("API key Euler Stream") },
+        text = { OutlinedTextField(k, { k = it }, singleLine = true, label = { Text("API key") }) },
+        confirmButton = { TextButton({ onSave(k) }) { Text("SIMPAN") } },
+        dismissButton = { TextButton(onDismiss) { Text("BATAL") } })
 }
 
 private const val DESKTOP_UA_TAIL = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s Safari/537.36"

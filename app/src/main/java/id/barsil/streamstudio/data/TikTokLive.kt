@@ -1,0 +1,213 @@
+package id.barsil.streamstudio.data
+
+import android.os.Handler
+import android.os.Looper
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+
+data class TtLine(val id: Long, val user: String, val text: String)
+
+/**
+ * Klien chat TikTok LIVE lewat WebSocket Euler Stream (wss://ws.eulerstream.com).
+ * Layanan ini tidak resmi dari TikTok. Frame yang diterima berupa protobuf biner; di sini
+ * hanya dibaca bagian chat (WebcastChatMessage) dengan pembaca protobuf mini.
+ * Semua callback dijalankan di thread utama.
+ */
+class TikTokLiveClient(
+    private val onStatus: (String) -> Unit,
+    private val onChat: (user: String, text: String) -> Unit
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private var ws: WebSocket? = null
+    @Volatile private var generation = 0
+    private var frames = 0
+    private var chats = 0
+    private var firstHex: String? = null
+
+    companion object {
+        private val http = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
+    }
+
+    fun connect(uniqueId: String, apiKey: String) {
+        close()
+        val gen = ++generation
+        frames = 0; chats = 0; firstHex = null
+        val url = HttpUrl.Builder().scheme("https").host("ws.eulerstream.com")
+            .addQueryParameter("uniqueId", uniqueId.removePrefix("@"))
+            .addQueryParameter("apiKey", apiKey).build()
+        status(gen, "Menyambung ke @${uniqueId.removePrefix("@")}…")
+        ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) =
+                status(gen, "Tersambung. Menunggu chat dari @${uniqueId.removePrefix("@")}…")
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (gen != generation) return
+                frames++
+                val b = bytes.toByteArray()
+                if (firstHex == null) firstHex = b.take(16).joinToString("") { "%02x".format(it) }
+                Pb.scanMessages(b) { method, payload ->
+                    if (method == "WebcastChatMessage") parseChat(payload)?.let { (u, t) -> emit(gen, u, t) }
+                }
+                report(gen)
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (gen != generation) return
+                frames++
+                runCatching { walkJson(if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)) { u, t -> emit(gen, u, t) } }
+                report(gen)
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = status(gen, closeText(code, reason))
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                val code = response?.code
+                val msg = when (code) {
+                    401, 403 -> "API key ditolak (kode $code). Cek API key Euler Stream."
+                    429 -> "Terlalu banyak permintaan (429). Tunggu sebentar lalu muat ulang."
+                    null -> "Gagal tersambung: ${t.message ?: "tidak ada koneksi internet"}"
+                    else -> "Gagal tersambung (kode $code)."
+                }
+                status(gen, msg)
+            }
+        })
+    }
+
+    fun close() {
+        generation++
+        ws?.close(1000, "bye")
+        ws = null
+    }
+
+    private fun status(gen: Int, s: String) { main.post { if (gen == generation) onStatus(s) } }
+    private fun emit(gen: Int, u: String, t: String) { chats++; main.post { if (gen == generation) onChat(u, t) } }
+    private fun report(gen: Int) {
+        val extra = if (chats == 0 && frames >= 1) " · frame pertama: ${firstHex ?: "-"}" else ""
+        status(gen, "Tersambung · $frames frame · $chats chat$extra")
+    }
+
+    private fun closeText(code: Int, reason: String): String = when (code) {
+        1000 -> "Koneksi ditutup."
+        4404 -> "Akun ini sedang tidak live. Mulai live dulu, lalu tekan muat ulang."
+        4401 -> "API key tidak valid. Periksa API key Euler Stream."
+        4403 -> "API key tidak punya izin untuk akun ini."
+        4400 -> "Username atau pengaturan tidak valid."
+        4429 -> "Terlalu banyak koneksi atau terlalu cepat menyambung. Tunggu sebentar, lalu muat ulang."
+        4005 -> "Live sudah berakhir."
+        4006 -> "Tidak ada pesan terlalu lama, koneksi ditutup. Tekan muat ulang."
+        4500 -> "TikTok menutup koneksi. Tekan muat ulang."
+        4555 -> "Batas waktu koneksi 8 jam tercapai. Tekan muat ulang."
+        4556, 4557 -> "Server tidak bisa mengambil data live dari TikTok (kode $code). Coba lagi nanti."
+        else -> "Koneksi putus (kode $code${if (reason.isNotBlank()) ", $reason" else ""})."
+    }
+
+    private fun parseChat(payload: ByteArray): Pair<String, String>? {
+        val f = Pb.parse(payload) ?: return null
+        val comment = Pb.str(f, 3)?.trim().orEmpty()
+        if (comment.isEmpty()) return null
+        val u = f.firstOrNull { it.num == 2 && it.data != null }?.data?.let { Pb.parse(it) }
+        val name = u?.let { Pb.str(it, 3) ?: Pb.str(it, 38) ?: Pb.anyShortString(it) }?.takeIf { it.isNotBlank() } ?: "penonton"
+        return name to comment
+    }
+
+    /** Cadangan bila server mengirim JSON: cari objek yang punya "comment" dan "user". */
+    private fun walkJson(n: Any?, found: (String, String) -> Unit) {
+        when (n) {
+            is JSONObject -> {
+                val c = n.optString("comment", "")
+                if (c.isNotBlank()) {
+                    val u = n.optJSONObject("user")
+                    val name = u?.optString("nickname")?.takeIf { it.isNotBlank() }
+                        ?: u?.optString("uniqueId")?.takeIf { it.isNotBlank() } ?: "penonton"
+                    found(name, c)
+                } else n.keys().forEach { walkJson(n.opt(it), found) }
+            }
+            is JSONArray -> for (i in 0 until n.length()) walkJson(n.opt(i), found)
+        }
+    }
+}
+
+/** Pembaca protobuf mini (tanpa library, tanpa skema). */
+internal object Pb {
+    class F(val num: Int, val wire: Int, val v: Long, val data: ByteArray?)
+
+    fun parse(b: ByteArray): List<F>? {
+        val out = ArrayList<F>()
+        var p = 0
+        fun varint(): Long {
+            var r = 0L; var s = 0
+            while (true) {
+                if (p >= b.size || s > 63) throw IllegalArgumentException()
+                val x = b[p++].toInt() and 0xff
+                r = r or ((x and 0x7f).toLong() shl s)
+                if (x and 0x80 == 0) return r
+                s += 7
+            }
+        }
+        return try {
+            while (p < b.size) {
+                val tag = varint()
+                val num = (tag ushr 3).toInt()
+                val wire = (tag and 7).toInt()
+                if (num <= 0) return null
+                when (wire) {
+                    0 -> out.add(F(num, 0, varint(), null))
+                    1 -> { if (p + 8 > b.size) return null; p += 8; out.add(F(num, 1, 0, null)) }
+                    2 -> {
+                        val len = varint()
+                        if (len < 0 || len > b.size - p) return null
+                        out.add(F(num, 2, 0, b.copyOfRange(p, p + len.toInt()))); p += len.toInt()
+                    }
+                    5 -> { if (p + 4 > b.size) return null; p += 4; out.add(F(num, 5, 0, null)) }
+                    else -> return null
+                }
+            }
+            out
+        } catch (e: Exception) { null }
+    }
+
+    fun str(f: List<F>, num: Int): String? =
+        f.firstOrNull { it.num == num && it.data != null }?.data?.let { String(it, Charsets.UTF_8) }
+
+    fun anyShortString(f: List<F>): String? =
+        f.firstOrNull { it.data != null && it.data.size in 1..40 && it.data.all { c -> c >= 32 || c < 0 } }
+            ?.data?.let { String(it, Charsets.UTF_8) }
+
+    private fun gunzip(d: ByteArray): ByteArray? = try {
+        GZIPInputStream(ByteArrayInputStream(d)).use { it.readBytes() }.takeIf { it.size < 4_000_000 }
+    } catch (e: Exception) { null }
+
+    /**
+     * Mencari pesan berbentuk { field1 = "WebcastXxxMessage", field2 = payload } di mana pun
+     * letaknya dalam frame (frame bisa dibungkus berlapis dan/atau di-gzip).
+     */
+    fun scanMessages(b: ByteArray, depth: Int, onMsg: (String, ByteArray) -> Unit) {
+        val fields = parse(b) ?: return
+        val m = fields.firstOrNull { it.num == 1 && it.data != null }?.data?.let { String(it, Charsets.UTF_8) }
+        val payload = fields.firstOrNull { it.num == 2 && it.data != null }?.data
+        if (m != null && payload != null && m.startsWith("Webcast") && m.length < 60 && m.all { it.isLetterOrDigit() }) {
+            onMsg(m, payload); return
+        }
+        if (depth >= 4) return
+        for (f in fields) {
+            val d = f.data ?: continue
+            if (d.size < 3) continue
+            val inner = if (d[0] == 0x1f.toByte() && d[1] == 0x8b.toByte()) gunzip(d) ?: d else d
+            scanMessages(inner, depth + 1, onMsg)
+        }
+    }
+
+    fun scanMessages(b: ByteArray, onMsg: (String, ByteArray) -> Unit) = scanMessages(b, 0, onMsg)
+}

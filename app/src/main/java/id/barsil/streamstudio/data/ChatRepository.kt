@@ -17,7 +17,7 @@ enum class ChatPlatform(val label: String, val hint: String) {
     TWITCH("Twitch", "Nama channel"),
     KICK("Kick", "Nama channel"),
     TROVO("Trovo", "Nama channel"),
-    TIKTOK("TikTok (eksperimental)", "Username, contoh @namaakun"),
+    TIKTOK("TikTok (eksperimental)", "Username akun yang sedang live, contoh @namaakun"),
     FACEBOOK("Facebook", "Link video live (https://…)"),
     CUSTOM("Lainnya", "Link https:// dari situs yang diizinkan")
 }
@@ -25,7 +25,7 @@ enum class ChatPlatform(val label: String, val hint: String) {
 data class ChatSource(val id: String, val platform: ChatPlatform, val ref: String) {
     val name: String get() = "${platform.label.substringBefore(" (")}: ${ref.removePrefix("https://").take(24)}"
 }
-data class ChatState(val sources: List<ChatSource>, val selectedId: String?)
+data class ChatState(val sources: List<ChatSource>, val selectedId: String?, val eulerKey: String = "")
 
 /** Hanya halaman dari domain ini yang boleh dibuka di dalam dock. Tautan lain dibuka di browser. */
 private val ALLOWED = listOf("youtube.com", "youtu.be", "google.com", "twitch.tv", "kick.com",
@@ -59,13 +59,14 @@ fun chatUrl(p: ChatPlatform, ref: String): String = when (p) {
     ChatPlatform.TWITCH -> "https://www.twitch.tv/popout/$ref/chat?popout=&darkpopout"
     ChatPlatform.KICK -> "https://kick.com/popout/$ref/chat"
     ChatPlatform.TROVO -> "https://trovo.live/chat/$ref"
-    ChatPlatform.TIKTOK -> "https://www.tiktok.com/@$ref/live"
+    ChatPlatform.TIKTOK -> "https://www.tiktok.com/@$ref/live" // tidak dipakai di dock; TikTok memakai TikTokLiveClient
     ChatPlatform.FACEBOOK, ChatPlatform.CUSTOM -> ref
 }
 
 class ChatRepository(private val ctx: Context) {
     private val kList = stringPreferencesKey("sources")
     private val kSel = stringPreferencesKey("selected")
+    private val kEuler = stringPreferencesKey("euler_key")
 
     val state: Flow<ChatState> = ctx.chatStore.data.map { read(it) }
 
@@ -75,7 +76,7 @@ class ChatRepository(private val ctx: Context) {
             List(a.length()) { i -> a.getJSONObject(i).let {
                 ChatSource(it.getString("id"), ChatPlatform.valueOf(it.getString("p")), it.getString("ref")) } }
         }.getOrDefault(emptyList())
-        return ChatState(list, p[kSel]?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id)
+        return ChatState(list, p[kSel]?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id, p[kEuler] ?: "")
     }
 
     private suspend fun mutate(block: (ChatState) -> ChatState) = ctx.chatStore.edit { p ->
@@ -93,4 +94,5 @@ class ChatRepository(private val ctx: Context) {
         st.copy(sources = left, selectedId = if (st.selectedId == id) left.firstOrNull()?.id else st.selectedId)
     }
     suspend fun select(id: String) = mutate { it.copy(selectedId = id) }
+    suspend fun setEulerKey(key: String) { ctx.chatStore.edit { it[kEuler] = key } }
 }
