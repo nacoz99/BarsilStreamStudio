@@ -48,10 +48,8 @@ fun UsbCameraLayer(src: Source) {
     var status by remember { mutableStateOf("Menunggu webcam USB…\nColok webcam lewat kabel OTG.") }
     var connected by remember { mutableStateOf(false) }
     var camAspect by remember { mutableFloatStateOf(16f / 9f) }
-    var processed by remember { mutableStateOf<Bitmap?>(null) }
     val view = remember { TextureView(ctx) }
     val link = remember { UsbWebcamLink(ctx.applicationContext) }
-    val latest by rememberUpdatedState(src)
 
     DisposableEffect(Unit) {
         var surface: Surface? = null
@@ -79,44 +77,14 @@ fun UsbCameraLayer(src: Source) {
         }
     }
 
-    // Koreksi warna lewat filter warna layer (cepat, tanpa CPU).
-    val colorKey = listOf(src.brightness, src.contrast, src.saturation, src.warmth)
-    LaunchedEffect(colorKey) {
-        view.setLayerPaint(colorPaint(src))
+    // LUT digambar GPU; tanpa LUT cukup filter warna layer.
+    val lutActive = lutEffect(view, src)
+    LaunchedEffect(lutActive, src.brightness, src.contrast, src.saturation, src.warmth) {
+        view.setLayerPaint(if (lutActive) null else colorPaint(src))
     }
 
-    // LUT: ambil gambar kecil, terapkan di CPU, tampilkan di atas pratinjau.
-    val lutOn = src.lut.isNotEmpty() && src.lutStrength > 0f
-    LaunchedEffect(src.lut, lutOn, connected) {
-        if (!lutOn || !connected) { processed = null; return@LaunchedEffect }
-        val lut = withContext(Dispatchers.IO) { Luts.load(ctx, src.lut) }
-        if (lut == null) { processed = null; return@LaunchedEffect }
-        while (isActive) {
-            val bh = (320f / camAspect).toInt().coerceAtLeast(2)
-            val frame = view.getBitmap(320, bh)
-            if (frame != null) processed = withContext(Dispatchers.Default) { Luts.applyCpu(frame, latest, lut) }
-            delay(120)
-        }
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), Alignment.Center) {
-        val cw = constraints.maxWidth.toFloat(); val ch = constraints.maxHeight.toFloat()
-        val rot = ((src.rotation % 360) + 360) % 360
-        val odd = rot % 180 != 0
-        val disp = if (odd) 1f / camAspect else camAspect            // rasio gambar setelah diputar
-        val dw = if (cw / ch > disp) cw else ch * disp               // menutupi kotak penuh (dipotong, tidak melar)
-        val dh = if (cw / ch > disp) cw / disp else ch
-        val vw = if (odd) dh else dw; val vh = if (odd) dw else dh   // ukuran tampilan sebelum diputar
-        if (cw > 0f && ch > 0f) Box(Modifier
-            .requiredSize(with(density) { vw.toDp() }, with(density) { vh.toDp() })
-            .graphicsLayer {
-                rotationZ = rot.toFloat()
-                scaleX = if (src.mirror) -1f else 1f
-                scaleY = if (src.flipV) -1f else 1f
-            }) {
-            AndroidView({ view }, Modifier.fillMaxSize())
-            processed?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-        }
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        VideoFrame(src, camAspect) { AndroidView({ view }, Modifier.fillMaxSize()) }
         if (!connected) Text(status, Modifier.padding(8.dp), color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }

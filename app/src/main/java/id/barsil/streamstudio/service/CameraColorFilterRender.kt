@@ -16,6 +16,7 @@ class CameraColorFilterRender : BaseObjectFilterRender() {
     private var uLut = -1; private var uBright = -1; private var uContrast = -1
     private var uSat = -1; private var uWarm = -1; private var uLutAmt = -1
     private var lutTex = -1
+    private var uOff = -1; private var uSize = -1; private var uCrop = -1; private var uRot = -1; private var uFlip = -1
     private var lutReady = false
     @Volatile private var pendingLut: Bitmap? = null
     @Volatile private var dropLut = false
@@ -37,6 +38,7 @@ class CameraColorFilterRender : BaseObjectFilterRender() {
         if (cur[0] != prog) {
             prog = cur[0]
             fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
+            uOff = u("uOff"); uSize = u("uSize"); uCrop = u("uCrop"); uRot = u("uRotCS"); uFlip = u("uFlip")
             uLut = u("uLut"); uBright = u("uBright"); uContrast = u("uContrast")
             uSat = u("uSat"); uWarm = u("uWarm"); uLutAmt = u("uLutAmt")
         }
@@ -62,6 +64,12 @@ class CameraColorFilterRender : BaseObjectFilterRender() {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
 
         val l = look
+        val rad = l.rotation * Math.PI.toFloat() / 180f
+        GLES20.glUniform2f(uCrop, l.cropX, l.cropY)
+        GLES20.glUniform2f(uRot, kotlin.math.cos(rad), kotlin.math.sin(rad))
+        GLES20.glUniform2f(uFlip, if (l.mirror) -1f else 1f, if (l.flipV) -1f else 1f)
+        GLES20.glUniform2f(uOff, l.trimX, l.trimY)
+        GLES20.glUniform2f(uSize, l.trimW, l.trimH)
         GLES20.glUniform1f(uBright, l.brightness)
         GLES20.glUniform1f(uContrast, l.contrast)
         GLES20.glUniform1f(uSat, l.saturation)

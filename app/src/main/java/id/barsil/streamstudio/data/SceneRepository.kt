@@ -32,7 +32,9 @@ data class Source(
     /** Khusus webcam USB: "" = tanpa LUT, "preset:Nama" = bawaan, selain itu = Uri file .cube / PNG 512x512. */
     val lut: String = "", val lutStrength: Float = 1f,
     /** true = posisi dan ukuran dikunci: tidak bisa digeser atau diubah ukurannya. */
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    /** Kamera HP dan webcam: bagian gambar yang dipotong dari tiap sisi (0..0.45). */
+    val cropL: Float = 0f, val cropT: Float = 0f, val cropR: Float = 0f, val cropB: Float = 0f
 )
 
 /**
@@ -94,7 +96,9 @@ class SceneRepository(private val ctx: Context) {
         brightness = o.optDouble("brightness", 0.0).toFloat(), contrast = o.optDouble("contrast", 1.0).toFloat(),
         saturation = o.optDouble("saturation", 1.0).toFloat(), warmth = o.optDouble("warmth", 0.0).toFloat(),
         lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat(),
-        locked = o.optBoolean("locked", false))
+        locked = o.optBoolean("locked", false),
+        cropL = o.optDouble("cropL", 0.0).toFloat(), cropT = o.optDouble("cropT", 0.0).toFloat(),
+        cropR = o.optDouble("cropR", 0.0).toFloat(), cropB = o.optDouble("cropB", 0.0).toFloat())
 
     private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
         JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
@@ -106,6 +110,8 @@ class SceneRepository(private val ctx: Context) {
                 .put("brightness", s.brightness.toDouble()).put("contrast", s.contrast.toDouble())
                 .put("saturation", s.saturation.toDouble()).put("warmth", s.warmth.toDouble())
                 .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble()).put("locked", s.locked)
+                .put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
+                .put("cropR", s.cropR.toDouble()).put("cropB", s.cropB.toDouble())
         }))
     }).toString()
 
@@ -194,12 +200,14 @@ fun Scene.withoutLocks(): Scene = copy(sources = sources.map { it.copy(locked = 
 val PHONE_CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 /** Tanpa semua pengaturan tampilan (webcam dan warna kamera HP): sama berarti tidak perlu memuat ulang layer. */
 fun Scene.withoutLooks(): Scene = withoutUsbLook().let { sc -> sc.copy(sources = sc.sources.map {
-    if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(brightness = 0f, contrast = 1f, saturation = 1f,
+    if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, rotation = 0, mirror = false,
+        flipV = false, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f, brightness = 0f, contrast = 1f, saturation = 1f,
         warmth = 0f, lut = "", lutStrength = 1f)
 }) }
 
 /** Salinan webcam dengan semua pengaturan tampilan di-nol-kan, untuk mengetahui apakah hanya tampilan webcam yang berubah. */
 fun Scene.withoutUsbLook(): Scene = copy(sources = withoutLocks().sources.map {
     if (it.type != SourceType.CAMERA_USB) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, rotation = 0,
-        mirror = false, flipV = false, brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f, lut = "", lutStrength = 1f)
+        mirror = false, flipV = false, brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f, lut = "", lutStrength = 1f,
+        cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
 })

@@ -11,6 +11,11 @@ uniform float uContrast;
 uniform float uSat;
 uniform float uWarm;
 uniform float uLutAmt;
+uniform vec2 uCrop;
+uniform vec2 uRotCS;
+uniform vec2 uFlip;
+uniform vec2 uOff;
+uniform vec2 uSize;
 
 varying vec2 vTextureCoord;
 varying vec2 vTextureObjectCoord;
@@ -28,12 +33,16 @@ vec3 lookup(vec3 c) {
 }
 
 void main() {
-  vec4 base = texture2D(uSampler, vTextureCoord);
-  // vTextureObjectCoord harus tetap dipakai, kalau tidak atributnya dibuang driver dan library error.
-  if (vTextureObjectCoord.x < -1000.0) {
-    gl_FragColor = base;
+  // vTextureObjectCoord: 0..1 di dalam kotak kamera (y ke bawah). Di luar kotak = hitam.
+  vec2 o = vTextureObjectCoord;
+  if (o.x < 0.0 || o.x > 1.0 || o.y < 0.0 || o.y > 1.0) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
     return;
   }
+  vec2 p = (o - 0.5) * uCrop;
+  p = vec2(uRotCS.x * p.x + uRotCS.y * p.y, -uRotCS.y * p.x + uRotCS.x * p.y);
+  p = uOff + (p * uFlip + 0.5) * uSize;
+  vec4 base = texture2D(uSampler, vec2(p.x, 1.0 - p.y));
   vec3 col = base.rgb + uBright;
   col = (col - 0.5) * uContrast + 0.5;
   float l = dot(col, vec3(0.299, 0.587, 0.114));

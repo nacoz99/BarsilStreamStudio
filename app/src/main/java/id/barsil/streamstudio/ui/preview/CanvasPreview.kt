@@ -126,7 +126,15 @@ fun CanvasPreview(
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
-                else -> CameraLayer(cameraView, main)
+                else -> Box(Modifier.offset(cw * main.x.coerceIn(0f, 0.95f), ch * main.y.coerceIn(0f, 0.95f))
+                    .size(cw * main.w.coerceIn(0.05f, 1f), ch * main.h.coerceIn(0.05f, 1f))) {
+                    VideoFrame(main, if (portrait) 9f / 16f else 16f / 9f) { CameraLayer(cameraView, main) }
+                }
+            }
+            // Kotak geser/ubah ukuran untuk kamera HP (gambarnya sudah digambar di atas).
+            if (interactive && main != null && main.type in CAMERA_TYPES) key(main.id) {
+                OverlayBox(main.copy(opacity = 1f), cw, ch, true, selected = main.id == selectedId, onSelect,
+                    { onUpdate(it.copy(opacity = main.opacity)) }, portrait = portrait, onTap = onTap, baked = true)
             }
             // ---- overlay sesuai urutan layer ----
             val liveUsbId = scene.usbSource()?.id
@@ -177,26 +185,11 @@ private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
 private fun CameraLayer(view: PreviewView, src: Source) {
     val front = src.type == SourceType.CAMERA_FRONT
     val ctx = LocalContext.current
-    // Koreksi warna lewat filter warna layer (cepat, tanpa CPU).
-    LaunchedEffect(src.brightness, src.contrast, src.saturation, src.warmth) {
-        view.setLayerType(View.LAYER_TYPE_HARDWARE, colorPaint(src))
-    }
-    // LUT: ambil gambar kecil, terapkan di CPU, tampilkan di atas pratinjau.
-    val latest by rememberUpdatedState(src)
-    var processed by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(src.lut, src.lutStrength > 0f, front) {
-        processed = null
-        if (src.lut.isEmpty() || src.lutStrength <= 0f) return@LaunchedEffect
-        val lut = withContext(Dispatchers.IO) { Luts.load(ctx, src.lut) } ?: return@LaunchedEffect
-        while (isActive) {
-            view.bitmap?.let { frame ->
-                processed = withContext(Dispatchers.Default) {
-                    val small = Bitmap.createScaledBitmap(frame, 240, maxOf(2, 240 * frame.height / frame.width), true)
-                    Luts.applyCpu(small, latest, lut)
-                }
-            }
-            delay(150)
-        }
+    // LUT digambar GPU; tanpa LUT cukup filter warna layer.
+    val lutActive = lutEffect(view, src)
+    LaunchedEffect(lutActive, src.brightness, src.contrast, src.saturation, src.warmth) {
+        if (lutActive) view.setLayerType(View.LAYER_TYPE_NONE, null)
+        else view.setLayerType(View.LAYER_TYPE_HARDWARE, colorPaint(src))
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(front, owner) {
@@ -214,7 +207,6 @@ private fun CameraLayer(view: PreviewView, src: Source) {
         onDispose { runCatching { provider?.unbindAll() } }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
-    processed?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
 }
 
 @Composable

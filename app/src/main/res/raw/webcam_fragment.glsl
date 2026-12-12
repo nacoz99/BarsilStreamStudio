@@ -10,6 +10,8 @@ uniform sampler2D uSampler;
 uniform sampler2D uLut;
 uniform float uAlpha;
 uniform vec2 uCrop;
+uniform vec2 uOff;
+uniform vec2 uSize;
 uniform vec2 uRotCS;
 uniform vec2 uFlip;
 uniform float uBright;
@@ -43,7 +45,7 @@ void main() {
   vec2 p = (o - 0.5) * uCrop;
   p = vec2(uRotCS.x * p.x + uRotCS.y * p.y, -uRotCS.y * p.x + uRotCS.x * p.y);
   p *= uFlip;
-  vec3 col = texture2D(uObject, p + 0.5).rgb;
+  vec3 col = texture2D(uObject, uOff + (p + 0.5) * uSize).rgb;
   col += uBright;
   col = (col - 0.5) * uContrast + 0.5;
   float l = dot(col, vec3(0.299, 0.587, 0.114));

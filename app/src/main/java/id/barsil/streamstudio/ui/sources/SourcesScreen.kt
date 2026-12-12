@@ -422,18 +422,17 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
         Slider(v, { o = set(it) }, enabled = label == "Opacity" || !src.locked,
             valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
     }
-    if (src.type in MAIN_VIDEO_TYPES) {
+    if (src.type == SourceType.SCREEN) {
         Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
-            Text("Video utama selalu memenuhi seluruh kanvas. Hanya satu yang dipakai: source Screen/Kamera HP " +
-                "yang tampil dan paling atas.", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            if (src.type in PHONE_CAMERA_TYPES) ColorControls({ o }, { o = it }, onCommit, onPickLut)
+            Text("Rekaman layar selalu memenuhi seluruh kanvas.", color = BarsilColors.Muted,
+                style = MaterialTheme.typography.bodySmall)
         }
         return
     }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
         if (src.locked) Text("Terkunci: posisi dan ukuran tidak bisa diubah.", color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall)
-        row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
+        if (src.type !in PHONE_CAMERA_TYPES) row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
         var manual by remember { mutableStateOf(false) }
         TextButton({ manual = !manual }) { Text(if (manual) "SEMBUNYIKAN ANGKA" else "ATUR DENGAN ANGKA") }
         if (manual) {
@@ -447,7 +446,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text("Isi teks") })
                 TextButton({ onCommit(o) }) { Text("TERAPKAN TEKS") }
             }
-            SourceType.CAMERA_USB -> {
+            SourceType.CAMERA_USB, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK -> {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(enabled = !src.locked, onClick = {
                         val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
@@ -470,6 +469,17 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Text("Balik atas-bawah", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
                 }
+                Text("Potong gambar (crop), dihitung dari gambar asli", style = MaterialTheme.typography.labelSmall,
+                    color = BarsilColors.Muted, modifier = Modifier.padding(top = 8.dp))
+                @Composable fun crop(label: String, v: Float, set: (Float) -> Source) {
+                    Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                    Slider(v, { o = set(it) }, valueRange = 0f..0.45f, onValueChangeFinished = { onCommit(o) })
+                }
+                crop("Kiri", o.cropL) { o.copy(cropL = it) }
+                crop("Kanan", o.cropR) { o.copy(cropR = it) }
+                crop("Atas", o.cropT) { o.copy(cropT = it) }
+                crop("Bawah", o.cropB) { o.copy(cropB = it) }
+                TextButton({ o = o.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f); onCommit(o) }) { Text("RESET CROP") }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO -> {

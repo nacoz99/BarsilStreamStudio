@@ -375,13 +375,7 @@ class StreamService : Service(), ConnectChecker {
         usbNow = src
         val f = webcamFilter ?: return
         place(f, src)
-        val rot = ((src.rotation % 360) + 360) % 360
-        val ra = (src.w.coerceIn(0.05f, 1f) * outW) / (src.h.coerceIn(0.05f, 1f) * outH)
-        val da = if (rot % 180 != 0) 1f / webcamAspect else webcamAspect
-        val cx = if (ra > da) 1f else ra / da
-        val cy = if (ra > da) da / ra else 1f
-        f.setLook(WebcamLook(src.brightness, src.contrast, src.saturation, src.warmth,
-            if (src.lut.isEmpty()) 0f else src.lutStrength, rot, src.mirror, src.flipV, cx, cy))
+        f.setLook(lookFor(src, webcamAspect))
         if (lutKey?.first !== f || lutKey?.second != src.lut) {
             lutKey = f to src.lut
             lutJob?.cancel()
@@ -395,8 +389,8 @@ class StreamService : Service(), ConnectChecker {
 
     private fun updateCameraColor(src: Source) {
         val f = cameraFilter ?: return
-        f.setLook(WebcamLook(src.brightness, src.contrast, src.saturation, src.warmth,
-            if (src.lut.isEmpty()) 0f else src.lutStrength))
+        place(f, src)
+        f.setLook(lookFor(src, outW.toFloat() / outH))
         if (cameraLut == src.lut) return
         cameraLut = src.lut
         cameraLutJob?.cancel()
@@ -405,6 +399,19 @@ class StreamService : Service(), ConnectChecker {
             val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
             if (cameraFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
         }
+    }
+
+    /** Warna, rotasi, cermin, dan potongan; gambar menutupi kotaknya tanpa melar. [aspect] = lebar/tinggi sumber. */
+    private fun lookFor(src: Source, aspect: Float): WebcamLook {
+        val rot = ((src.rotation % 360) + 360) % 360
+        val tw = (1f - src.cropL - src.cropR).coerceAtLeast(0.1f)
+        val th = (1f - src.cropT - src.cropB).coerceAtLeast(0.1f)
+        val ra = (src.w.coerceIn(0.05f, 1f) * outW) / (src.h.coerceIn(0.05f, 1f) * outH)
+        val cut = aspect * tw / th
+        val da = if (rot % 180 != 0) 1f / cut else cut
+        return WebcamLook(src.brightness, src.contrast, src.saturation, src.warmth,
+            if (src.lut.isEmpty()) 0f else src.lutStrength, rot, src.mirror, src.flipV,
+            if (ra > da) 1f else ra / da, if (ra > da) da / ra else 1f, src.cropL, src.cropT, tw, th)
     }
 
     private fun destroyWidgets() {
