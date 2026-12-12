@@ -8,9 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
-private val Context.chatStore by preferencesDataStore("barsil_chat")
+private val Context.chatStore by preferencesDataStore("barsil_koneksi")
 
 enum class ChatPlatform(val label: String, val hint: String) {
     YOUTUBE("YouTube", "Link siaran atau ID video (11 huruf)"),
@@ -22,10 +21,9 @@ enum class ChatPlatform(val label: String, val hint: String) {
     CUSTOM("Lainnya", "Link https:// dari situs yang diizinkan")
 }
 
-data class ChatSource(val id: String, val platform: ChatPlatform, val ref: String) {
-    val name: String get() = "${platform.label.substringBefore(" (")}: ${ref.removePrefix("https://").take(24)}"
-}
-data class ChatState(val sources: List<ChatSource>, val selectedId: String?, val eulerKey: String = "")
+/** Satu platform = satu koneksi. ref sudah dibersihkan oleh normalizeChatRef. */
+data class ChatSource(val platform: ChatPlatform, val ref: String, val enabled: Boolean = true)
+data class ChatState(val sources: List<ChatSource>, val selected: ChatPlatform?)
 
 /** Hanya halaman dari domain ini yang boleh dibuka di dalam dock. Tautan lain dibuka di browser. */
 private val ALLOWED = listOf("youtube.com", "youtu.be", "google.com", "twitch.tv", "kick.com",
@@ -59,14 +57,13 @@ fun chatUrl(p: ChatPlatform, ref: String): String = when (p) {
     ChatPlatform.TWITCH -> "https://www.twitch.tv/popout/$ref/chat?popout=&darkpopout"
     ChatPlatform.KICK -> "https://kick.com/popout/$ref/chat"
     ChatPlatform.TROVO -> "https://trovo.live/chat/$ref"
-    ChatPlatform.TIKTOK -> "https://www.tiktok.com/@$ref/live" // tidak dipakai di dock; TikTok memakai TikTokLiveClient
+    ChatPlatform.TIKTOK -> "https://www.tiktok.com/@$ref/live"
     ChatPlatform.FACEBOOK, ChatPlatform.CUSTOM -> ref
 }
 
 class ChatRepository(private val ctx: Context) {
     private val kList = stringPreferencesKey("sources")
     private val kSel = stringPreferencesKey("selected")
-    private val kEuler = stringPreferencesKey("euler_key")
 
     val state: Flow<ChatState> = ctx.chatStore.data.map { read(it) }
 
@@ -74,25 +71,29 @@ class ChatRepository(private val ctx: Context) {
         val list = runCatching {
             val a = JSONArray(p[kList] ?: "[]")
             List(a.length()) { i -> a.getJSONObject(i).let {
-                ChatSource(it.getString("id"), ChatPlatform.valueOf(it.getString("p")), it.getString("ref")) } }
+                ChatSource(ChatPlatform.valueOf(it.getString("p")), it.getString("ref"), it.optBoolean("on", true)) } }
         }.getOrDefault(emptyList())
-        return ChatState(list, p[kSel]?.takeIf { id -> list.any { it.id == id } } ?: list.firstOrNull()?.id, p[kEuler] ?: "")
+        val sel = runCatching { p[kSel]?.let { ChatPlatform.valueOf(it) } }.getOrNull()
+        return ChatState(list, sel?.takeIf { s -> list.any { it.platform == s } })
     }
 
     private suspend fun mutate(block: (ChatState) -> ChatState) = ctx.chatStore.edit { p ->
         val n = block(read(p))
-        p[kList] = JSONArray(n.sources.map { JSONObject().put("id", it.id).put("p", it.platform.name).put("ref", it.ref) }).toString()
-        n.selectedId?.let { p[kSel] = it } ?: p.remove(kSel)
+        p[kList] = JSONArray(n.sources.map { JSONObject().put("p", it.platform.name).put("ref", it.ref).put("on", it.enabled) }).toString()
+        n.selected?.let { p[kSel] = it.name } ?: p.remove(kSel)
     }
 
-    suspend fun add(platform: ChatPlatform, ref: String) {
-        val s = ChatSource(UUID.randomUUID().toString(), platform, ref)
-        mutate { it.copy(sources = it.sources + s, selectedId = s.id) }
+    suspend fun set(platform: ChatPlatform, ref: String) = mutate { st ->
+        val others = st.sources.filter { it.platform != platform }
+        val old = st.sources.firstOrNull { it.platform == platform }
+        st.copy(sources = others + ChatSource(platform, ref, old?.enabled ?: true), selected = st.selected ?: platform)
     }
-    suspend fun remove(id: String) = mutate { st ->
-        val left = st.sources.filter { it.id != id }
-        st.copy(sources = left, selectedId = if (st.selectedId == id) left.firstOrNull()?.id else st.selectedId)
+    suspend fun setEnabled(platform: ChatPlatform, on: Boolean) = mutate { st ->
+        st.copy(sources = st.sources.map { if (it.platform == platform) it.copy(enabled = on) else it })
     }
-    suspend fun select(id: String) = mutate { it.copy(selectedId = id) }
-    suspend fun setEulerKey(key: String) { ctx.chatStore.edit { it[kEuler] = key } }
+    suspend fun remove(platform: ChatPlatform) = mutate { st ->
+        val left = st.sources.filter { it.platform != platform }
+        st.copy(sources = left, selected = if (st.selected == platform) left.firstOrNull()?.platform else st.selected)
+    }
+    suspend fun select(platform: ChatPlatform) = mutate { it.copy(selected = platform) }
 }

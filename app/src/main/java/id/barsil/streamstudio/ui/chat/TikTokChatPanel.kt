@@ -13,21 +13,23 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.TikTokLiveClient
 import id.barsil.streamstudio.data.TtLine
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
 /** Daftar chat TikTok bawaan (tanpa WebView), disambungkan lewat username. */
 @Composable
-fun TikTokChatPanel(uniqueId: String, apiKey: String, reloadTick: Int, onEditKey: () -> Unit) {
+fun TikTokChatPanel(uniqueId: String, reloadTick: Int) {
+    val apiKey = BuildConfig.EULER_API_KEY
     val lines = remember(uniqueId) { mutableStateListOf<TtLine>() }
     var status by remember(uniqueId) { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    DisposableEffect(uniqueId, apiKey, reloadTick) {
+    DisposableEffect(uniqueId, reloadTick) {
         var client: TikTokLiveClient? = null
         if (apiKey.isBlank()) {
-            status = "Isi API key Euler Stream dulu (tombol API key)."
+            status = "API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY)."
         } else {
             var seq = lines.size.toLong()
             val c = TikTokLiveClient(
@@ -47,7 +49,6 @@ fun TikTokChatPanel(uniqueId: String, apiKey: String, reloadTick: Int, onEditKey
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            TextButton(onEditKey) { Text("API key") }
         }
         if (lines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {

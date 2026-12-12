@@ -14,7 +14,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.update.UpdateState
 import id.barsil.streamstudio.update.UpdateViewModel
 import id.barsil.streamstudio.ui.audio.AudioScreen
-import id.barsil.streamstudio.ui.chat.ChatScreen
+import id.barsil.streamstudio.ui.chat.DockScreen
+import id.barsil.streamstudio.ui.chat.KoneksiScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
@@ -23,7 +24,7 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Studio("studio", "Studio", Icons.Default.Videocam),
-    Chat("chat", "Chat", Icons.Default.ChatBubble),
+    Koneksi("koneksi", "Koneksi", Icons.Default.Sensors),
     Scenes("scenes", "Scenes", Icons.Default.Layers),
     Sources("sources", "Sources", Icons.Default.AddPhotoAlternate),
     Audio("audio", "Audio", Icons.Default.GraphicEq),
@@ -51,7 +52,7 @@ fun BarsilApp() {
             NavigationBar(containerColor = BarsilColors.Panel) {
                 Tab.values().forEach { t ->
                     NavigationBarItem(
-                        selected = current == t.route,
+                        selected = current == t.route || (t == Tab.Koneksi && current == "dock"),
                         onClick = { nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true } },
                         icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -68,7 +69,8 @@ fun BarsilApp() {
             composable("scenes") { ScenesScreen() }
             composable("sources") { SourcesScreen() }
             composable("audio") { AudioScreen() }
-            composable("chat") { ChatScreen() }
+            composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
+            composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }
