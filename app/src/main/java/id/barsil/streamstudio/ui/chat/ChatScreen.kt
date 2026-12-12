@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -35,11 +36,13 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var addDialog by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     val selected = s.sources.firstOrNull { it.id == s.selectedId }
+    var desktop by remember(selected?.id) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Chat", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))
             if (selected != null) {
+                TextButton({ desktop = !desktop }) { Text(if (desktop) "Mobile" else "Desktop") }
                 IconButton({ reload++ }) { Icon(Icons.Default.Refresh, "Muat ulang") }
                 IconButton({ vm.remove(selected.id) }) { Icon(Icons.Default.Delete, "Hapus") }
             }
@@ -53,7 +56,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (selected == null) Text("Belum ada chat. Tekan Tambah, lalu pilih platform (YouTube, Twitch, Kick, Trovo, TikTok, Facebook).",
                 color = BarsilColors.Muted, modifier = Modifier.align(Alignment.Center).padding(24.dp))
-            else ChatWebView(chatUrl(selected.platform, selected.ref), reload)
+            else ChatWebView(chatUrl(selected.platform, selected.ref), reload, desktop)
         }
         Text("Chat dibuka dari halaman resmi tiap platform. Untuk membalas chat, login di halaman itu. Satu platform ditampilkan sekali; ganti lewat chip di atas.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
@@ -83,39 +86,69 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
     }
 }
 
+private const val DESKTOP_UA_TAIL = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s Safari/537.36"
+
+/** User agent mirip Chrome biasa. WebView bawaan memuat "; wv" dan "Version/4.0" yang membuat TikTok/Facebook memberi halaman kosong. */
+private fun chromeUa(webviewUa: String, desktop: Boolean): String {
+    val ver = Regex("Chrome/([\\d.]+)").find(webviewUa)?.groupValues?.get(1) ?: "124.0.0.0"
+    return if (desktop) "Mozilla/5.0 (X11; Linux x86_64) " + DESKTOP_UA_TAIL.format(ver)
+    else webviewUa.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun ChatWebView(url: String, reloadTick: Int) {
+private fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean) {
     val ctx = LocalContext.current
-    var web by remember(url) { mutableStateOf<WebView?>(null) }
+    var web by remember(url, desktop) { mutableStateOf<WebView?>(null) }
+    var loading by remember(url, desktop) { mutableStateOf(true) }
     BackHandler(enabled = web?.canGoBack() == true) { web?.goBack() }
     LaunchedEffect(reloadTick) { if (reloadTick > 0) web?.reload() }
-    key(url) {
-        AndroidView(
-            factory = { c ->
-                WebView(c).apply {
-                    settings.javaScriptEnabled = true            // dibutuhkan halaman chat
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    settings.setSupportMultipleWindows(false)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    setBackgroundColor(0xFF0B0F19.toInt())
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                            if (isAllowedChatUrl(r.url.toString())) return false
-                            // Domain di luar daftar tidak dibuka di dalam dock; buka di browser bila diketuk.
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            return true
+    Column(Modifier.fillMaxSize()) {
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        key(url, desktop) {
+            AndroidView(
+                factory = { c ->
+                    WebView(c).apply {
+                        settings.javaScriptEnabled = true            // dibutuhkan halaman chat
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.setSupportMultipleWindows(false)
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.userAgentString = chromeUa(settings.userAgentString, desktop)
+                        if (desktop) {
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.setSupportZoom(true)
+                            settings.builtInZoomControls = true
+                            settings.displayZoomControls = false
                         }
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        setBackgroundColor(0xFF0B0F19.toInt())
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(v: WebView, newProgress: Int) { loading = newProgress < 100 }
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                                val u = r.url.toString()
+                                if (isAllowedChatUrl(u)) return false
+                                // Hanya tautan https di luar daftar yang dibuka di browser; skema lain (tiktok://, intent://) diabaikan
+                                // supaya halaman tidak melempar pengguna ke aplikasi lain.
+                                if (r.url.scheme == "https")
+                                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, r.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                return true
+                            }
+                        }
+                        loadUrl(url)
+                        web = this
                     }
-                    loadUrl(url)
-                    web = this
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-            onRelease = { it.stopLoading(); it.destroy() }
-        )
+                },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { it.stopLoading(); it.destroy() }
+            )
+        }
     }
 }
