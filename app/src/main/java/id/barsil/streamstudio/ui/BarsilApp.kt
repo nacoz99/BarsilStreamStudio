@@ -65,7 +65,7 @@ fun BarsilApp() {
     Scaffold(containerColor = BarsilColors.Background) { pad ->
         Box(Modifier.fillMaxSize()) {
             // Ruang kosong di bawah supaya isi layar tidak tertutup bar melayang.
-            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 68.dp)) {
+            NavHost(nav, "studio", Modifier.padding(pad).padding(bottom = 64.dp)) {
                 composable("studio") { StudioScreen() }
                 composable("settings") { SettingsScreen(updater) }
                 composable("scenes") { ScenesScreen() }
@@ -90,7 +90,7 @@ private fun FloatingTabBar(current: String?, modifier: Modifier = Modifier, onSe
     LaunchedEffect(sel) { if (sel >= 0) list.animateScrollToItem(sel, scrollOffset = -80) }
     Surface(
         modifier = modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
-        shape = CircleShape, color = BarsilColors.Panel, shadowElevation = 6.dp, tonalElevation = 0.dp
+        shape = CircleShape, color = BarsilColors.Panel, shadowElevation = 0.dp, tonalElevation = 0.dp
     ) {
         LazyRow(state = list, contentPadding = PaddingValues(5.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
