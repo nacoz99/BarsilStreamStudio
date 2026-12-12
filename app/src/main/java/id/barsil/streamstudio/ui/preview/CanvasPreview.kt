@@ -7,6 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -116,7 +120,9 @@ fun CanvasPreview(
             // ---- overlay sesuai urutan layer ----
             scene.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
                 key(s.id) {
-                    OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate)
+                    OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
+                        // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali (suara dobel).
+                        widgetWidth = if (busy) 0 else ((if (portrait) 720 else 1280) * s.w).toInt())
                 }
             }
             // ---- lapisan transisi ----
@@ -176,7 +182,8 @@ private fun CameraLayer(view: PreviewView, front: Boolean) {
 @Composable
 private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
-    interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit
+    interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
+    widgetWidth: Int = 0
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -207,8 +214,13 @@ private fun OverlayBox(
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
             SourceType.VIDEO -> Hint("Video\n(belum didukung di siaran)")
-            SourceType.BROWSER -> Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
-                Text("🔔 ${s.name}", fontSize = 11.sp, color = Color.White)
+            SourceType.BROWSER -> {
+                val url = normalizeWidgetUrl(s.uri)
+                if (url != null && widgetWidth > 0) key(url) { LiveWidget(url, scale = cwPx * w / widgetWidth) }
+                Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = if (widgetWidth > 0) 0.08f else 0.22f)),
+                    Alignment.TopCenter) {
+                    Text("🔔 ${s.name}", fontSize = 11.sp, color = Color.White)
+                }
             }
             else -> {
                 val bmp by produceState<Bitmap?>(previewCache.get(s.uri), s.uri) {
@@ -233,6 +245,31 @@ private fun OverlayBox(
                 })
         }
     }
+}
+
+/** Widget asli di pratinjau, supaya alert percobaan bisa dicek tanpa live. Sentuhan diteruskan ke kotaknya. */
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@Composable
+private fun LiveWidget(url: String, scale: Float) {
+    AndroidView(
+        factory = { c ->
+            object : WebView(c) {
+                override fun dispatchTouchEvent(event: MotionEvent) = false
+            }.apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mediaPlaybackRequiresUserGesture = false
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                webViewClient = WebViewClient()
+                loadUrl(url)
+            }
+        },
+        // Skala disamakan dengan ukuran widget di siaran.
+        update = { it.setInitialScale((scale * 100).toInt().coerceAtLeast(1)) },
+        modifier = Modifier.fillMaxSize(),
+        onRelease = { it.destroy() })
 }
 
 private class Cover(val scene: Scene, val frame: Bitmap?)

@@ -256,7 +256,7 @@ class StreamService : Service(), ConnectChecker {
                     used += key
                     val filter = ImageObjectFilterRender()
                     attach(filter); place(filter, src)
-                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh) }.onFrame = { filter.setImage(it) }
+                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh, src.name) }.onFrame = { filter.setImage(it) }
                 }
                 else -> {}   // Video: belum didukung; Screen/Kamera ditangani sebagai sumber utama
             }

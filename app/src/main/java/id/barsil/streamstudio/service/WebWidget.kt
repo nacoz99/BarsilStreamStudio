@@ -16,10 +16,22 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Keadaan tiap widget saat siaran (nama -> keterangan), ditampilkan di tab Studio untuk mencari masalah. */
+object WidgetStatus {
+    private val _state = MutableStateFlow<Map<String, String>>(emptyMap())
+    val state: StateFlow<Map<String, String>> = _state
+    fun set(name: String, info: String) { _state.value = _state.value + (name to info) }
+    fun remove(name: String) { _state.value = _state.value - name }
+}
 
 /**
  * Sumber "browser" seperti di OBS: halaman overlay (alert donasi, mediashare, target, running text)
@@ -27,7 +39,11 @@ import kotlinx.coroutines.*
  * Latar halaman tetap transparan. Video di dalam halaman tidak ikut tergambar.
  * Semua fungsi harus dipanggil dari thread utama.
  */
-class WebWidget(context: Context, private val url: String, private val pxW: Int, private val pxH: Int) {
+class WebWidget(context: Context, private val url: String, private val pxW: Int, private val pxH: Int, private val name: String) {
+    private var page = "memuat halaman…"
+    private var changes = 0
+    private var virtualScreen = true
+
     /** Bitmap yang diterima menjadi milik penerima (filter GL akan me-recycle-nya). */
     var onFrame: ((Bitmap) -> Unit)? = null
         set(value) { field = value; last?.let { value?.invoke(it.copy(Bitmap.Config.ARGB_8888, false)) } }
@@ -59,11 +75,13 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
             window = p
         }
         if (window == null) {
+            virtualScreen = false
             // Cadangan bila perangkat menolak layar virtual: WebView tanpa jendela.
             web?.destroy()
             val cfg = Configuration(context.resources.configuration).apply { densityDpi = 160 }
             web = create(context.createConfigurationContext(cfg))
         }
+        report()
         web?.loadUrl(url)
         scope.launch { while (isActive) { capture(); delay(100) } }
     }
@@ -81,17 +99,32 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
         webViewClient = object : WebViewClient() {
             // Widget hanya boleh berpindah ke halaman https; skema lain diabaikan.
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme != "https"
+            override fun onPageFinished(v: WebView, u: String) {
+                if (page.startsWith("memuat")) { page = "halaman termuat"; report() }
+            }
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                if (r.isForMainFrame) { page = "gagal memuat: ${e.description}"; report() }
+            }
+            override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
+                if (r.isForMainFrame) { page = "link ditolak server (kode ${e.statusCode})"; report() }
+            }
         }
         measure(View.MeasureSpec.makeMeasureSpec(pxW, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(pxH, View.MeasureSpec.EXACTLY))
         layout(0, 0, pxW, pxH)
     }
 
+    // Link tidak pernah dimasukkan ke status karena memuat token rahasia.
+    private fun report() = WidgetStatus.set(name,
+        "$page · gambar berubah ${changes}x" + if (virtualScreen) "" else " · tanpa layar virtual")
+
     private fun capture() {
         val w = web ?: return
         work.eraseColor(Color.TRANSPARENT)
-        runCatching { w.draw(canvas) }.onFailure { return }
+        runCatching { w.draw(canvas) }.onFailure { page = "gagal digambar: ${it.javaClass.simpleName}"; report(); return }
         if (last?.let { work.sameAs(it) } == true) return
+        // Potret pertama biasanya kosong, jadi tidak dihitung sebagai perubahan.
+        if (last != null) { changes++; report() }
         last?.recycle()
         last = work.copy(Bitmap.Config.ARGB_8888, false)
         onFrame?.invoke(work.copy(Bitmap.Config.ARGB_8888, false))
@@ -99,6 +132,7 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
 
     fun destroy() {
         scope.cancel()
+        WidgetStatus.remove(name)
         onFrame = null
         runCatching { window?.dismiss() }
         web?.destroy(); web = null

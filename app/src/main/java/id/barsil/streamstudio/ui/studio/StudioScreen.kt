@@ -94,6 +94,8 @@ fun StudioScreen() {
             Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
         }
         Stat("Koneksi", localError ?: state.message ?: state.status.name, Modifier.fillMaxWidth())
+        val widgets by WidgetStatus.state.collectAsState()
+        widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({
                 localError = null
