@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -31,7 +35,7 @@ import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlin.math.abs
-import kotlin.math.sqrt
+import kotlin.math.log10
 
 /** Meter mikrofon saat belum siaran. Saat siaran, level datang dari service (AudioLevels). */
 private class MicMonitor(private val onLevel: (Float) -> Unit) {
@@ -71,6 +75,8 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     val busy = st.status != StreamStatus.OFFLINE && st.status != StreamStatus.ERROR
     val liveMic by AudioLevels.mic.collectAsStateWithLifecycle()
     val liveInt by AudioLevels.internal.collectAsStateWithLifecycle()
+    val liveAlert by AudioLevels.alert.collectAsStateWithLifecycle()
+    val playback by AudioLevels.playback.collectAsStateWithLifecycle()
 
     var hasMic by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasMic = it }
@@ -86,54 +92,59 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Audio Mixer", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
 
-        Channel("Mikrofon", micShown, s.micVolume, s.micMuted,
+        Channel("Mikrofon", "Suara Anda", micShown, s.micVolume, !s.micMuted,
             onVolume = { s = s.copy(micVolume = it) }, onVolumeDone = { vm.save(s) },
-            onMute = { commit(s.copy(micMuted = it)) })
+            onToggle = { commit(s.copy(micMuted = !it)) })
         if (!hasMic && !busy) OutlinedButton({ askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Aktifkan meter mikrofon") }
 
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Audio internal (suara dari HP)", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Switch(s.internalOn, { commit(s.copy(internalOn = it)) })
-            }
-            if (s.internalOn) {
-                Meter(if (busy) liveInt else 0f)
-                VolumeRow(s.internalVolume, s.internalMuted, { s = s.copy(internalVolume = it) }, { vm.save(s) }, { commit(s.copy(internalMuted = it)) })
-                if (!busy) Text("Meter audio internal muncul saat siaran berjalan.", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Text("Berlaku di siaran berikutnya. Syarat: Android 10+ dan scene memakai Screen Capture. " +
-                "Aplikasi yang melarang perekaman suaranya (misalnya sebagian aplikasi musik, video berhak cipta, atau panggilan) tidak ikut tertangkap.",
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        }
-        Text("Volume dan mute langsung berlaku saat siaran berjalan. Volume di atas 100% bisa membuat suara pecah.",
+        Channel("Suara HP", "Game, musik, dan aplikasi lain", if (busy) liveInt else 0f, s.internalVolume, s.internalOn,
+            onVolume = { s = s.copy(internalVolume = it) }, onVolumeDone = { vm.save(s) },
+            onToggle = { commit(s.copy(internalOn = it)) })
+
+        Channel("Alert & widget", "Donasi dan mediashare", if (busy) liveAlert else 0f, s.alertVolume, s.alertOn,
+            onVolume = { s = s.copy(alertVolume = it) }, onVolumeDone = { vm.save(s) },
+            onToggle = { commit(s.copy(alertOn = it)) })
+
+        if (busy && !playback) Text("Siaran ini hanya menangkap mikrofon. Untuk Suara HP atau Alert, aktifkan dulu lalu mulai siaran lagi.",
+            color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
+        Text("Butuh Android 10+. Saat mulai siaran, izinkan rekam layar (pilih seluruh layar); di scene kamera izin itu hanya " +
+            "dipakai untuk suara. Sebagian aplikasi melarang suaranya direkam. Pakai headset agar suara dari speaker tidak " +
+            "masuk lagi ke mikrofon. Meter Suara HP dan Alert bergerak hanya saat siaran.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
-private fun Channel(name: String, level: Float, volume: Float, muted: Boolean,
-                    onVolume: (Float) -> Unit, onVolumeDone: () -> Unit, onMute: (Boolean) -> Unit) =
+private fun Channel(name: String, hint: String, level: Float, volume: Float, on: Boolean,
+                    onVolume: (Float) -> Unit, onVolumeDone: () -> Unit, onToggle: (Boolean) -> Unit) =
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, style = MaterialTheme.typography.titleSmall)
-        Meter(level)
-        VolumeRow(volume, muted, onVolume, onVolumeDone, onMute)
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                Text(if (on) hint else "Nonaktif", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+            }
+            Switch(on, onToggle)
+        }
+        Meter(if (on) level else 0f)
+        Text("${(volume * 100).toInt()}%  ·  " + if (volume <= 0f) "-∞ dB" else "%+.1f dB".format(20 * log10(volume)),
+            color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+        Slider(volume, onVolume, valueRange = 0f..2f, onValueChangeFinished = onVolumeDone)
     }
 
-@Composable
-private fun VolumeRow(volume: Float, muted: Boolean, onVolume: (Float) -> Unit, onDone: () -> Unit, onMute: (Boolean) -> Unit) {
-    Text("Volume: ${(volume * 100).toInt()}%", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-    Slider(volume, onVolume, valueRange = 0f..2f, onValueChangeFinished = onDone)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Mute", Modifier.weight(1f))
-        Switch(muted, onMute)
-    }
-}
-
+/** Meter ala OBS dalam skala dB (-60..0): hijau, kuning mulai -20 dB, merah mulai -9 dB. */
 @Composable
 private fun Meter(level: Float) {
-    val v by animateFloatAsState(sqrt(level.coerceIn(0f, 1f)), tween(80), label = "meter")
-    LinearProgressIndicator({ v }, Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
-        color = if (v > 0.9f) BarsilColors.Live else BarsilColors.Cyan, trackColor = BarsilColors.Background)
+    val target = if (level <= 0.001f) 0f else ((20 * log10(level) + 60) / 60).coerceIn(0f, 1f)
+    val v by animateFloatAsState(target, tween(80), label = "meter")
+    Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+        fun part(from: Float, to: Float, color: Color) {
+            fun bar(end: Float, c: Color) = drawRect(c, Offset(size.width * from, 0f), Size(size.width * (end - from), size.height))
+            bar(to, color.copy(alpha = 0.18f))
+            if (v > from) bar(minOf(v, to), color)
+        }
+        part(0f, 40f / 60f, Color(0xFF22C55E))
+        part(40f / 60f, 51f / 60f, Color(0xFFEAB308))
+        part(51f / 60f, 1f, Color(0xFFEF4444))
+    }
 }

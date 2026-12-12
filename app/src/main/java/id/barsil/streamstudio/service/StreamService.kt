@@ -66,6 +66,7 @@ class StreamService : Service(), ConnectChecker {
     private val widgets = mutableMapOf<String, WebWidget>()
     private val micEffect = LevelEffect { AudioLevels.mic.value = it }
     private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
+    private val alertEffect = LevelEffect { AudioLevels.alert.value = it }
     private var audioJob: Job? = null
     private var chatJob: Job? = null
 
@@ -75,9 +76,10 @@ class StreamService : Service(), ConnectChecker {
         if (intent?.action == ACTION_STOP) { shutdown(null); return START_NOT_STICKY }
         val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
-        val types = if (data != null)
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        else ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        // Scene kamera juga bisa membawa izin rekam layar (hanya untuk mengambil suara HP/alert).
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (data != null) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        if (intent?.getBooleanExtra(EXTRA_CAMERA, false) == true) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         ServiceCompat.startForeground(this, 1, notification(), types)
         scope.launch {
             val s = SettingsRepository(applicationContext).settings.first()
@@ -96,8 +98,7 @@ class StreamService : Service(), ConnectChecker {
         val isScreen = main.type == SourceType.SCREEN
         val audioRepo = AudioRepository(applicationContext)
         val a0 = audioRepo.settings.first()
-        micEffect.gain = a0.micVolume; micEffect.muted = a0.micMuted
-        internalEffect.gain = a0.internalVolume; internalEffect.muted = a0.internalMuted
+        applyAudio(a0)
 
         var h = s.height
         var w = (h * 16 / 9) and 1.inv()
@@ -123,22 +124,25 @@ class StreamService : Service(), ConnectChecker {
                 st.prepareAudio(44100, true, s.audioKbps * 1000, echoCanceler = true, noiseSuppressor = true)
         if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
 
-        var audioNote = " · mic"
+        val mp = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, it) }
+        projection = mp
+        var audioNote = " · mic saja"
+        if (mp != null) {
+            audioNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val mix = MixSource(mp, micEffect, internalEffect, alertEffect, android.os.Process.myUid())
+                    st.changeAudioSource(mix)
+                    AudioLevels.playback.value = mix.phoneReady || mix.alertReady
+                    " · mic" + (if (mix.phoneReady) "+HP" else " (suara HP gagal)") +
+                        (if (mix.alertReady) "+alert" else " (suara alert gagal)")
+                } catch (e: Exception) { " · suara HP gagal, mic saja" }
+            } else " · suara HP butuh Android 10+"
+        }
         val source: VideoSource = if (isScreen) {
             if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
-            val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
-                ?: run { shutdown("Gagal mendapat izin rekam layar."); return }
-            projection = mp
-            if (a0.internalOn) {
-                audioNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    try { st.changeAudioSource(MixSource(mp, micEffect, internalEffect)); " · mic+internal" }
-                    catch (e: Exception) { " · audio internal gagal, mic saja" }
-                } else " · audio internal butuh Android 10+"
-            }
-            ScreenSource(applicationContext, mp)
+            ScreenSource(applicationContext, mp ?: run { shutdown("Gagal mendapat izin rekam layar."); return })
         } else cam!!
         mainIsScreen = isScreen
-        if (!isScreen && a0.internalOn) audioNote = " · audio internal hanya di scene Screen Capture"
         sizeInfo += audioNote
         try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
@@ -158,10 +162,7 @@ class StreamService : Service(), ConnectChecker {
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
         audioJob = scope.launch {
-            audioRepo.settings.collect { a ->
-                micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
-                internalEffect.gain = a.internalVolume; internalEffect.muted = a.internalMuted
-            }
+            audioRepo.settings.collect { applyAudio(it) }
         }
         // Berpindah scene / mengubah source saat live.
         sceneJob = scope.launch {
@@ -182,6 +183,12 @@ class StreamService : Service(), ConnectChecker {
                     }
                 }
         }
+    }
+
+    private fun applyAudio(a: AudioSettings) {
+        micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
+        internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn
+        alertEffect.gain = a.alertVolume; alertEffect.muted = !a.alertOn
     }
 
     /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */
@@ -364,10 +371,10 @@ class StreamService : Service(), ConnectChecker {
 
     companion object {
         const val ACTION_STOP = "id.barsil.streamstudio.STOP"
-        private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"
-        /** data = hasil izin rekam layar; null untuk scene berbasis kamera. */
-        fun startIntent(c: Context, code: Int, data: Intent?) = Intent(c, StreamService::class.java)
-            .putExtra(EXTRA_CODE, code).apply { if (data != null) putExtra(EXTRA_DATA, data) }
+        private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"; private const val EXTRA_CAMERA = "camera"
+        /** data = hasil izin rekam layar; null bila tidak diminta atau ditolak. camera = scene memakai kamera. */
+        fun startIntent(c: Context, code: Int, data: Intent?, camera: Boolean) = Intent(c, StreamService::class.java)
+            .putExtra(EXTRA_CODE, code).putExtra(EXTRA_CAMERA, camera).apply { if (data != null) putExtra(EXTRA_DATA, data) }
         fun stop(c: Context) { c.startService(Intent(c, StreamService::class.java).setAction(ACTION_STOP)) }
     }
 }

@@ -42,25 +42,32 @@ fun StudioScreen() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
+    var wantPlayback by remember { mutableStateOf(false) }
+    val audioRepo = remember { AudioRepository(ctx.applicationContext) }
+    val audio by audioRepo.settings.collectAsStateWithLifecycle(initialValue = null)
+    val playback by AudioLevels.playback.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
+    fun start(code: Int, data: android.content.Intent?) {
+        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
+        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = !wantScreen))
+    }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
-        if (r.resultCode == Activity.RESULT_OK && d != null) {
-            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
-            ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, r.resultCode, d))
-        } else localError = "Izin rekam layar dibatalkan."
+        when {
+            r.resultCode == Activity.RESULT_OK && d != null -> start(r.resultCode, d)
+            wantScreen -> localError = "Izin rekam layar dibatalkan."
+            else -> start(0, null)   // scene kamera tetap bisa live, hanya tanpa suara HP/alert
+        }
     }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         when {
             res[Manifest.permission.RECORD_AUDIO] != true -> localError = "Izin mikrofon diperlukan untuk siaran."
             !wantScreen && res[Manifest.permission.CAMERA] != true -> localError = "Izin kamera diperlukan untuk scene ini."
-            wantScreen -> capture.launch((ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
-            else -> {
-                StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
-                ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, 0, null))
-            }
+            wantScreen || wantPlayback ->
+                capture.launch((ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
+            else -> start(0, null)
         }
     }
 
@@ -89,6 +96,17 @@ fun StudioScreen() {
             if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
             else scope.launch { sceneRepo.setTransition(t) }
         } }
+        audio?.let { a ->
+            // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
+            val canPlayback = !busy || playback
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!a.micMuted, { scope.launch { audioRepo.save(a.copy(micMuted = !a.micMuted)) } }, { Text("Mic") })
+                FilterChip(a.internalOn, { scope.launch { audioRepo.save(a.copy(internalOn = !a.internalOn)) } },
+                    { Text("Suara HP") }, enabled = canPlayback)
+                FilterChip(a.alertOn, { scope.launch { audioRepo.save(a.copy(alertOn = !a.alertOn)) } },
+                    { Text("Alert") }, enabled = canPlayback)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
@@ -110,6 +128,10 @@ fun StudioScreen() {
                             localError = "Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."
                         else -> {
                             wantScreen = main.type == SourceType.SCREEN
+                            val au = audioRepo.settings.first()
+                            val hasAlert = ss.scenes.any { sc ->
+                                sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
+                            wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && hasAlert))
                             val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
                             if (!wantScreen) p += Manifest.permission.CAMERA
                             if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS

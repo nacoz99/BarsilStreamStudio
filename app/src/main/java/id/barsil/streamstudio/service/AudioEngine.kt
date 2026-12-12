@@ -1,5 +1,10 @@
 package id.barsil.streamstudio.service
 
+import android.annotation.SuppressLint
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -7,7 +12,6 @@ import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
-import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +22,10 @@ import java.util.concurrent.TimeUnit
 object AudioLevels {
     val mic = MutableStateFlow(0f)
     val internal = MutableStateFlow(0f)
-    fun reset() { mic.value = 0f; internal.value = 0f }
+    val alert = MutableStateFlow(0f)
+    /** true bila siaran yang berjalan menangkap suara HP/alert, sehingga bisa dinyalakan-matikan saat live. */
+    val playback = MutableStateFlow(false)
+    fun reset() { mic.value = 0f; internal.value = 0f; alert.value = 0f; playback.value = false }
 }
 
 /** Menerapkan volume/mute pada PCM 16-bit little-endian dan mengukur level puncak setelahnya. */
@@ -43,56 +50,119 @@ class LevelEffect(private val onLevel: (Float) -> Unit) : CustomAudioEffect() {
     }
 }
 
+/** Satu jalur tangkapan suara dari HP, dibaca di thread sendiri lalu diambil pengaduk sesuai kebutuhan. */
+private class Playback(private val record: AudioRecord, private val effect: LevelEffect) {
+    private val queue = LinkedBlockingQueue<ByteArray>(8)
+    private var rest = ByteArray(0)
+    private var pos = 0
+    @Volatile private var running = false
+    private var thread: Thread? = null
+
+    fun start() {
+        queue.clear(); rest = ByteArray(0); pos = 0
+        if (runCatching { record.startRecording() }.isFailure) return
+        running = true
+        thread = Thread {
+            val buf = ByteArray(2048)
+            while (running) {
+                val n = record.read(buf, 0, buf.size)
+                if (n < 0) break
+                val chunk = buf.copyOf(n)
+                if (!queue.offer(chunk)) { queue.poll(); queue.offer(chunk) }   // buang yang lama agar tidak telat
+            }
+        }.also { it.start() }
+    }
+
+    /** Ambil [size] byte (sisanya hening bila belum tersedia), sudah memuat volume dan on/off. */
+    fun take(size: Int): ByteArray {
+        val out = ByteArray(size)
+        var filled = 0
+        while (filled < size) {
+            if (pos >= rest.size) { rest = queue.poll(15, TimeUnit.MILLISECONDS) ?: break; pos = 0 }
+            val k = minOf(size - filled, rest.size - pos)
+            System.arraycopy(rest, pos, out, filled, k)
+            pos += k; filled += k
+        }
+        return effect.process(out)
+    }
+
+    fun stop() { running = false; runCatching { record.stop() }; thread?.join(200); thread = null }
+    fun release() = record.release()
+}
+
 /**
- * Campuran mikrofon + audio internal. Dibuat sendiri karena MixAudioSource bawaan library menjumlahkan
- * per byte (bukan per sampel 16-bit) sehingga suara bisa pecah. Di sini penjumlahan per sampel dan di-clip.
- * Diikat ke jam mikrofon: setiap frame mikrofon dicampur dengan frame internal yang tersedia (kalau ada).
+ * Campuran tiga jalur: mikrofon, suara HP (aplikasi lain), dan alert (widget aplikasi ini).
+ * Dua jalur terakhir ditangkap terpisah berdasarkan UID, jadi suara HP bisa dimatikan tanpa membuang alert.
+ * Diikat ke jam mikrofon; penjumlahan per sampel 16-bit dan di-clip.
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 class MixSource(
-    mediaProjection: MediaProjection, micEffect: CustomAudioEffect, internalEffect: CustomAudioEffect
+    private val projection: MediaProjection, micEffect: CustomAudioEffect,
+    private val phoneEffect: LevelEffect, private val alertEffect: LevelEffect, private val appUid: Int
 ) : AudioSource() {
     private val mic = MicrophoneSource().apply { setAudioEffect(micEffect) }
-    private val internal = InternalAudioSource(mediaProjection).apply { setAudioEffect(internalEffect) }
+    private var phone: Playback? = null
+    private var alert: Playback? = null
+    val phoneReady get() = phone != null
+    val alertReady get() = alert != null
     private val micQ = LinkedBlockingQueue<Frame>(4)
-    private val intQ = LinkedBlockingQueue<Frame>(4)
     private val scope = CoroutineScope(Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var running = false
 
-    override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean) =
-        mic.init(sampleRate, isStereo, echoCanceler, noiseSuppressor) &&
-            internal.init(sampleRate, isStereo, echoCanceler, noiseSuppressor)
+    override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean): Boolean {
+        phone = capture(sampleRate, isStereo, phoneEffect) {
+            addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            addMatchingUsage(AudioAttributes.USAGE_GAME)
+            addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            excludeUid(appUid)
+        }
+        alert = capture(sampleRate, isStereo, alertEffect) { addMatchingUid(appUid) }
+        return mic.init(sampleRate, isStereo, echoCanceler, noiseSuppressor)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun capture(
+        sampleRate: Int, isStereo: Boolean, effect: LevelEffect,
+        rules: AudioPlaybackCaptureConfiguration.Builder.() -> Unit
+    ): Playback? = runCatching {
+        val mask = if (isStereo) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate).setChannelMask(mask).build()
+        val min = AudioRecord.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        val record = AudioRecord.Builder()
+            .setAudioPlaybackCaptureConfig(AudioPlaybackCaptureConfiguration.Builder(projection).apply(rules).build())
+            .setAudioFormat(format).setBufferSizeInBytes(maxOf(min, 4096) * 2).build()
+        if (record.state == AudioRecord.STATE_INITIALIZED) Playback(record, effect) else { record.release(); null }
+    }.getOrNull()
 
     override fun start(getMicrophoneData: GetMicrophoneData) {
         this.getMicrophoneData = getMicrophoneData
         if (running) return
-        micQ.clear(); intQ.clear()
+        micQ.clear()
         mic.start(object : GetMicrophoneData { override fun inputPCMData(frame: Frame) { micQ.offer(frame) } })
-        internal.start(object : GetMicrophoneData { override fun inputPCMData(frame: Frame) { intQ.offer(frame) } })
+        phone?.start(); alert?.start()
         running = true
         job = scope.launch {
             while (running) {
                 val a = micQ.poll(100, TimeUnit.MILLISECONDS) ?: continue
-                val b = intQ.poll()
-                val out = if (b == null) a.buffer.copyOfRange(a.offset, a.offset + a.size) else mix(a, b)
+                val out = a.buffer.copyOfRange(a.offset, a.offset + a.size)
+                phone?.let { add(out, it.take(out.size)) }
+                alert?.let { add(out, it.take(out.size)) }
                 getMicrophoneData.inputPCMData(Frame(out, 0, out.size, a.timeStamp))
             }
         }
     }
 
-    private fun mix(a: Frame, b: Frame): ByteArray {
-        val n = minOf(a.size, b.size) and 1.inv()
-        val out = ByteArray(n)
+    private fun add(into: ByteArray, other: ByteArray) {
         var i = 0
-        while (i < n) {
-            val sa = ((a.buffer[a.offset + i + 1].toInt() shl 8) or (a.buffer[a.offset + i].toInt() and 0xff)).toShort().toInt()
-            val sb = ((b.buffer[b.offset + i + 1].toInt() shl 8) or (b.buffer[b.offset + i].toInt() and 0xff)).toShort().toInt()
-            val m = (sa + sb).coerceIn(-32768, 32767)
-            out[i] = m.toByte(); out[i + 1] = (m shr 8).toByte()
+        while (i + 1 < into.size) {
+            val a = ((into[i + 1].toInt() shl 8) or (into[i].toInt() and 0xff)).toShort().toInt()
+            val b = ((other[i + 1].toInt() shl 8) or (other[i].toInt() and 0xff)).toShort().toInt()
+            val m = (a + b).coerceIn(-32768, 32767)
+            into[i] = m.toByte(); into[i + 1] = (m shr 8).toByte()
             i += 2
         }
-        return out
     }
 
     override fun stop() {
@@ -100,9 +170,9 @@ class MixSource(
         running = false
         getMicrophoneData = null
         job?.cancel()
-        mic.stop(); internal.stop()
+        mic.stop(); phone?.stop(); alert?.stop()
     }
 
     override fun isRunning() = running
-    override fun release() { mic.release(); internal.release() }
+    override fun release() { mic.release(); phone?.release(); alert?.release(); phone = null; alert = null }
 }
