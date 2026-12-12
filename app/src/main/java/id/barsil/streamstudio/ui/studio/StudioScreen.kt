@@ -46,6 +46,8 @@ fun StudioScreen() {
     val state by StreamStateHolder.state.collectAsState()
     val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var layout by remember { mutableStateOf(StudioLayout.load(ctx)) }
+    var editLayout by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
     var wantCamera by remember { mutableStateOf(false) }
@@ -116,6 +118,7 @@ fun StudioScreen() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Studio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f))
+            TextButton({ editLayout = true }) { Text("Atur tampilan") }
             Surface(shape = RoundedCornerShape(50), color = BarsilColors.Panel) {
                 Text(when { live -> "● LIVE"; busy -> "Menghubungkan"; else -> "Offline" },
                     color = if (live) BarsilColors.Live else BarsilColors.Cyan, style = MaterialTheme.typography.labelLarge,
@@ -132,9 +135,9 @@ fun StudioScreen() {
             }
         }
         // Lebar dibatasi supaya pratinjau lanskap tidak memenuhi layar saat HP dimiringkan.
-        active?.let { Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = 420.dp)) {
+        active?.let { Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
             CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy,
-                transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay) } } }
+                transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay, portraitHeight = layout.size.height.dp) } } }
 
         Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
             colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
@@ -151,47 +154,65 @@ fun StudioScreen() {
                     style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-            Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
-        }
-        val widgets by WidgetStatus.state.collectAsState()
-        widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
-
-        scenes?.let { s ->
-            Panel {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Header(Icons.Default.Layers, Color(0xFF14B8A6), "Scene", active?.name ?: "")
-                    ChipRow { s.scenes.forEach { sc ->
-                        FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
-                    } }
+        layout.order.filter { it !in layout.hidden }.forEach { part ->
+            key(part) {
+                when (part) {
+                    StudioPart.STATS -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
+                        Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
+                    }
+                    }
+                    StudioPart.WIDGETS -> {
+                    val widgets by WidgetStatus.state.collectAsState()
+                    widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
+                    }
+                    StudioPart.SCENE -> {
+                    scenes?.let { s ->
+                        Panel {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Header(Icons.Default.Layers, Color(0xFF14B8A6), "Scene", active?.name ?: "")
+                                ChipRow { s.scenes.forEach { sc ->
+                                    FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
+                                } }
+                            }
+                        }
+                    }
+                    }
+                    StudioPart.TRANSITION -> {
+                    scenes?.let { s ->
+                        Panel {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Header(Icons.Default.SwapHoriz, Color(0xFF8B5CF6), "Transisi", s.transition.label)
+                                ChipRow { TransitionType.values().forEach { t ->
+                                    FilterChip(t == s.transition, {
+                                        if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
+                                        else scope.launch { sceneRepo.setTransition(t) }
+                                    }, { Text(t.label) })
+                                } }
+                            }
+                        }
+                    }
+                    }
+                    StudioPart.AUDIO -> {
+                    audio?.let { a ->
+                        // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
+                        val canPlayback = !busy || playback
+                        Column {
+                            AudioRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true) {
+                                scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
+                            AudioRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback) {
+                                scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
+                            AudioRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert", a.alertOn, canPlayback) {
+                                scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
+                        }
+                    }
+                    }
                 }
-            }
-            Panel {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Header(Icons.Default.SwapHoriz, Color(0xFF8B5CF6), "Transisi", s.transition.label)
-                    ChipRow { TransitionType.values().forEach { t ->
-                        FilterChip(t == s.transition, {
-                            if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
-                            else scope.launch { sceneRepo.setTransition(t) }
-                        }, { Text(t.label) })
-                    } }
-                }
-            }
-        }
-        audio?.let { a ->
-            // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
-            val canPlayback = !busy || playback
-            Column {
-                AudioRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true) {
-                    scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
-                AudioRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback) {
-                    scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
-                AudioRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert", a.alertOn, canPlayback) {
-                    scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
             }
         }
     }
+    if (editLayout) LayoutDialog(layout, { layout = it; it.save(ctx) }) { editLayout = false }
 }
 
 @Composable
