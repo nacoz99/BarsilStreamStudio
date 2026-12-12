@@ -12,7 +12,7 @@ import java.util.UUID
 private val Context.sceneStore by preferencesDataStore("barsil_scenes")
 
 enum class SourceType(val label: String) {
-    SCREEN("Screen Capture"), CAMERA_FRONT("Front Camera"), CAMERA_BACK("Rear Camera"),
+    SCREEN("Screen Capture"), CAMERA_FRONT("Front Camera"), CAMERA_BACK("Rear Camera"), CAMERA_USB("Webcam USB (OTG)"),
     IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay"), BROWSER("Alert / Widget")
 }
 
@@ -127,7 +127,7 @@ class SceneRepository(private val ctx: Context) {
     suspend fun addSource(sceneId: String, type: SourceType, title: String = "", uri: String = "") = mutateScene(sceneId) { sc ->
         val n = sc.sources.count { it.type == type }
         val d = when (type) {
-            SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
+            SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
             SourceType.IMAGE, SourceType.OVERLAY -> floatArrayOf(0.25f, 0.25f, 0.5f, 0.5f)
             SourceType.LOGO -> floatArrayOf(0.03f, 0.04f, 0.18f, 0.18f)
             SourceType.TEXT -> floatArrayOf(0.1f, 0.78f, 0.8f, 0.16f)
@@ -160,5 +160,5 @@ fun normalizeWidgetUrl(raw: String): String? {
 }
 
 /** Sumber video utama siaran = source Screen/Kamera yang tampil dan paling atas di scene. */
-val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
+val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB)
 fun Scene.mainSource(): Source? = sources.lastOrNull { it.visible && it.type in MAIN_VIDEO_TYPES }

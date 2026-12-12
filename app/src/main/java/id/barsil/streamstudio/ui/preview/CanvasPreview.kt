@@ -116,6 +116,7 @@ fun CanvasPreview(
             when {
                 main == null -> Hint("Belum ada sumber video.\nTambahkan Screen atau Kamera.")
                 main.type == SourceType.SCREEN -> Hint("Layar HP\n(tampil di siaran, tidak bisa dipratinjau)")
+                main.type == SourceType.CAMERA_USB -> Hint("Webcam USB (OTG)\n(tampil di siaran, tidak bisa dipratinjau)")
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }

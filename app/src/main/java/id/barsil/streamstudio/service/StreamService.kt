@@ -25,6 +25,7 @@ import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.extrasources.CameraUvcSource
 import com.pedro.library.generic.GenericStream
 import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.*
@@ -55,6 +56,7 @@ class StreamService : Service(), ConnectChecker {
     private var cameraSource: Camera2Source? = null
     private var sceneJob: Job? = null
     private var mainIsScreen = true
+    private var mainIsUsb = false
     private var sizeInfo = ""
     private var outW = 1280
     private var outH = 720
@@ -96,13 +98,17 @@ class StreamService : Service(), ConnectChecker {
         val main = scene.mainSource()
             ?: run { shutdown("Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."); return }
         val isScreen = main.type == SourceType.SCREEN
+        val isUsb = main.type == SourceType.CAMERA_USB
+        if (isUsb && !hasUsbCamera()) {
+            shutdown("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi."); return
+        }
         val audioRepo = AudioRepository(applicationContext)
         val a0 = audioRepo.settings.first()
         applyAudio(a0)
 
         var h = s.height
         var w = (h * 16 / 9) and 1.inv()
-        val cam: Camera2Source? = if (isScreen) null else Camera2Source(applicationContext).also {
+        val cam: Camera2Source? = if (isScreen || isUsb) null else Camera2Source(applicationContext).also {
             if (main.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
             cameraSource = it
         }
@@ -141,8 +147,9 @@ class StreamService : Service(), ConnectChecker {
         val source: VideoSource = if (isScreen) {
             if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
             ScreenSource(applicationContext, mp ?: run { shutdown("Gagal mendapat izin rekam layar."); return })
-        } else cam!!
+        } else if (isUsb) CameraUvcSource() else cam!!
         mainIsScreen = isScreen
+        mainIsUsb = isUsb
         sizeInfo += audioNote
         try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
@@ -185,6 +192,14 @@ class StreamService : Service(), ConnectChecker {
         }
     }
 
+    /** True kalau ada perangkat USB berkelas video (UVC) yang tercolok. */
+    private fun hasUsbCamera(): Boolean {
+        val um = getSystemService(Context.USB_SERVICE) as android.hardware.usb.UsbManager
+        return um.deviceList.values.any { d ->
+            d.deviceClass == 14 || (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 }
+        }
+    }
+
     private fun applyAudio(a: AudioSettings) {
         micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
         internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn
@@ -205,7 +220,7 @@ class StreamService : Service(), ConnectChecker {
     /** Jenis sumber video (layar atau kamera) tidak bisa ditukar di tengah siaran. */
     private fun canApply(scene: Scene): Boolean {
         val main = scene.mainSource() ?: return false
-        return (main.type == SourceType.SCREEN) == mainIsScreen
+        return (main.type == SourceType.SCREEN) == mainIsScreen && (main.type == SourceType.CAMERA_USB) == mainIsUsb
     }
 
     /** Mengembalikan perkiraan waktu (ms) sampai tampilan scene baru siap. */

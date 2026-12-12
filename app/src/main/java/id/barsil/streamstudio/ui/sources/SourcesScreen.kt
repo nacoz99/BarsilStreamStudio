@@ -150,7 +150,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                     }
                 }
                 Section("Video utama")
-                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)) { vm.add(scene.id, it); addDialog = false }
+                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB)) { vm.add(scene.id, it); addDialog = false }
                 Section("Hiasan")
                 TypeGrid(listOf(SourceType.IMAGE, SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY)) { vm.add(scene.id, it); addDialog = false }
             }
@@ -203,6 +203,7 @@ private fun styleOf(t: SourceType): Pair<ImageVector, Color> = when (t) {
     SourceType.SCREEN -> Icons.Default.PhoneAndroid to Color(0xFF3B82F6)
     SourceType.CAMERA_FRONT -> Icons.Default.CameraFront to Color(0xFF8B5CF6)
     SourceType.CAMERA_BACK -> Icons.Default.CameraRear to Color(0xFF6366F1)
+    SourceType.CAMERA_USB -> Icons.Default.Usb to Color(0xFF0EA5E9)
     SourceType.IMAGE -> Icons.Default.Image to Color(0xFF10B981)
     SourceType.VIDEO -> Icons.Default.Movie to Color(0xFF64748B)
     SourceType.TEXT -> Icons.Default.TextFields to Color(0xFFF59E0B)

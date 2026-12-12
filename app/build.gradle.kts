@@ -43,5 +43,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.github.pedroSG94.RootEncoder:library:2.5.5")
+    implementation("com.github.pedroSG94.RootEncoder:extra-sources:2.5.5")   // webcam USB (OTG)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")   // chat TikTok native (WebSocket)
 }
