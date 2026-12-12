@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -64,7 +65,8 @@ fun CanvasPreview(
     scene: Scene, portrait: Boolean, busy: Boolean,
     interactive: Boolean = false, selectedId: String? = null,
     onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {},
-    transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0
+    transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0,
+    portraitHeight: Dp = 300.dp
 ) {
     val ctx = LocalContext.current
     var hasCam by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -107,7 +109,7 @@ fun CanvasPreview(
 
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         BoxWithConstraints(
-            (if (portrait) Modifier.height(300.dp).aspectRatio(9f / 16f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+            (if (portrait) Modifier.height(portraitHeight).aspectRatio(9f / 16f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                 .clip(RoundedCornerShape(10.dp)).background(Color.Black)
         ) {
             val cw = maxWidth; val ch = maxHeight
@@ -271,18 +273,18 @@ private fun OverlayBox(
 }
 
 /**
- * Widget di pratinjau, digambar dengan cara yang sama persis seperti di siaran (tanpa suara),
+ * Widget di pratinjau, digambar dengan cara yang sama persis seperti di siaran (suara mengikuti tombol Suara),
  * jadi besar isinya sama dengan yang dilihat penonton dan alert percobaan bisa dicek tanpa live.
  */
 @Composable
 private fun LiveWidget(url: String, s: Source, portrait: Boolean) {
     val ctx = LocalContext.current
     val (pageW, pageH) = widgetPageSize(s, portrait)
-    var frame by remember(url, pageW, pageH) { mutableStateOf<Bitmap?>(null) }
-    DisposableEffect(url, pageW, pageH) {
+    var frame by remember(url, pageW, pageH, s.muted) { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(url, pageW, pageH, s.muted) {
         val fit = minOf(1f, 720f / maxOf(pageW, pageH))
         val widget = WebWidget(ctx, url, (pageW * fit).toInt().coerceAtLeast(32), (pageH * fit).toInt().coerceAtLeast(32),
-            pageW, pageH, s.name, sound = false, tracked = false)
+            pageW, pageH, s.name, sound = !s.muted, tracked = false)
         widget.onFrame = { frame = it }
         onDispose { widget.destroy() }
     }

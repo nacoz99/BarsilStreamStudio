@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,6 +47,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     val scene = s.scenes.first { it.id == s.activeId }
     var expanded by remember { mutableStateOf<String?>(null) }
+    var big by rememberSaveable { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
@@ -71,12 +73,29 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             }
             Button({ addDialog = true }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
-        CanvasPreview(scene, portrait = cfg?.portrait == true, busy = streamBusy, interactive = true,
-            selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) })
-        Text("Seret kotak di pratinjau untuk memindah. Cubit dengan dua jari atau tarik sudut biru untuk ubah ukuran.",
+        val portrait = cfg?.portrait == true
+        // Mode besar: pratinjau memakai seluruh sisa layar dan daftar source disembunyikan.
+        BoxWithConstraints(if (big) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), Alignment.Center) {
+            CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
+                selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) },
+                portraitHeight = if (big) maxHeight else 300.dp)
+        }
+        val picked = scene.sources.firstOrNull { it.id == expanded && it.visible && it.type !in MAIN_VIDEO_TYPES }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
+            picked?.let { p ->
+                val cx = (1f - p.w.coerceIn(0.05f, 1f)) / 2
+                val cy = (1f - p.h.coerceIn(0.05f, 1f)) / 2
+                Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text("TENGAH") }
+                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Text("↔") }
+                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Text("↕") }
+            }
+        }
+        if (!big) Text("Seret kotak di pratinjau untuk memindah. Cubit dengan dua jari atau tarik sudut biru untuk ubah ukuran.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+        if (!big && scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
+        if (!big) LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             val shown = scene.sources.asReversed()   // layer teratas di paling atas daftar
             items(shown, key = { it.id }) { src ->
                 val idx = scene.sources.indexOf(src)
@@ -278,7 +297,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 Text("Ukuran isi: ${(o.zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                 Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Suara saat siaran", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text("Suara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(!o.muted, { o = o.copy(muted = !it); onCommit(o) })
                 }
                 var link by remember(src.uri) { mutableStateOf(src.uri) }
