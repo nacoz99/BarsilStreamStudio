@@ -69,6 +69,7 @@ class TikTokLiveClient(
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen != generation) return
                 frames++
+                jsonViewers(text)?.let { viewers(gen, it) }
                 runCatching { walkJson(if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)) { u, t -> emit(gen, u, t) } }
                 report(gen)
             }
@@ -137,6 +138,23 @@ class TikTokLiveClient(
         val name = u?.let { Pb.str(it, 3) ?: Pb.str(it, 38) ?: Pb.anyShortString(it) }?.takeIf { it.isNotBlank() } ?: "penonton"
         return name to comment
     }
+
+    /**
+     * Euler Stream secara bawaan mengirim JSON: {"messages":[{"type":"WebcastRoomUserSeqMessage",
+     * "data":{"viewerCount":123,...}}]}. Nama "total" dipakai skema protobuf versi lebih baru.
+     */
+    private fun jsonViewers(text: String): Int? = runCatching {
+        val list = JSONObject(text).optJSONArray("messages") ?: return null
+        var found: Int? = null
+        for (i in 0 until list.length()) {
+            val m = list.optJSONObject(i) ?: continue
+            if (m.optString("type") != "WebcastRoomUserSeqMessage") continue
+            val d = m.optJSONObject("data") ?: continue
+            val n = d.optInt("viewerCount", d.optInt("total", -1))
+            if (n >= 0) found = n
+        }
+        found
+    }.getOrNull()
 
     /** Cadangan bila server mengirim JSON: cari objek yang punya "comment" dan "user". */
     private fun walkJson(n: Any?, found: (String, String) -> Unit) {
