@@ -67,9 +67,7 @@ fun BarsilApp() {
     ) { pad ->
         NavHost(nav, "studio", Modifier.padding(pad)) {
             composable("studio") { StudioScreen() }
-            composable("settings") { SettingsScreen(updater,
-                onOpenSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } },
-                onOpenAudio = { nav.navigate("audio") { popUpTo("studio"); launchSingleTop = true } }) }
+            composable("settings") { SettingsScreen(updater) }
             composable("scenes") { ScenesScreen() }
             composable("sources") { SourcesScreen() }
             composable("audio") { AudioScreen() }

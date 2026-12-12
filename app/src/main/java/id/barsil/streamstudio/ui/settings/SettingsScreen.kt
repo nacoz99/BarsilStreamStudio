@@ -20,8 +20,7 @@ import id.barsil.streamstudio.update.UpdateViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(updater: UpdateViewModel, onOpenSources: () -> Unit = {}, onOpenAudio: () -> Unit = {},
-    vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val loaded = saved ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var s by remember(loaded) { mutableStateOf(loaded) }
@@ -63,9 +62,6 @@ fun SettingsScreen(updater: UpdateViewModel, onOpenSources: () -> Unit = {}, onO
         }
         Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth()) { Text("SIMPAN") }
         info?.let { Text(it, color = if (it == "Tersimpan.") BarsilColors.Cyan else BarsilColors.Live) }
-        HorizontalDivider()
-        ElemenDasar(onOpenSources, onOpenAudio)
-        HorizontalDivider()
         UpdateCard(updater)
     }
 }
