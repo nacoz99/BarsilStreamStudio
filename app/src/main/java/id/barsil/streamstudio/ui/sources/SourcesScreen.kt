@@ -9,6 +9,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -68,7 +76,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val scene = s.scenes.first { it.id == s.activeId }
     val historyTick by SourceHistory.tick.collectAsStateWithLifecycle()   // memicu tombol Undo/Redo diperbarui
     var expanded by remember { mutableStateOf<String?>(null) }
-    var big by rememberSaveable { mutableStateOf(false) }
+    // Tinggi pratinjau (dp), berubah mengikuti gulir daftar source.
+    var previewDp by rememberSaveable { mutableFloatStateOf(300f) }
     var addDialog by remember { mutableStateOf(false) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
@@ -79,7 +88,6 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
     val fitScope = rememberCoroutineScope()
-    var tools by rememberSaveable { mutableStateOf(false) }   // panel pengaturan pada mode besar
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pickFor
         if (uri != null && target != null) {
@@ -179,6 +187,29 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
     }
 
+    // ---- pratinjau membesar/mengecil dengan gulir, seperti toolbar yang melipat ----
+    val density = LocalDensity.current.density
+    val limits = remember { floatArrayOf(170f, 420f) }   // [terkecil, terbesar], diisi saat layout
+    fun resizeBy(px: Float): Float {
+        val old = previewDp.coerceIn(limits[0], limits[1])
+        val new = (old + px / density).coerceIn(limits[0], limits[1])
+        previewDp = new
+        return (new - old) * density
+    }
+    val resizer = remember(density) {
+        object : NestedScrollConnection {
+            // Gulir ke atas: kecilkan pratinjau dulu, baru daftarnya bergerak.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (available.y < 0f) Offset(0f, resizeBy(available.y)) else Offset.Zero
+            // Tarik ke bawah saat daftar sudah di paling atas: besarkan pratinjau.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (available.y > 0f) Offset(0f, resizeBy(available.y)) else Offset.Zero
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val screenHeight = maxHeight.value
+    val screenWidth = maxWidth.value - 32f
     Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Sources", "Scene: ${scene.name}") {
@@ -187,19 +218,25 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
         val portrait = cfg?.portrait == true
-        // Mode besar: pratinjau memakai seluruh sisa layar dan daftar source disembunyikan.
-        BoxWithConstraints(if (big) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), Alignment.Center) {
-            CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
-                selectedId = expanded, onSelect = { expanded = it },
-                onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
-                portraitHeight = if (big) maxHeight else 300.dp)
+        // Sisakan ruang untuk judul, tombol, dan minimal satu kartu source.
+        limits[1] = if (portrait) (screenHeight - 270f).coerceAtLeast(220f) else screenWidth * 9f / 16f
+        limits[0] = minOf(if (portrait) 170f else 120f, limits[1])
+        val previewHeight = previewDp.coerceIn(limits[0], limits[1]).dp
+        Box(Modifier.fillMaxWidth(), Alignment.Center) {
+            Box(if (portrait) Modifier.fillMaxWidth() else Modifier.width(previewHeight * (16f / 9f))) {
+                CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
+                    selectedId = expanded, onSelect = { expanded = it },
+                    onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
+                    portraitHeight = previewHeight)
+            }
         }
+        // Area di bawah pratinjau juga bisa digeser atas/bawah untuk mengubah ukurannya.
+        Column(Modifier.draggable(rememberDraggableState { resizeBy(it) }, Orientation.Vertical),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val picked = scene.sources.firstOrNull { it.id == expanded && it.visible }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton({ big = !big }) { Text(if (big) "PERKECIL" else "PERBESAR") }
             if (!streamBusy && scene.mainSource()?.type == SourceType.SCREEN) ScreenShotButton(portrait)
-            if (big) OutlinedButton({ tools = !tools }) { Text(if (tools) "TUTUP ATUR" else "ATUR") }
             picked?.let { p ->
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
             }
@@ -211,39 +248,12 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, "Tengah tegak") }
             }
         }
-        if (big) {
-            val layers = scene.sources.asReversed()
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                layers.forEach { l ->
-                    FilterChip(expanded == l.id, { expanded = if (expanded == l.id) null else l.id }, { Text(l.name) })
-                }
-            }
-            if (tools) Card(Modifier.fillMaxWidth().height(230.dp).pointerInput(Unit) { detectTapGestures { } },
-                shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
-                val target = layers.firstOrNull { it.id == expanded }
-                if (target == null) Text("Pilih overlay di atas atau ketuk di pratinjau.", Modifier.padding(12.dp),
-                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-                else key(target.id) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(target.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
-                                vm.update(scene.id, target.copy(locked = !target.locked)) }
-                            SmallIcon(if (target.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
-                                vm.update(scene.id, target.copy(visible = !target.visible)) }
-                        }
-                        SourceEditor(target, { vm.update(scene.id, it) },
-                            { pickFor = target; picker.launch(arrayOf("image/*")) },
-                            { testUrl = it }, portrait, { lutFor = target; lutPicker.launch(arrayOf("*/*")) })
-                    }
-                }
-            }
-        }
-        if (!big) Text("Seret kotak di pratinjau untuk memindah, cubit atau tarik sudut biru untuk ubah ukuran. Tahan ikon ≡ di daftar lalu tarik untuk mengubah urutan layer.",
+        Text("Gulir daftar ke atas/bawah untuk mengecilkan/membesarkan pratinjau. Seret kotak untuk memindah, tahan ≡ untuk urutan layer.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        if (!big && scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
-        if (!big) LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+        }
+        if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(resizer)) {
             items(shown, key = { it.id }) { src ->
                 val idx = scene.sources.indexOf(src)
                 val open = expanded == src.id
@@ -274,6 +284,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                 vm.update(scene.id, src.copy(locked = !src.locked)) }
                             SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
                                 vm.update(scene.id, src.copy(visible = !src.visible)) }
+                            SmallIcon(Icons.Default.Delete, "Hapus", tint = BarsilColors.Live) { vm.delete(scene.id, src.id) }
                             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
                                 Modifier.padding(horizontal = 6.dp), tint = BarsilColors.Muted)
                         }
@@ -288,14 +299,13 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                 Text("Urutan layer", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                                 SmallIcon(Icons.Default.ArrowUpward, "Naik", idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
                                 SmallIcon(Icons.Default.ArrowDownward, "Turun", idx > 0) { vm.move(scene.id, src.id, -1) }
-                                Spacer(Modifier.weight(1f))
-                                TextButton({ vm.delete(scene.id, src.id) }) { Text("HAPUS", color = BarsilColors.Live) }
                             }
                         }
                     }
                 }
             }
         }
+    }
     }
 
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Elemen Dasar") },
@@ -421,8 +431,11 @@ private fun WidgetTest(url: String, sound: Boolean) {
 }
 
 @Composable
-private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, onClick: () -> Unit) =
-    IconButton(onClick, Modifier.size(36.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(20.dp)) }
+private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, tint: Color = Color.Unspecified,
+                      onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(36.dp), enabled = enabled) {
+        Icon(icon, desc, Modifier.size(20.dp), tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
+    }
 
 @Composable
 private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit,
