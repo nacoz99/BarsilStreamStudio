@@ -141,24 +141,32 @@ class StreamService : Service(), ConnectChecker {
         flipY = hasPhoneCam && s.rotate180
         sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
-        val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource().apply { setAudioEffect(micEffect) }).apply {
+        // Mikrofon sesuai tab Audio: perangkat, mode rekam, dan peredam (bawaan mati agar suara tidak tipis).
+        val micDev = MicInput.resolve(applicationContext, a0.micDevice)
+        val micTag = if (micDev != null) " (" + MicInput.shortLabel(micDev) + ")" else ""
+        val micSrc = MicrophoneSource(a0.micMode).apply {
+            setAudioEffect(micEffect)
+            micDev?.let { setPreferredDevice(it) }
+        }
+        val st = GenericStream(applicationContext, this, NoVideoSource(), micSrc).apply {
             getGlInterface().setForceRender(true, s.fps)
         }
         stream = st
         val ok = st.prepareVideo(w, h, s.videoKbps * 1000, fps = s.fps, rotation = if (s.portrait) 90 else 0) &&
-                st.prepareAudio(44100, true, s.audioKbps * 1000, echoCanceler = true, noiseSuppressor = true)
+                st.prepareAudio(a0.sampleRate, a0.stereo, s.audioKbps * 1000,
+                        echoCanceler = a0.echoCancel, noiseSuppressor = a0.noiseSuppress)
         if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
 
         val mp = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, it) }
         projection = mp
-        var audioNote = " · mic saja"
+        var audioNote = " · mic$micTag saja"
         if (mp != null) {
             audioNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
-                    val mix = MixSource(mp, micEffect, internalEffect, alertEffect, android.os.Process.myUid())
+                    val mix = MixSource(mp, micEffect, internalEffect, alertEffect, android.os.Process.myUid(), a0.micMode, micDev)
                     st.changeAudioSource(mix)
                     AudioLevels.playback.value = mix.phoneReady || mix.alertReady
-                    " · mic" + (if (mix.phoneReady) "+HP" else " (suara HP gagal)") +
+                    " · mic$micTag" + (if (mix.phoneReady) "+HP" else " (suara HP gagal)") +
                         (if (mix.alertReady) "+alert" else " (suara alert gagal)")
                 } catch (e: Exception) { " · suara HP gagal, mic saja" }
             } else " · suara HP butuh Android 10+"

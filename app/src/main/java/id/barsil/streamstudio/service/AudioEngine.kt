@@ -164,9 +164,14 @@ class PlaybackMonitor(mp: MediaProjection, appUid: Int, phoneEffect: LevelEffect
 @RequiresApi(Build.VERSION_CODES.Q)
 class MixSource(
     private val projection: MediaProjection, micEffect: CustomAudioEffect,
-    private val phoneEffect: LevelEffect, private val alertEffect: LevelEffect, private val appUid: Int
+    private val phoneEffect: LevelEffect, private val alertEffect: LevelEffect, private val appUid: Int,
+    micMode: Int = android.media.MediaRecorder.AudioSource.DEFAULT,
+    micDevice: android.media.AudioDeviceInfo? = null
 ) : AudioSource() {
-    private val mic = MicrophoneSource().apply { setAudioEffect(micEffect) }
+    private val mic = MicrophoneSource(micMode).apply {
+        setAudioEffect(micEffect)
+        micDevice?.let { setPreferredDevice(it) }
+    }
     private var phone: Playback? = null
     private var alert: Playback? = null
     val phoneReady get() = phone != null
