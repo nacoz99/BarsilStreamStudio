@@ -39,7 +39,9 @@ object TikTokChatHub {
         onStatus = { _status.value = it },
         onChat = { u, t -> _lines.value = (_lines.value + TtLine(seq++, u, t)).takeLast(300) },
         onEnd = { active = false; _viewers.value = null },
-        onViewers = { n -> _viewers.value = n; if (n > _peak.value) _peak.value = n }
+        onViewers = { n -> _viewers.value = n; if (n > _peak.value) _peak.value = n; LiveSession.viewers(n) },
+        onGift = { id, count, diamonds -> LiveSession.gift(id, count, diamonds) },
+        onFollow = { id -> LiveSession.follow(id) }
     )
 
     /** Menyambung bila belum tersambung ke akun ini. Riwayat chat dihapus hanya kalau akunnya ganti. */

@@ -516,7 +516,7 @@ class StreamService : Service(), ConnectChecker {
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
     override fun onConnectionSuccess() {
         StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = "Terhubung$sizeInfo"))
-        scope.launch { startChat() }
+        scope.launch { LiveSession.start(applicationContext, TikTokChatHub.viewers.value); startChat() }
     }
     override fun onNewBitrate(bitrate: Long) {
         val cur = StreamStateHolder.state.value
@@ -559,6 +559,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     private fun shutdown(error: String?) {
+        LiveSession.finish()
         stopChat()
         stopWebcam()
         stopVideos()
@@ -581,6 +582,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     override fun onDestroy() {
+        LiveSession.finish()
         stopChat()
         stopWebcam()
         stopVideos()

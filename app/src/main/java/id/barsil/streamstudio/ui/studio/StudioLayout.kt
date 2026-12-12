@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 /** Bagian layar Studio yang boleh dipindah atau disembunyikan. Pratinjau, START, dan status selalu tampil. */
 enum class StudioPart(val label: String) {
-    WIDGETS("Status widget"), SCENE("Pilih scene"), TRANSITION("Transisi"), AUDIO("Saklar audio")
+    SESSION("Sesi terakhir live"), WIDGETS("Status widget"), SCENE("Pilih scene"), TRANSITION("Transisi"), AUDIO("Saklar audio")
 }
 
 enum class PreviewSize(val label: String, val height: Int, val width: Int) {
@@ -46,7 +46,10 @@ data class StudioLayout(
             fun parts(key: String) = p.getString(key, "").orEmpty().split(",")
                 .mapNotNull { n -> StudioPart.values().firstOrNull { it.name == n } }
             // Bagian baru di versi mendatang otomatis ditambahkan di bawah.
-            val order = (parts("order") + StudioPart.values()).distinct()
+            val saved = parts("order")
+            // Rangkuman sesi yang baru ditambahkan tampil paling atas, bagian lain tetap sesuai urutan pengguna.
+            val front = if (StudioPart.SESSION in saved) emptyList() else listOf(StudioPart.SESSION)
+            val order = (front + saved + StudioPart.values()).distinct()
             val size = PreviewSize.values().firstOrNull { it.name == p.getString("size", "") } ?: PreviewSize.MEDIUM
             return StudioLayout(order, parts("hidden").toSet(), size)
         }

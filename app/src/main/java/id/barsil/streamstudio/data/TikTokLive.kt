@@ -27,7 +27,9 @@ class TikTokLiveClient(
     private val onStatus: (String) -> Unit,
     private val onChat: (user: String, text: String) -> Unit,
     private val onEnd: () -> Unit,
-    private val onViewers: (Int) -> Unit = {}
+    private val onViewers: (Int) -> Unit = {},
+    private val onGift: (msgId: String, count: Int, diamonds: Long) -> Unit = { _, _, _ -> },
+    private val onFollow: (userId: String) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
@@ -70,6 +72,7 @@ class TikTokLiveClient(
                 if (gen != generation) return
                 frames++
                 jsonViewers(text)?.let { viewers(gen, it) }
+                jsonEvents(gen, text)
                 runCatching { walkJson(if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)) { u, t -> emit(gen, u, t) } }
                 report(gen)
             }
@@ -155,6 +158,38 @@ class TikTokLiveClient(
         }
         found
     }.getOrNull()
+
+    /** Gift dan follow dari pesan JSON, untuk rangkuman sesi live. */
+    private fun jsonEvents(gen: Int, text: String) {
+        runCatching {
+            val list = JSONObject(text).optJSONArray("messages") ?: return
+            for (i in 0 until list.length()) {
+                val m = list.optJSONObject(i) ?: continue
+                val d = m.optJSONObject("data") ?: continue
+                val common = d.optJSONObject("common")
+                val msgId = common?.optString("msgId").orEmpty()
+                when (m.optString("type")) {
+                    "WebcastGiftMessage" -> {
+                        val g = d.optJSONObject("giftDetails") ?: d.optJSONObject("gift")
+                        // Gift beruntun dikirim berkali-kali; hitung sekali saat rentetannya selesai.
+                        if (g?.optInt("giftType") == 1 && d.optInt("repeatEnd") == 0) continue
+                        val n = d.optInt("repeatCount", 1).coerceAtLeast(1)
+                        val diamonds = (g?.optLong("diamondCount") ?: 0L) * n
+                        main.post { if (gen == generation) onGift(msgId, n, diamonds) }
+                    }
+                    "WebcastSocialMessage" -> {
+                        val kind = common?.optJSONObject("displayText")?.optString("displayType").orEmpty()
+                        val isFollow = if (kind.isNotEmpty()) kind.contains("follow", true) else d.optString("action") == "1"
+                        if (!isFollow) continue
+                        val u = d.optJSONObject("user")
+                        val id = listOf("userId", "id", "uniqueId", "displayId", "nickname")
+                            .firstNotNullOfOrNull { k -> u?.optString(k)?.takeIf { it.isNotBlank() && it != "0" } } ?: msgId
+                        main.post { if (gen == generation) onFollow(id) }
+                    }
+                }
+            }
+        }
+    }
 
     /** Cadangan bila server mengirim JSON: cari objek yang punya "comment" dan "user". */
     private fun walkJson(n: Any?, found: (String, String) -> Unit) {

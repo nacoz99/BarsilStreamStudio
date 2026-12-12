@@ -181,6 +181,7 @@ fun StudioScreen() {
         layout.order.filter { it !in layout.hidden }.forEach { part ->
             key(part) {
                 when (part) {
+                    StudioPart.SESSION -> SessionPanel(now)
                     StudioPart.WIDGETS -> {
                     val widgets by WidgetStatus.state.collectAsState()
                     widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
