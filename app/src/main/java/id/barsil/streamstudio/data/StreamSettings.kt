@@ -11,7 +11,7 @@ private val Context.store by preferencesDataStore("barsil_settings")
 data class StreamSettings(
     val rtmpUrl: String = "", val streamKey: String = "",
     val height: Int = 720, val fps: Int = 30,
-    val videoKbps: Int = 2500, val audioKbps: Int = 128, val portrait: Boolean = false,
+    val videoKbps: Int = 4500, val audioKbps: Int = 128, val portrait: Boolean = false,
     val rotate180: Boolean = false, val mirror: Boolean = false
 ) {
     /** Stream key tidak pernah ikut tercetak di log. */

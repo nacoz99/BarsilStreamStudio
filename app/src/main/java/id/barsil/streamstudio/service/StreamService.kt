@@ -208,7 +208,7 @@ class StreamService : Service(), ConnectChecker {
             var shownId = scene.id
             var shownScene = scene
             repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId }.withoutLocks() }
-                .drop(1).collectLatest { x ->
+                .drop(1).collect { x ->
                     val next = x.scenes.first { it.id == x.activeId }
                     val changed = next.id != shownId
                     // Hanya tampilan webcam yang berubah (geser, warna, LUT, rotasi, cermin): tanpa memuat ulang layer lain.
@@ -220,10 +220,10 @@ class StreamService : Service(), ConnectChecker {
                         shownScene = next
                         usbNext?.let { updateWebcam(it) }
                         camNext?.let { updateCameraColor(it) }
-                        return@collectLatest
+                        return@collect
                     }
                     shownScene = next
-                    val gl = stream?.getGlInterface() ?: return@collectLatest
+                    val gl = stream?.getGlInterface() ?: return@collect
                     if (changed && x.transition != TransitionType.CUT && canApply(next)) {
                         SceneTransition(gl, outFps, flipX, flipY).run(x.transition, x.transitionMs) {
                             shownId = next.id

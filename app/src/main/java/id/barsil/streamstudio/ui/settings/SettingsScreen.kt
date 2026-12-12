@@ -54,6 +54,23 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                     Modifier.weight(1f), label = { Text("Audio kbps") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
+            Label("Preset bitrate video")
+            val suggested = when {
+                s.height >= 1080 && s.fps >= 60 -> 9000
+                s.height >= 1080 -> 6000
+                s.height >= 720 && s.fps >= 60 -> 6000
+                s.height >= 720 -> 4500
+                s.fps >= 60 -> 3000
+                else -> 1800
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(s.videoKbps == suggested, { s = s.copy(videoKbps = suggested) },
+                    { Text("Disarankan ${suggested / 1000f} Mbps") })
+                FilterChip(s.videoKbps == 6000, { s = s.copy(videoKbps = 6000) }, { Text("6 Mbps") })
+                FilterChip(s.videoKbps == 8000, { s = s.copy(videoKbps = 8000) }, { Text("8 Mbps") })
+            }
+            Text("Bitrate lebih tinggi membantu menjaga detail saat scene ramai, tetapi membutuhkan upload yang lebih kuat. Mulai dari preset disarankan; jangan melebihi sekitar 70% kecepatan upload stabil.",
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
         DockPanel("Kanvas & kamera") {
