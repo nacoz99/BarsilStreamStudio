@@ -25,6 +25,8 @@ import id.barsil.streamstudio.data.SoundPad
 import id.barsil.streamstudio.data.SoundboardRepository
 import id.barsil.streamstudio.service.SoundboardPlayer
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.DockPanel
+import id.barsil.streamstudio.ui.theme.HintText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,38 +55,27 @@ fun SoundboardPanel() {
         }
     }
 
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF59E0B)), Alignment.Center) {
-                    Icon(Icons.Default.LibraryMusic, null, tint = Color.White)
+    DockPanel("Soundboard", action = {
+        if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text("STOP SEMUA") }
+    }) {
+        if (pads.isEmpty()) HintText("Belum ada suara. Tambahkan file audio sendiri, lalu ketuk tombolnya untuk memutar.")
+        pads.chunked(3).forEachIndexed { r, row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEachIndexed { c, pad ->
+                    PadButton(pad, PadColors[(r * 3 + c) % PadColors.size], pad.id in playing, Modifier.weight(1f),
+                        onTap = { SoundboardPlayer.toggle(repo.fileOf(pad), pad.id, pad.volume) },
+                        onHold = { editing = pad })
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Soundboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(if (pads.isEmpty()) "Belum ada suara" else "${pads.size} suara",
-                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text("Stop semua") }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            pads.chunked(3).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEachIndexed { c, pad ->
-                        PadButton(pad, PadColors[(r * 3 + c) % PadColors.size], pad.id in playing, Modifier.weight(1f),
-                            onTap = { SoundboardPlayer.toggle(repo.fileOf(pad), pad.id, pad.volume) },
-                            onHold = { editing = pad })
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            OutlinedButton({ picker.launch(arrayOf("audio/*")) }, Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Tambah suara")
-            }
-            msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
-            if (pads.isNotEmpty()) Text("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.",
-                color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         }
+        OutlinedButton({ picker.launch(arrayOf("audio/*")) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Tambah suara")
+        }
+        msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+        if (pads.isNotEmpty()) HintText("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.")
     }
 
     editing?.let { pad ->

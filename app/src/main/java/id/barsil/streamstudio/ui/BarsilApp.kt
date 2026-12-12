@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,12 +52,13 @@ fun BarsilApp() {
     Scaffold(
         containerColor = BarsilColors.Background,
         bottomBar = {
-            NavigationBar(containerColor = BarsilColors.Panel) {
+            NavigationBar(containerColor = BarsilColors.Panel, tonalElevation = 0.dp) {
                 Tab.values().forEach { t ->
                     NavigationBarItem(
                         selected = current == t.route || (t == Tab.Koneksi && current == "dock"),
                         onClick = { nav.navigate(t.route) { popUpTo("studio"); launchSingleTop = true } },
-                        icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                        icon = { Icon(t.icon, t.label) },
+                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = BarsilColors.Cyan, selectedTextColor = BarsilColors.Cyan,
                             indicatorColor = BarsilColors.Background)

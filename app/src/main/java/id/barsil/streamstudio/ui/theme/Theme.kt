@@ -8,6 +8,7 @@ object BarsilColors {
     val Background = Color(0xFF0B0F19); val Panel = Color(0xFF151B29)
     val Accent = Color(0xFF3B82F6); val Cyan = Color(0xFF22D3EE)
     val Live = Color(0xFFEF4444); val Muted = Color(0xFF8A94A8)
+    val PanelHigh = Color(0xFF1C2438); val Line = Color(0xFF263049)
 }
 
 private val Scheme = darkColorScheme(

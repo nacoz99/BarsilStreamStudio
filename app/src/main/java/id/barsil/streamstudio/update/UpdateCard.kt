@@ -10,13 +10,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.DockPanel
 
 @Composable
 fun UpdateCard(vm: UpdateViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Pembaruan aplikasi", style = MaterialTheme.typography.titleSmall)
+    DockPanel("Pembaruan aplikasi") {
         Text("Versi terpasang: build ${vm.currentCode}", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         val s = st
         Text(when (s) {

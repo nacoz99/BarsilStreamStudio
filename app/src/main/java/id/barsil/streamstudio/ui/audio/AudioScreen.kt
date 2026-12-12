@@ -38,6 +38,7 @@ import id.barsil.streamstudio.service.MonitorService
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.ScreenHeader
 import kotlin.math.abs
 import kotlin.math.log10
 
@@ -98,8 +99,8 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     // Saat siaran level sudah memuat volume/mute; saat monitor, tampilkan perkiraan dengan pengaturan saat ini.
     val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Audio Mixer", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenHeader("Audio Mixer", "Atur volume tiap jalur suara")
 
         Channel("Mikrofon", "Suara Anda", micShown, s.micVolume, !s.micMuted,
             onVolume = { s = s.copy(micVolume = it) }, onVolumeDone = { vm.save(s) },
@@ -156,7 +157,7 @@ private fun Channel(name: String, hint: String, level: Float, volume: Float, on:
 
 /** Meter ala OBS dalam skala dB (-60..0): hijau, kuning mulai -20 dB, merah mulai -9 dB. */
 @Composable
-private fun Meter(level: Float) {
+internal fun Meter(level: Float) {
     val target = if (level <= 0.001f) 0f else ((20 * log10(level) + 60) / 60).coerceIn(0f, 1f)
     val v by animateFloatAsState(target, tween(80), label = "meter")
     Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {

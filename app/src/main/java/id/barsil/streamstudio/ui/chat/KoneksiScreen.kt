@@ -23,6 +23,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.ChatPlatform
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.DockPanel
+import id.barsil.streamstudio.ui.theme.HintText
+import id.barsil.streamstudio.ui.theme.ScreenHeader
+import id.barsil.streamstudio.ui.theme.StatusPill
 
 private class PlatformRow(val p: ChatPlatform, val code: String, val title: String, val color: Color, val onColor: Color)
 
@@ -43,63 +47,51 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
     var editing by remember { mutableStateOf<ChatPlatform?>(null) }
     val active = s.sources.count { it.enabled }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Koneksi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f))
-            Surface(shape = RoundedCornerShape(50), color = BarsilColors.Panel) {
-                Text("$active aktif", color = BarsilColors.Cyan, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-            }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenHeader("Koneksi", "Chat dari semua platform live") {
+            StatusPill("$active aktif", if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)
         }
 
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF15204A))) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent)
-                Text("Koneksi yang aktif di sini tampil di Dock Chat. Ketuk baris untuk mengatur akun.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E2440)), Alignment.Center) {
-                    Icon(Icons.Default.Forum, null, tint = BarsilColors.Accent)
+        DockPanel("Dock Chat") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E2440)), Alignment.Center) {
+                    Icon(Icons.Default.Forum, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Dock Chat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Semua chat di satu layar", color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                    Text("Semua chat di satu layar", style = MaterialTheme.typography.titleSmall)
+                    Text("Koneksi yang aktif tampil di sini", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
-                Button(onOpenDock) { Text("Buka") }
+                Button(onOpenDock, shape = RoundedCornerShape(10.dp)) { Text("Buka") }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
-        ROWS.forEach { r ->
-            val src = s.sources.firstOrNull { it.platform == r.p }
-            Row(Modifier.fillMaxWidth().clickable { editing = r.p }.padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(r.color), Alignment.Center) {
-                    Text(r.code, color = r.onColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(r.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    val sub = when {
-                        src == null -> "Belum diatur"
-                        r.p == ChatPlatform.TIKTOK && BuildConfig.EULER_API_KEY.isBlank() -> "@${src.ref} · API key belum dipasang di build"
-                        r.p == ChatPlatform.YOUTUBE -> "video ${src.ref} · siap"
-                        r.p == ChatPlatform.FACEBOOK -> "link live · siap"
-                        else -> "@${src.ref} · siap · akun terkunci"
+        DockPanel("Akun platform") {
+            ROWS.forEachIndexed { i, r ->
+                val src = s.sources.firstOrNull { it.platform == r.p }
+                Row(Modifier.fillMaxWidth().clickable { editing = r.p },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(r.color), Alignment.Center) {
+                        Text(r.code, color = r.onColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
-                    Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, style = MaterialTheme.typography.titleSmall)
+                        val sub = when {
+                            src == null -> "Belum diatur"
+                            r.p == ChatPlatform.TIKTOK && BuildConfig.EULER_API_KEY.isBlank() -> "@${src.ref} · API key belum dipasang di build"
+                            r.p == ChatPlatform.YOUTUBE -> "video ${src.ref} · siap"
+                            r.p == ChatPlatform.FACEBOOK -> "link live · siap"
+                            else -> "@${src.ref} · siap · akun terkunci"
+                        }
+                        Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    }
+                    if (src != null) Switch(src.enabled, { vm.toggle(r.p, it) })
+                    else OutlinedButton({ editing = r.p }, shape = RoundedCornerShape(10.dp)) { Text("Atur") }
                 }
-                if (src != null) Switch(src.enabled, { vm.toggle(r.p, it) })
-                else OutlinedButton({ editing = r.p }) { Text("Atur") }
+                if (i < ROWS.lastIndex) HorizontalDivider(color = BarsilColors.Line)
             }
-            HorizontalDivider(color = BarsilColors.Panel)
+            HintText("Ketuk baris untuk mengatur akun.")
         }
-        Spacer(Modifier.height(8.dp))
     }
 
     editing?.let { p ->

@@ -13,7 +13,6 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 @Composable
 fun TransitionPicker(selected: TransitionType, onSelect: (TransitionType) -> Unit) {
     Column {
-        Text("Transisi", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TransitionType.values().forEach { t ->
                 FilterChip(t == selected, { onSelect(t) }, { Text(t.label) })

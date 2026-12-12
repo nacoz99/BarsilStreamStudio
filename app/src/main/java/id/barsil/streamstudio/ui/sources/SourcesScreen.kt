@@ -54,6 +54,7 @@ import id.barsil.streamstudio.ui.preview.IMAGE_TYPES
 import id.barsil.streamstudio.ui.preview.fitRatio
 import id.barsil.streamstudio.ui.preview.imageAspect
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.ScreenHeader
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -164,14 +165,10 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(16.dp),
+    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Sources", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
-                Text("Scene: ${scene.name}", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Button({ addDialog = true }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
+        ScreenHeader("Sources", "Scene: ${scene.name}") {
+            Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
         val portrait = cfg?.portrait == true
         // Mode besar: pratinjau memakai seluruh sisa layar dan daftar source disembunyikan.
@@ -205,7 +202,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 }
             }
             if (tools) Card(Modifier.fillMaxWidth().height(230.dp).pointerInput(Unit) { detectTapGestures { } },
-                shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
+                shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
                 val target = layers.firstOrNull { it.id == expanded }
                 if (target == null) Text("Pilih overlay di atas atau ketuk di pratinjau.", Modifier.padding(12.dp),
                     color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
@@ -235,7 +232,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 val open = expanded == src.id
                 val dragging = dragId == src.id
                 Card((if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY }
-                      else Modifier.animateItemPlacement()).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(16.dp),
+                      else Modifier.animateItemPlacement()).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
                     border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
                     Column {
@@ -286,7 +283,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Section("Donasi & alert")
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BarsilColors.Panel)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel)
                     .clickable { addDialog = false; widgetDialog = true }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconTile(SourceType.BROWSER)
@@ -377,7 +374,7 @@ private fun TypeGrid(types: List<SourceType>, onPick: (SourceType) -> Unit) {
     types.chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { t ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(BarsilColors.Panel)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel)
                     .clickable { onPick(t) }.padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     IconTile(t)

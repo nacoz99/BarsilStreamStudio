@@ -1,16 +1,19 @@
 package id.barsil.streamstudio.ui.scenes
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -18,6 +21,9 @@ import id.barsil.streamstudio.data.Scene
 import id.barsil.streamstudio.data.TRANSITION_DURATIONS
 import id.barsil.streamstudio.data.TransitionType
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.DockPanel
+import id.barsil.streamstudio.ui.theme.HintText
+import id.barsil.streamstudio.ui.theme.ScreenHeader
 
 @Composable
 fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
@@ -26,34 +32,29 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
     var nameDialog by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id atau null=baru, teks)
     var deleting by remember { mutableStateOf<Scene?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Scenes", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))
-            Button({ nameDialog = null to "Scene ${s.scenes.size + 1}" }) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenHeader("Scenes", "${s.scenes.size} scene") {
+            Button({ nameDialog = null to "Scene ${s.scenes.size + 1}" }, shape = RoundedCornerShape(10.dp)) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah")
             }
         }
-        TransitionPicker(s.transition) { vm.transition(it) }
-        if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Durasi", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-            TRANSITION_DURATIONS.forEach { ms ->
-                FilterChip(s.transitionMs == ms, { vm.transitionMs(ms) }, { Text("${ms / 1000f} dtk") })
-            }
-        }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(s.scenes, key = { it.id }) { sc ->
-                val active = sc.id == s.activeId
-                var menu by remember { mutableStateOf(false) }
-                Card(Modifier.fillMaxWidth().clickable { vm.select(sc.id) }, shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel)) {
-                    Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+        DockPanel("Daftar scene") {
+            s.scenes.forEach { sc ->
+                key(sc.id) {
+                    val active = sc.id == s.activeId
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .background(if (active) BarsilColors.PanelHigh else Color.Transparent)
+                        .clickable { vm.select(sc.id) },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(3.dp).height(32.dp).background(if (active) BarsilColors.Cyan else Color.Transparent))
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(sc.name, style = MaterialTheme.typography.titleSmall)
                             if (active) Text("AKTIF", color = BarsilColors.Cyan, style = MaterialTheme.typography.labelSmall)
                         }
                         Box {
-                            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
+                            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = BarsilColors.Muted) }
                             DropdownMenu(menu, { menu = false }) {
                                 DropdownMenuItem({ Text("Ubah nama") }, { menu = false; nameDialog = sc.id to sc.name })
                                 DropdownMenuItem({ Text("Gandakan") }, { menu = false; vm.duplicate(sc.id) })
@@ -63,9 +64,19 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
                     }
                 }
             }
+            HintText("Ketuk scene untuk memilihnya.")
         }
-        Text("Ketuk scene untuk memilihnya. Saat siaran, pergantian memakai transisi di atas.",
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        DockPanel("Transisi") {
+            TransitionPicker(s.transition) { vm.transition(it) }
+            if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Durasi", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                TRANSITION_DURATIONS.forEach { ms ->
+                    FilterChip(s.transitionMs == ms, { vm.transitionMs(ms) }, { Text("${ms / 1000f} dtk") })
+                }
+            }
+            HintText("Saat siaran, pergantian scene memakai transisi ini.")
+        }
     }
 
     nameDialog?.let { (id, initial) ->

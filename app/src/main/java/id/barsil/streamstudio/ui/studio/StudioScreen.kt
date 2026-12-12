@@ -32,7 +32,8 @@ import id.barsil.streamstudio.service.*
 import id.barsil.streamstudio.ui.preview.CanvasPicker
 import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.preview.OrientationLock
-import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.audio.Meter
+import id.barsil.streamstudio.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -115,16 +116,16 @@ fun StudioScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Studio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f))
-            TextButton({ editLayout = true }) { Text("Atur tampilan") }
-            Surface(shape = RoundedCornerShape(50), color = BarsilColors.Panel) {
-                Text(when { live -> "● LIVE"; busy -> "Menghubungkan"; else -> "Offline" },
-                    color = if (live) BarsilColors.Live else BarsilColors.Cyan, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-            }
+    val levelMic by AudioLevels.mic.collectAsState()
+    val levelInt by AudioLevels.internal.collectAsState()
+    val levelAlert by AudioLevels.alert.collectAsState()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ScreenHeader("Studio") {
+            IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, "Atur tampilan", tint = BarsilColors.Muted) }
+            StatusPill(when { live -> "LIVE"; busy -> "MENGHUBUNGKAN"; else -> "OFFLINE" },
+                when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
         val camera = active?.mainSource()?.type.let { it == SourceType.CAMERA_FRONT || it == SourceType.CAMERA_BACK }
         OrientationLock(camera, cfg?.portrait)
@@ -141,6 +142,7 @@ fun StudioScreen() {
                 transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay, portraitHeight = layout.size.height.dp) } } }
 
         Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
                      else ButtonDefaults.buttonColors()) {
             Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
@@ -148,18 +150,17 @@ fun StudioScreen() {
             Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
         }
 
-        Panel(Color(0xFF15204A)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent)
-                Text(localError ?: state.message ?: if (busy) state.status.name else "Siap untuk siaran.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
+            Text(localError ?: state.message ?: if (busy) state.status.name else "Siap untuk siaran.",
+                style = MaterialTheme.typography.bodyMedium)
         }
         layout.order.filter { it !in layout.hidden }.forEach { part ->
             key(part) {
                 when (part) {
                     StudioPart.STATS -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
                         Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
                     }
@@ -170,28 +171,22 @@ fun StudioScreen() {
                     }
                     StudioPart.SCENE -> {
                     scenes?.let { s ->
-                        Panel {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Header(Icons.Default.Layers, Color(0xFF14B8A6), "Scene", active?.name ?: "")
-                                ChipRow { s.scenes.forEach { sc ->
-                                    FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
-                                } }
-                            }
+                        DockPanel("Scenes") {
+                            ChipRow { s.scenes.forEach { sc ->
+                                FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
+                            } }
                         }
                     }
                     }
                     StudioPart.TRANSITION -> {
                     scenes?.let { s ->
-                        Panel {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Header(Icons.Default.SwapHoriz, Color(0xFF8B5CF6), "Transisi", s.transition.label)
-                                ChipRow { TransitionType.values().forEach { t ->
-                                    FilterChip(t == s.transition, {
-                                        if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
-                                        else scope.launch { sceneRepo.setTransition(t) }
-                                    }, { Text(t.label) })
-                                } }
-                            }
+                        DockPanel("Transisi") {
+                            ChipRow { TransitionType.values().forEach { t ->
+                                FilterChip(t == s.transition, {
+                                    if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
+                                    else scope.launch { sceneRepo.setTransition(t) }
+                                }, { Text(t.label) })
+                            } }
                         }
                     }
                     }
@@ -200,12 +195,12 @@ fun StudioScreen() {
                     audio?.let { a ->
                         // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
                         val canPlayback = !busy || playback
-                        Column {
-                            AudioRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true) {
+                        DockPanel("Audio Mixer") {
+                            MixerRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true, levelMic) {
                                 scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
-                            AudioRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback) {
+                            MixerRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback, levelInt) {
                                 scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
-                            AudioRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert", a.alertOn, canPlayback) {
+                            MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert & Soundboard", a.alertOn, canPlayback, levelAlert) {
                                 scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
                         }
                     }
@@ -218,46 +213,28 @@ fun StudioScreen() {
 }
 
 @Composable
-private fun Panel(color: Color = BarsilColors.Panel, content: @Composable () -> Unit) =
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = color)) { content() }
-
-@Composable
-private fun Tile(icon: ImageVector, color: Color) =
-    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(color), Alignment.Center) {
-        Icon(icon, null, tint = Color.White)
-    }
-
-@Composable
-private fun Header(icon: ImageVector, color: Color, title: String, sub: String) =
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Tile(icon, color)
-        Column {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-        }
-    }
-
-@Composable
 private fun ChipRow(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
+/** Satu jalur mixer: ikon, nama, saklar, dan meter level seperti di OBS. */
 @Composable
-private fun AudioRow(icon: ImageVector, color: Color, title: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Tile(icon, color)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(if (on) "Aktif" else "Mati", color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium)
+private fun MixerRow(icon: ImageVector, color: Color, title: String, on: Boolean, enabled: Boolean, level: Float, onChange: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(icon, color)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(if (on) "Aktif" else "Mati", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+            }
+            Switch(on, onChange, enabled = enabled)
         }
-        Switch(on, onChange, enabled = enabled)
+        Meter(if (on) level else 0f)
     }
-    HorizontalDivider(color = BarsilColors.Panel)
 }
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) =
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(BarsilColors.Panel).padding(16.dp)) {
+    Column(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Text(label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
