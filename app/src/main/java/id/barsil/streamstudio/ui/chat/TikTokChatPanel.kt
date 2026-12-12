@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.chat
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -28,7 +29,7 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 
 /** Daftar chat TikTok bawaan (tanpa WebView), disambungkan lewat username. */
 @Composable
-fun TikTokChatPanel(uniqueId: String) {
+fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
     val lines by TikTokChatHub.lines.collectAsStateWithLifecycle()
     val status by TikTokChatHub.status.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -47,17 +48,9 @@ fun TikTokChatPanel(uniqueId: String) {
     val floating by ChatOverlayService.running.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedButton({
-            when {
-                floating -> ChatOverlayService.stop(ctx)
-                Settings.canDrawOverlays(ctx) -> ChatOverlayService.start(ctx)
-                else -> {
-                    Toast.makeText(ctx, "Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
-                        Toast.LENGTH_LONG).show()
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                }
-            }
-        }, Modifier.fillMaxWidth()) { Text(if (floating) "Tutup chat melayang" else "Tampilkan chat melayang") }
+        if (!compact) OutlinedButton({ toggleFloatingChat(ctx, floating) }, Modifier.fillMaxWidth()) {
+            Text(if (floating) "Tutup chat melayang" else "Tampilkan chat melayang")
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         }
@@ -76,6 +69,19 @@ fun TikTokChatPanel(uniqueId: String) {
                     })
                 }
             }
+        }
+    }
+}
+
+/** Buka/tutup jendela chat melayang; minta izin tampil di atas aplikasi lain bila belum ada. */
+internal fun toggleFloatingChat(ctx: Context, floating: Boolean) {
+    when {
+        floating -> ChatOverlayService.stop(ctx)
+        Settings.canDrawOverlays(ctx) -> ChatOverlayService.start(ctx)
+        else -> {
+            Toast.makeText(ctx, "Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
+                Toast.LENGTH_LONG).show()
+            ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
         }
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import id.barsil.streamstudio.ui.chat.StudioDock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +60,7 @@ fun StudioScreen() {
     val audio by audioRepo.settings.collectAsStateWithLifecycle(initialValue = null)
     val playback by AudioLevels.playback.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
+    var dockOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     fun start(code: Int, data: android.content.Intent?) {
@@ -141,14 +144,24 @@ fun StudioScreen() {
             } }
         }
 
-        Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(10.dp),
-            colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
-                     else ButtonDefaults.buttonColors()) {
-            Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(10.dp),
+                colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
+                         else ButtonDefaults.buttonColors()) {
+                Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
+            }
+            Button({ dockOpen = !dockOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
+                    contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
+                Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
+            }
         }
+        if (dockOpen) StudioDock(onClose = { dockOpen = false })
 
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

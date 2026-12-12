@@ -27,9 +27,9 @@ private fun chromeUa(webviewUa: String, desktop: Boolean): String {
     else webviewUa.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-internal fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean) {
+internal fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean, nested: Boolean = false) {
     val ctx = LocalContext.current
     var web by remember(url, desktop) { mutableStateOf<WebView?>(null) }
     var loading by remember(url, desktop) { mutableStateOf(true) }
@@ -57,6 +57,8 @@ internal fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean) {
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
                         }
+                        // Di dalam layar yang bisa digulir (Studio), sentuhan di chat hanya menggulir chat.
+                        if (nested) setOnTouchListener { v, _ -> v.parent?.requestDisallowInterceptTouchEvent(true); false }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         setBackgroundColor(0xFF0B0F19.toInt())
