@@ -1,6 +1,8 @@
 package id.barsil.streamstudio.service
 
 import android.hardware.usb.UsbDevice
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import com.herohan.uvcapp.CameraHelper
 import com.herohan.uvcapp.ICameraHelper
@@ -18,12 +20,31 @@ class UsbWebcamLink {
     private var helper: ICameraHelper? = null
     private var surface: Surface? = null
     private var opened = false
+    private var seen = false
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Library UVC hanya memberi tahu perangkat yang baru dicolok. Webcam yang sudah terpasang sebelum layar ini
+     * dibuka tidak dilaporkan lagi, jadi kalau belum ada kabar kita cari sendiri di daftar perangkat USB.
+     */
+    private val scan = Runnable {
+        val h = helper ?: return@Runnable
+        if (seen || opened) return@Runnable
+        val list = runCatching { h.deviceList }.getOrNull().orEmpty()
+        val dev = list.firstOrNull { d ->
+            d.deviceClass == 14 || (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 }
+        } ?: list.firstOrNull()
+        if (dev == null) onStatus("Tidak ada webcam USB terbaca.\nPeriksa kabel OTG, lalu cabut dan colok lagi.")
+        else { onStatus("Webcam terdeteksi: ${nameOf(dev)}\nIzinkan akses USB bila diminta."); seen = true; h.selectDevice(dev) }
+    }
 
     val isStarted get() = helper != null
 
     fun start() {
         if (helper != null) return
+        seen = false
         helper = CameraHelper().also { it.setStateCallback(callback) }
+        main.postDelayed(scan, 900)
     }
 
     fun attach(s: Surface) {
@@ -38,6 +59,7 @@ class UsbWebcamLink {
     }
 
     fun stop() {
+        main.removeCallbacks(scan)
         detach()
         runCatching { helper?.release() }
         helper = null
@@ -48,6 +70,7 @@ class UsbWebcamLink {
 
     private val callback = object : ICameraHelper.StateCallback {
         override fun onAttach(device: UsbDevice) {
+            seen = true
             onStatus("Webcam terdeteksi: ${nameOf(device)}\nIzinkan akses USB bila diminta.")
             helper?.selectDevice(device)
         }
