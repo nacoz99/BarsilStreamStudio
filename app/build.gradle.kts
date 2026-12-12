@@ -7,7 +7,7 @@ val vCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?
 
 android {
     namespace = "id.barsil.streamstudio"
-    compileSdk = 34
+    compileSdk = 35
     defaultConfig {
         applicationId = "id.barsil.streamstudio"
         minSdk = 26; targetSdk = 34; versionCode = vCode; versionName = "0.$vCode"
