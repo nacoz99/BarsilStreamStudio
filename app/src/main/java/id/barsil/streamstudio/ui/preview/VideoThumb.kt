@@ -2,11 +2,15 @@ package id.barsil.streamstudio.ui.preview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import android.view.TextureView
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -70,6 +74,44 @@ private fun keyed(src: Bitmap, s: Source): Bitmap {
     return Bitmap.createBitmap(px, src.width, src.height, Bitmap.Config.ARGB_8888)
 }
 
+/** Rumus yang sama lagi dalam AGSL: pratinjau dihitung GPU pada resolusi layar penuh (Android 13+). */
+private const val CHROMA_AGSL = """
+uniform shader content;
+uniform float3 uKey;
+uniform float uSim;
+uniform float uSmooth;
+uniform float uSpill;
+
+float2 chromaOf(float3 c) {
+  float y = dot(c, float3(0.299, 0.587, 0.114));
+  return float2((c.b - y) * 0.565, (c.r - y) * 0.713);
+}
+
+half4 main(float2 p) {
+  half4 src = content.eval(p);
+  if (src.a <= 0.0) return src;
+  float3 col = float3(src.rgb) / float(src.a);
+  float d = distance(chromaOf(col), chromaOf(uKey));
+  float a = smoothstep(uSim, uSim + uSmooth + 0.001, d);
+  float l = dot(col, float3(0.299, 0.587, 0.114));
+  col = mix(float3(l), col, smoothstep(uSim, uSim + uSpill + 0.001, d));
+  float alpha = a * float(src.a);
+  return half4(half3(col * alpha), half(alpha));
+}
+"""
+
+@RequiresApi(33)
+private fun chromaEffect(s: Source): RenderEffect {
+    val key = runCatching { android.graphics.Color.parseColor(s.chromaColor) }.getOrDefault(android.graphics.Color.GREEN)
+    val shader = RuntimeShader(CHROMA_AGSL)
+    shader.setFloatUniform("uKey", android.graphics.Color.red(key) / 255f,
+        android.graphics.Color.green(key) / 255f, android.graphics.Color.blue(key) / 255f)
+    shader.setFloatUniform("uSim", s.chromaSim)
+    shader.setFloatUniform("uSmooth", s.chromaSmooth)
+    shader.setFloatUniform("uSpill", s.chromaSpill)
+    return RenderEffect.createRuntimeShaderEffect(shader, "content")
+}
+
 /** Gambar diam dengan chroma key, dipakai saat video tidak boleh diputar (siaran, transisi). */
 @Composable
 fun VideoThumb(s: Source) {
@@ -89,8 +131,8 @@ fun VideoThumb(s: Source) {
 }
 
 /**
- * Video yang benar-benar diputar di pratinjau. Tanpa chroma key, TextureView ditampilkan langsung.
- * Dengan chroma key, frame-nya dibaca sekitar 12 kali per detik lalu latarnya dihapus.
+ * Video yang benar-benar diputar di pratinjau. Di Android 13+ chroma key dikerjakan GPU langsung pada
+ * TextureView. Di bawah itu frame-nya dibaca berkala lalu latarnya dihapus di CPU.
  */
 @Composable
 fun VideoLive(s: Source) {
@@ -117,13 +159,19 @@ fun VideoLive(s: Source) {
             }
         }
     }
+    val gpu = Build.VERSION.SDK_INT >= 33
+    val effect = remember(s.chroma, s.chromaColor, s.chromaSim, s.chromaSmooth, s.chromaSpill) {
+        if (Build.VERSION.SDK_INT >= 33 && s.chroma) chromaEffect(s) else null
+    }
     var cut by remember(s.uri) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(player, s.chroma, s.chromaColor, s.chromaSim, s.chromaSmooth, s.chromaSpill) {
         cut = null
-        while (s.chroma) {
+        while (s.chroma && !gpu) {
             if (view.isAvailable) {
-                val w = if (aspect >= 1f) 320 else (320 * aspect).toInt().coerceAtLeast(16)
-                val h = if (aspect >= 1f) (320 / aspect).toInt().coerceAtLeast(16) else 320
+                // Seukuran tampilan supaya tidak pecah, dibatasi 720 px agar CPU masih kuat.
+                val long = maxOf(view.width, view.height).coerceIn(16, 720)
+                val w = if (aspect >= 1f) long else (long * aspect).toInt().coerceAtLeast(16)
+                val h = if (aspect >= 1f) (long / aspect).toInt().coerceAtLeast(16) else long
                 view.getBitmap(w, h)?.let { f -> cut = withContext(Dispatchers.Default) { keyed(f, s) } }
             }
             delay(80)
@@ -134,10 +182,13 @@ fun VideoLive(s: Source) {
         if (failed) Text("${s.name}\nvideo tidak bisa diputar, pilih ulang", fontSize = 10.sp, color = Color.White)
         else Box(Modifier.aspectRatio(aspect)) {
             key(s.uri) {
-                // Saat chroma key, gambar asli disembunyikan dan yang tampil hasil potongannya.
-                AndroidView({ view }, Modifier.fillMaxSize(), update = { it.alpha = if (s.chroma) 0.01f else 1f })
+                // Tanpa GPU, gambar asli disembunyikan dan yang tampil hasil potongan CPU.
+                AndroidView({ view }, Modifier.fillMaxSize(), update = {
+                    if (Build.VERSION.SDK_INT >= 33) it.setRenderEffect(effect)
+                    it.alpha = if (s.chroma && !gpu) 0.01f else 1f
+                })
             }
-            if (s.chroma) cut?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            if (s.chroma && !gpu) cut?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
         }
     }
 }

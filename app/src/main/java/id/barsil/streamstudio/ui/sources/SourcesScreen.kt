@@ -588,7 +588,7 @@ private fun VideoControls(src: Source, o: Source, set: (Source) -> Unit, onCommi
         level("Kehalusan tepi", o.chromaSmooth, 0.3f) { o.copy(chromaSmooth = it) }
         level("Buang pantulan warna", o.chromaSpill, 0.4f) { o.copy(chromaSpill = it) }
     }
-    Text("Video diputar di pratinjau. Saat chroma key aktif, gerak di pratinjau tidak semulus di siaran.",
+    Text("Video diputar di pratinjau, termasuk chroma key.",
         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 }
 
