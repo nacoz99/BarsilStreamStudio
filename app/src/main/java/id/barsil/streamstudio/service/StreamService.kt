@@ -327,7 +327,7 @@ class StreamService : Service(), ConnectChecker {
 
     // ---- webcam USB sebagai layer ----
     private fun ensureWebcam() {
-        val link = webcamLink ?: UsbWebcamLink().also { l ->
+        val link = webcamLink ?: UsbWebcamLink(applicationContext).also { l ->
             l.onSize = { w, h ->
                 if (w > 0 && h > 0) { webcamAspect = w.toFloat() / h; usbNow?.let { updateWebcam(it) } }
             }

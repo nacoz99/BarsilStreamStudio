@@ -1,6 +1,8 @@
 package id.barsil.streamstudio.service
 
+import android.content.Context
 import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
@@ -12,7 +14,7 @@ import com.herohan.uvcapp.ICameraHelper
  * Surface boleh diganti kapan saja; pemilik Surface yang melepasnya setelah [detach].
  * Semua fungsi dipanggil dari thread utama.
  */
-class UsbWebcamLink {
+class UsbWebcamLink(private val ctx: Context) {
     var onStatus: (String) -> Unit = {}
     var onConnected: (Boolean) -> Unit = {}
     var onSize: (Int, Int) -> Unit = { _, _ -> }
@@ -27,15 +29,27 @@ class UsbWebcamLink {
      * Library UVC hanya memberi tahu perangkat yang baru dicolok. Webcam yang sudah terpasang sebelum layar ini
      * dibuka tidak dilaporkan lagi, jadi kalau belum ada kabar kita cari sendiri di daftar perangkat USB.
      */
-    private val scan = Runnable {
-        val h = helper ?: return@Runnable
-        if (seen || opened) return@Runnable
-        val list = runCatching { h.deviceList }.getOrNull().orEmpty()
-        val dev = list.firstOrNull { d ->
-            d.deviceClass == 14 || (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 }
-        } ?: list.firstOrNull()
-        if (dev == null) onStatus("Tidak ada webcam USB terbaca.\nPeriksa kabel OTG, lalu cabut dan colok lagi.")
-        else { onStatus("Webcam terdeteksi: ${nameOf(dev)}\nIzinkan akses USB bila diminta."); seen = true; h.selectDevice(dev) }
+    private val scan = object : Runnable {
+        override fun run() {
+            val h = helper ?: return
+            if (seen || opened) return
+            val all = runCatching { (ctx.getSystemService(Context.USB_SERVICE) as UsbManager).deviceList.values.toList() }
+                .getOrDefault(emptyList())
+            val cam = all.firstOrNull { d ->
+                d.deviceClass == 14 || d.deviceClass == 239 ||
+                    (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == 14 }
+            }
+            when {
+                cam != null -> {
+                    onStatus("Webcam terdeteksi: ${nameOf(cam)}\nIzinkan akses USB bila diminta.")
+                    seen = true; h.selectDevice(cam); return
+                }
+                all.isEmpty() -> onStatus("HP tidak melihat perangkat USB apa pun.\nPeriksa kabel OTG, aktifkan OTG di pengaturan HP, lalu cabut dan colok lagi.")
+                else -> onStatus("Perangkat USB terbaca tapi bukan webcam UVC:\n" +
+                    all.joinToString("\n") { "${nameOf(it)} (kelas ${it.deviceClass})" })
+            }
+            main.postDelayed(this, 2000)   // coba lagi, siapa tahu webcam baru dicolok
+        }
     }
 
     val isStarted get() = helper != null

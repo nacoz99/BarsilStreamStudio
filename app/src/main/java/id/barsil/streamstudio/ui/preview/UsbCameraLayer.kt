@@ -50,7 +50,7 @@ fun UsbCameraLayer(src: Source) {
     var camAspect by remember { mutableFloatStateOf(16f / 9f) }
     var processed by remember { mutableStateOf<Bitmap?>(null) }
     val view = remember { TextureView(ctx) }
-    val link = remember { UsbWebcamLink() }
+    val link = remember { UsbWebcamLink(ctx.applicationContext) }
     val latest by rememberUpdatedState(src)
 
     DisposableEffect(Unit) {
