@@ -292,7 +292,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                     IconTile(SourceType.BROWSER)
                     Column {
                         Text("Alert / Widget", style = MaterialTheme.typography.titleSmall)
-                        Text("Tempel link alert, mediashare, target", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Satu link untuk alert, mediashare, target, atau widget lain", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Section("Video utama (kamera: warna, LUT)")
@@ -306,19 +306,19 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text("BATAL") } })
 
     if (widgetDialog) {
-        var name by remember { mutableStateOf(WIDGET_NAMES.first()) }
+        var name by remember { mutableStateOf("") }
         var link by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         AlertDialog(onDismissRequest = { widgetDialog = false }, title = { Text("Alert / Widget") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        WIDGET_NAMES.forEach { n -> FilterChip(n == name, { name = n }, { Text(n) }) }
-                    }
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Nama (bebas)") }, placeholder = { Text("Contoh: Alert TikTok") })
                     OutlinedTextField(link, { link = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Tempel link overlay (https://…)") })
-                    Text("Salin link overlay/widget dari dashboard layanan donasi Anda (yang biasa dipakai di OBS), " +
-                        "bukan link halaman untuk berdonasi. Link ini rahasia, jangan dibagikan.",
+                        label = { Text("Link overlay (https://…)") })
+                    Text("Satu tempat untuk semua jenis: alert donasi, mediashare, target, running text, atau widget lain. " +
+                        "Tempel link overlay dari dashboard layanan Anda (yang biasa dipakai di OBS), bukan link halaman untuk berdonasi. " +
+                        "Link ini rahasia, jangan dibagikan.",
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -326,7 +326,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             confirmButton = { TextButton({
                 val url = normalizeWidgetUrl(link)
                 if (url == null) error = "Link tidak valid. Harus link https."
-                else { vm.add(scene.id, SourceType.BROWSER, name, url); widgetDialog = false }
+                else { vm.add(scene.id, SourceType.BROWSER, name.trim().ifBlank { "Widget" }, url); widgetDialog = false }
             }) { Text("TAMBAH") } },
             dismissButton = { TextButton({ widgetDialog = false }) { Text("BATAL") } })
     }
@@ -344,8 +344,6 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             confirmButton = { TextButton({ testUrl = null }) { Text("TUTUP") } })
     }
 }
-
-private val WIDGET_NAMES = listOf("Alert Donasi", "Mediashare", "Target Donasi", "Running Text", "Widget")
 
 private fun styleOf(t: SourceType): Pair<ImageVector, Color> = when (t) {
     SourceType.SCREEN -> Icons.Default.PhoneAndroid to Color(0xFF3B82F6)
@@ -502,6 +500,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Text("Suara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(!o.muted, { o = o.copy(muted = !it); onCommit(o) })
                 }
+                var nm by remember(src.id, src.name) { mutableStateOf(src.name) }
+                OutlinedTextField(nm, { nm = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nama") })
                 var link by remember(src.uri) { mutableStateOf(src.uri) }
                 var bad by remember(src.uri) { mutableStateOf(false) }
                 // Disamarkan karena link overlay memuat token rahasia (dan layar bisa sedang disiarkan).
@@ -511,8 +511,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 Row {
                     TextButton({
                         val url = normalizeWidgetUrl(link)
-                        if (url == null) bad = true else onCommit(o.copy(uri = url))
-                    }) { Text("SIMPAN LINK") }
+                        if (url == null) bad = true else onCommit(o.copy(uri = url, name = nm.trim().ifBlank { src.name }))
+                    }) { Text("SIMPAN") }
                     TextButton({ onTest(src.uri) }) { Text("PRATINJAU") }
                 }
             }

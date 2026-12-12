@@ -158,7 +158,12 @@ class SceneRepository(private val ctx: Context) {
             SourceType.BROWSER -> floatArrayOf(0.15f, 0.05f, 0.7f, 0.5f)
         }
         val base = title.ifBlank { type.label }
-        val name = if (n == 0) base else "$base ${n + 1}"
+        val name = if (title.isNotBlank()) {
+            // Nama pilihan pengguna dipakai apa adanya; hanya diberi angka bila sudah ada yang sama.
+            var cand = base; var i = 2
+            while (sc.sources.any { it.name == cand }) { cand = "$base $i"; i++ }
+            cand
+        } else if (n == 0) base else "$base ${n + 1}"
         sc.copy(sources = sc.sources + Source(newId(), type, name, uri = uri, x = d[0], y = d[1], w = d[2], h = d[3],
             text = if (type == SourceType.TEXT) "Teks baru" else ""))
     }
