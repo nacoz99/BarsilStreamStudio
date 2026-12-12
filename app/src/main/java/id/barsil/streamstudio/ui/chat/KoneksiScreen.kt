@@ -66,39 +66,6 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
             StatusPill("$active aktif", if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)
         }
 
-        DockPanel("Penonton") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE91E4F)), Alignment.Center) {
-                    Icon(Icons.Default.Visibility, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(if (viewers != null) "%,d".format(viewers) else "—",
-                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                        color = if (viewers != null) BarsilColors.Cyan else BarsilColors.Muted)
-                    Text("penonton TikTok sekarang" + if (peak > 0) " · puncak %,d".format(peak) else "",
-                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                when {
-                    tiktok == null -> {}
-                    liveNow -> StatusPill("otomatis", BarsilColors.Cyan)
-                    hubOn -> OutlinedButton({ TikTokChatHub.stopMonitoring() }, shape = RoundedCornerShape(10.dp)) { Text("Hentikan") }
-                    else -> Button({
-                        TikTokChatHub.monitoring = true
-                        TikTokChatHub.ensure(tiktok.ref, BuildConfig.EULER_API_KEY)
-                    }, shape = RoundedCornerShape(10.dp)) { Text("Pantau") }
-                }
-            }
-            HintText(when {
-                tiktok == null -> "Atur dan aktifkan akun TikTok di bawah untuk memantau penonton."
-                hubOn && viewers == null -> "Tersambung, menunggu data penonton dari TikTok… ($hubStatus)"
-                hubOn -> hubStatus
-                liveNow -> "Penonton muncul otomatis selama siaran berjalan."
-                hubStatus.isNotBlank() -> hubStatus
-                else -> "Tekan Pantau saat akun @${tiktok.ref} sedang live. Pemantauan memakai kuota API harian."
-            })
-            HintText("Jumlah penonton hanya tersedia untuk TikTok. YouTube, Facebook, Kick, dan Twitch butuh akses resmi dari masing-masing platform.")
-        }
-
         DockPanel("Dock Chat") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E2440)), Alignment.Center) {

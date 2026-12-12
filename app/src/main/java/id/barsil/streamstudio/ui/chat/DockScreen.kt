@@ -8,6 +8,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import id.barsil.streamstudio.service.StreamStateHolder
+import id.barsil.streamstudio.service.StreamStatus
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +48,7 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
                 }) { Icon(Icons.Default.Refresh, "Muat ulang") }
             }
         }
+        ViewerBar(enabled.firstOrNull { it.platform == ChatPlatform.TIKTOK }?.ref)
         if (enabled.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 enabled.forEach { src ->
@@ -61,6 +67,50 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
                 current.platform == ChatPlatform.TIKTOK -> TikTokChatPanel(current.ref)
                 else -> ChatWebView(chatUrl(current.platform, current.ref), reload, desktop)
             }
+        }
+    }
+}
+
+/** Jumlah penonton TikTok (hanya TikTok yang menyediakannya) beserta tombol pantau di luar siaran. */
+@Composable
+private fun ViewerBar(tiktokRef: String?) {
+    val viewers by TikTokChatHub.viewers.collectAsStateWithLifecycle()
+    val peak by TikTokChatHub.peak.collectAsStateWithLifecycle()
+    val hubOn by TikTokChatHub.activeFlow.collectAsStateWithLifecycle()
+    val hubStatus by TikTokChatHub.status.collectAsStateWithLifecycle()
+    val stream by StreamStateHolder.state.collectAsStateWithLifecycle()
+    val liveNow = stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
+    val hint = when {
+        tiktokRef == null -> "Aktifkan akun TikTok di layar Koneksi untuk melihat jumlah penonton."
+        hubOn && viewers == null -> "Tersambung, menunggu data penonton… ($hubStatus)"
+        hubOn -> ""
+        liveNow -> "Penonton muncul otomatis selama siaran berjalan."
+        hubStatus.isNotBlank() -> hubStatus
+        else -> "Tekan Pantau saat @$tiktokRef sedang live. Pemantauan memakai kuota API harian."
+    }
+    Surface(shape = RoundedCornerShape(12.dp), color = BarsilColors.Panel) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Visibility, null, Modifier.size(20.dp),
+                    tint = if (viewers != null) BarsilColors.Cyan else BarsilColors.Muted)
+                Text(if (viewers != null) "%,d".format(viewers) else "—", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, color = if (viewers != null) BarsilColors.Cyan else BarsilColors.Muted)
+                Text("penonton" + if (peak > 0) " · puncak %,d".format(peak) else "",
+                    Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                val pad = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                when {
+                    tiktokRef == null -> {}
+                    liveNow -> Text("otomatis", color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium)
+                    hubOn -> OutlinedButton({ TikTokChatHub.stopMonitoring() }, Modifier.height(32.dp),
+                        shape = RoundedCornerShape(10.dp), contentPadding = pad) { Text("Hentikan") }
+                    else -> Button({
+                        TikTokChatHub.monitoring = true
+                        TikTokChatHub.ensure(tiktokRef, BuildConfig.EULER_API_KEY)
+                    }, Modifier.height(32.dp), shape = RoundedCornerShape(10.dp), contentPadding = pad) { Text("Pantau") }
+                }
+            }
+            if (hint.isNotBlank()) Text(hint, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall,
+                maxLines = 2, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
