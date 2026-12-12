@@ -7,10 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
-import android.annotation.SuppressLint
-import android.view.MotionEvent
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -23,6 +19,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +48,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.barsil.streamstudio.data.*
+import id.barsil.streamstudio.service.WebWidget
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,7 +57,7 @@ import kotlinx.coroutines.withContext
 /**
  * Pratinjau kanvas siaran. Kamera tampil asli (bila izin diberikan dan tidak sedang siaran);
  * layar HP tidak bisa dipratinjau. Overlay (gambar/logo/teks) tampil sungguhan.
- * Saat interactive: ketuk untuk memilih, geser untuk memindah, tarik kotak pojok untuk mengubah ukuran.
+ * Saat interactive: ketuk untuk memilih, seret untuk memindah, cubit atau tarik kotak pojok untuk mengubah ukuran.
  */
 @Composable
 fun CanvasPreview(
@@ -121,8 +124,8 @@ fun CanvasPreview(
             scene.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
                 key(s.id) {
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
-                        // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali (suara dobel).
-                        widgetWidth = if (busy) 0 else ((if (portrait) 720 else 1280) * s.w).toInt())
+                        // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
+                        showWidget = !busy, portrait = portrait)
                 }
             }
             // ---- lapisan transisi ----
@@ -183,7 +186,7 @@ private fun CameraLayer(view: PreviewView, front: Boolean) {
 private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
-    widgetWidth: Int = 0
+    showWidget: Boolean = false, portrait: Boolean = false
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -200,12 +203,31 @@ private fun OverlayBox(
     if (interactive) {
         base = base
             .pointerInput(s.id) { detectTapGestures { onSelect(s.id) } }
-            .pointerInput(s.id, cwPx, chPx) {
-                detectDragGestures(onDragStart = { onSelect(s.id) }, onDragEnd = { onUpdate(cur) }) { change, drag ->
-                    change.consume()
-                    cur = cur.copy(
-                        x = (cur.x + drag.x / cwPx).coerceIn(0f, 1f - cur.w.coerceIn(0.05f, 1f)),
-                        y = (cur.y + drag.y / chPx).coerceIn(0f, 1f - cur.h.coerceIn(0.05f, 1f)))
+            // Kunci memakai s (bukan s.id) supaya gestur selalu mengubah nilai terbaru setelah disimpan.
+            .pointerInput(s, cwPx, chPx) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moving = false
+                    var travel = Offset.Zero
+                    var pinch = 1f
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.any { it.isConsumed }) break      // sedang dipakai kotak pojok
+                        var pan = event.calculatePan()
+                        var zoom = event.calculateZoom()
+                        if (!moving) {
+                            travel += pan; pinch *= zoom
+                            if (travel.getDistance() > viewConfiguration.touchSlop || pinch < 0.95f || pinch > 1.05f) {
+                                moving = true; pan = travel; zoom = pinch
+                                onSelect(s.id)
+                            }
+                        }
+                        if (moving) {
+                            cur = cur.moved(pan.x / cwPx, pan.y / chPx, zoom)
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (moving) onUpdate(cur)
                 }
             }
     }
@@ -216,10 +238,11 @@ private fun OverlayBox(
             SourceType.VIDEO -> Hint("Video\n(belum didukung di siaran)")
             SourceType.BROWSER -> {
                 val url = normalizeWidgetUrl(s.uri)
-                if (url != null && widgetWidth > 0) key(url) { LiveWidget(url, scale = cwPx * w / widgetWidth) }
-                Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = if (widgetWidth > 0) 0.08f else 0.22f)),
-                    Alignment.TopCenter) {
-                    Text("🔔 ${s.name}", fontSize = 11.sp, color = Color.White)
+                val live = url != null && showWidget
+                if (url != null && showWidget) key(url) { LiveWidget(url, s, portrait) }
+                // Label hanya muncul bila isi widget tidak bisa ditampilkan, supaya tidak menutupi alert.
+                if (!live) Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
+                    Text(s.name, fontSize = 11.sp, color = Color.White)
                 }
             }
             else -> {
@@ -235,7 +258,7 @@ private fun OverlayBox(
         }
         if (interactive && selected) {
             Box(Modifier.align(Alignment.BottomEnd).size(26.dp).background(BarsilColors.Cyan)
-                .pointerInput(s.id, cwPx, chPx) {
+                .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
                         change.consume()
                         cur = cur.copy(
@@ -247,29 +270,34 @@ private fun OverlayBox(
     }
 }
 
-/** Widget asli di pratinjau, supaya alert percobaan bisa dicek tanpa live. Sentuhan diteruskan ke kotaknya. */
-@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+/**
+ * Widget di pratinjau, digambar dengan cara yang sama persis seperti di siaran (tanpa suara),
+ * jadi besar isinya sama dengan yang dilihat penonton dan alert percobaan bisa dicek tanpa live.
+ */
 @Composable
-private fun LiveWidget(url: String, scale: Float) {
-    AndroidView(
-        factory = { c ->
-            object : WebView(c) {
-                override fun dispatchTouchEvent(event: MotionEvent) = false
-            }.apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mediaPlaybackRequiresUserGesture = false
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                webViewClient = WebViewClient()
-                loadUrl(url)
-            }
-        },
-        // Skala disamakan dengan ukuran widget di siaran.
-        update = { it.setInitialScale((scale * 100).toInt().coerceAtLeast(1)) },
-        modifier = Modifier.fillMaxSize(),
-        onRelease = { it.destroy() })
+private fun LiveWidget(url: String, s: Source, portrait: Boolean) {
+    val ctx = LocalContext.current
+    val (pageW, pageH) = widgetPageSize(s, portrait)
+    var frame by remember(url, pageW, pageH) { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(url, pageW, pageH) {
+        val fit = minOf(1f, 720f / maxOf(pageW, pageH))
+        val widget = WebWidget(ctx, url, (pageW * fit).toInt().coerceAtLeast(32), (pageH * fit).toInt().coerceAtLeast(32),
+            pageW, pageH, s.name, sound = false, tracked = false)
+        widget.onFrame = { frame = it }
+        onDispose { widget.destroy() }
+    }
+    frame?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+}
+
+/** Geser sejauh (dx, dy) lalu perbesar [zoom] kali dari titik tengah; tetap di dalam kanvas. */
+private fun Source.moved(dx: Float, dy: Float, zoom: Float): Source {
+    val ow = w.coerceIn(0.05f, 1f); val oh = h.coerceIn(0.05f, 1f)
+    val lo = maxOf(0.05f / ow, 0.05f / oh); val hi = minOf(1f / ow, 1f / oh)
+    val k = zoom.coerceIn(minOf(lo, hi), hi)
+    val nw = (ow * k).coerceIn(0.05f, 1f); val nh = (oh * k).coerceIn(0.05f, 1f)
+    return copy(w = nw, h = nh,
+        x = (x + dx - (nw - ow) / 2).coerceIn(0f, 1f - nw),
+        y = (y + dy - (nh - oh) / 2).coerceIn(0f, 1f - nh))
 }
 
 private class Cover(val scene: Scene, val frame: Bitmap?)

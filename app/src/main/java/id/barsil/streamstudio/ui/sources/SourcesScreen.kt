@@ -73,7 +73,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
         CanvasPreview(scene, portrait = cfg?.portrait == true, busy = streamBusy, interactive = true,
             selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) })
-        Text("Ketuk kotak di pratinjau untuk memilih, geser untuk memindah, tarik sudut biru untuk ubah ukuran.",
+        Text("Seret kotak di pratinjau untuk memindah. Cubit dengan dua jari atau tarik sudut biru untuk ubah ukuran.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
@@ -168,7 +168,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         AlertDialog(onDismissRequest = { testUrl = null }, title = { Text("Pratinjau widget") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WidgetTest(url)
+                    WidgetTest(url, sound = !streamBusy)
                     Text("Kosong itu normal sampai ada donasi. Kirim alert percobaan dari dashboard layanannya.",
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
@@ -222,7 +222,7 @@ private fun TypeGrid(types: List<SourceType>, onPick: (SourceType) -> Unit) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WidgetTest(url: String) {
+private fun WidgetTest(url: String, sound: Boolean) {
     AndroidView(
         factory = { c ->
             WebView(c).apply {
@@ -230,7 +230,7 @@ private fun WidgetTest(url: String) {
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
-                settings.mediaPlaybackRequiresUserGesture = false
+                settings.mediaPlaybackRequiresUserGesture = !sound   // saat siaran jangan bunyi dua kali
                 setBackgroundColor(0xFF000000.toInt())
                 webViewClient = WebViewClient()
                 loadUrl(url)
@@ -259,10 +259,14 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
     }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
         row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
-        row("Posisi X", o.x, 0f) { o.copy(x = it) }
-        row("Posisi Y", o.y, 0f) { o.copy(y = it) }
-        row("Lebar", o.w, 0.05f) { o.copy(w = it) }
-        row("Tinggi", o.h, 0.05f) { o.copy(h = it) }
+        var manual by remember { mutableStateOf(false) }
+        TextButton({ manual = !manual }) { Text(if (manual) "SEMBUNYIKAN ANGKA" else "ATUR DENGAN ANGKA") }
+        if (manual) {
+            row("Posisi X", o.x, 0f) { o.copy(x = it) }
+            row("Posisi Y", o.y, 0f) { o.copy(y = it) }
+            row("Lebar", o.w, 0.05f) { o.copy(w = it) }
+            row("Tinggi", o.h, 0.05f) { o.copy(h = it) }
+        }
         when (src.type) {
             SourceType.TEXT -> {
                 OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text("Isi teks") })
@@ -271,6 +275,12 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO ->
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
             SourceType.BROWSER -> {
+                Text("Ukuran isi: ${(o.zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Suara saat siaran", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(!o.muted, { o = o.copy(muted = !it); onCommit(o) })
+                }
                 var link by remember(src.uri) { mutableStateOf(src.uri) }
                 var bad by remember(src.uri) { mutableStateOf(false) }
                 // Disamarkan karena link overlay memuat token rahasia (dan layar bisa sedang disiarkan).

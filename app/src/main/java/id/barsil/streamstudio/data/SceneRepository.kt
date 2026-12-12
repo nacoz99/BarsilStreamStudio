@@ -20,8 +20,25 @@ enum class SourceType(val label: String) {
 data class Source(
     val id: String, val type: SourceType, val name: String, val visible: Boolean = true,
     val x: Float = 0f, val y: Float = 0f, val w: Float = 1f, val h: Float = 1f,
-    val opacity: Float = 1f, val text: String = "", val uri: String = ""
+    val opacity: Float = 1f, val text: String = "", val uri: String = "",
+    /** Khusus widget: besar isi halaman (1 = sama seperti browser source OBS 1080p). */
+    val zoom: Float = 1f,
+    /** Khusus widget: true = suaranya dimatikan saat siaran. */
+    val muted: Boolean = false
 )
+
+/**
+ * Ukuran halaman (piksel CSS) untuk sebuah widget. Acuannya kanvas OBS 1080p, supaya teks dan gambar
+ * alert tidak membesar. Sisi terpanjang dibatasi 2560 agar hemat memori.
+ */
+fun widgetPageSize(s: Source, portrait: Boolean): Pair<Int, Int> {
+    val zoom = s.zoom.coerceIn(0.5f, 2.5f)
+    var w = (if (portrait) 1080 else 1920) * s.w.coerceIn(0.05f, 1f) / zoom
+    var h = (if (portrait) 1920 else 1080) * s.h.coerceIn(0.05f, 1f) / zoom
+    val fit = minOf(1f, 2560f / maxOf(w, h))
+    w *= fit; h *= fit
+    return w.toInt().coerceAtLeast(64) to h.toInt().coerceAtLeast(64)
+}
 data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
 enum class TransitionType(val label: String) {
     CUT("Cut"), FADE("Fade"), FADE_BLACK("Fade hitam"), FLASH("Kilat"),
@@ -63,13 +80,15 @@ class SceneRepository(private val ctx: Context) {
         o.optString("name"), o.optBoolean("visible", true),
         o.optDouble("x", 0.0).toFloat(), o.optDouble("y", 0.0).toFloat(),
         o.optDouble("w", 1.0).toFloat(), o.optDouble("h", 1.0).toFloat(),
-        o.optDouble("opacity", 1.0).toFloat(), o.optString("text"), o.optString("uri"))
+        o.optDouble("opacity", 1.0).toFloat(), o.optString("text"), o.optString("uri"),
+        o.optDouble("zoom", 1.0).toFloat(), o.optBoolean("muted", false))
 
     private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
         JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
             JSONObject().put("id", s.id).put("type", s.type.name).put("name", s.name).put("visible", s.visible)
                 .put("x", s.x.toDouble()).put("y", s.y.toDouble()).put("w", s.w.toDouble()).put("h", s.h.toDouble())
                 .put("opacity", s.opacity.toDouble()).put("text", s.text).put("uri", s.uri)
+                .put("zoom", s.zoom.toDouble()).put("muted", s.muted)
         }))
     }).toString()
 

@@ -252,11 +252,12 @@ class StreamService : Service(), ConnectChecker {
                 SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
                     val ww = (src.w * outW).toInt().coerceIn(64, 1280)
                     val wh = (src.h * outH).toInt().coerceIn(64, 1280)
-                    val key = "${src.id}|$url|$ww|$wh"
+                    val (pw, ph) = widgetPageSize(src, outH > outW)
+                    val key = "${src.id}|$url|$ww|$wh|$pw|$ph|${src.muted}"
                     used += key
                     val filter = ImageObjectFilterRender()
                     attach(filter); place(filter, src)
-                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh, src.name) }.onFrame = { filter.setImage(it) }
+                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh, pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it) }
                 }
                 else -> {}   // Video: belum didukung; Screen/Kamera ditangani sebagai sumber utama
             }

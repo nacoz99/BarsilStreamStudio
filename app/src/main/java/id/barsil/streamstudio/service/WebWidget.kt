@@ -39,7 +39,14 @@ object WidgetStatus {
  * Latar halaman tetap transparan. Video di dalam halaman tidak ikut tergambar.
  * Semua fungsi harus dipanggil dari thread utama.
  */
-class WebWidget(context: Context, private val url: String, private val pxW: Int, private val pxH: Int, private val name: String) {
+class WebWidget(
+    context: Context, private val url: String,
+    private val pxW: Int, private val pxH: Int,           // ukuran gambar hasil
+    private val pageW: Int, private val pageH: Int,       // ukuran halaman; lebih besar = isinya tampak lebih kecil
+    private val name: String,
+    private val sound: Boolean = true,
+    private val tracked: Boolean = true                   // false untuk pratinjau: tidak ditulis ke status siaran
+) {
     private var page = "memuat halaman…"
     private var changes = 0
     private var virtualScreen = true
@@ -50,7 +57,7 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
 
     private var last: Bitmap? = null
     private val work = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.ARGB_8888)
-    private val canvas = Canvas(work)
+    private val canvas = Canvas(work).apply { scale(pxW.toFloat() / pageW, pxH.toFloat() / pageH) }
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var window: Presentation? = null
@@ -60,17 +67,17 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
     init {
         // WebView ditempel ke layar virtual supaya animasi halaman tetap berjalan walau aplikasi di latar belakang.
         runCatching {
-            val r = ImageReader.newInstance(pxW, pxH, PixelFormat.RGBA_8888, 2)
+            val r = ImageReader.newInstance(pageW, pageH, PixelFormat.RGBA_8888, 2)
             reader = r
             r.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
             val vd = context.getSystemService(DisplayManager::class.java).createVirtualDisplay(
-                "barsil-widget", pxW, pxH, 160, r.surface,
+                "barsil-widget", pageW, pageH, 160, r.surface,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION)!!
             display = vd
             val p = Presentation(context, vd.display)
             val w = create(p.context)
             web = w
-            p.setContentView(w, ViewGroup.LayoutParams(pxW, pxH))
+            p.setContentView(w, ViewGroup.LayoutParams(pageW, pageH))
             p.show()
             window = p
         }
@@ -92,7 +99,8 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
         settings.domStorageEnabled = true
         settings.allowFileAccess = false
         settings.allowContentAccess = false
-        settings.mediaPlaybackRequiresUserGesture = false   // supaya suara alert bisa bunyi
+        // Alert boleh bunyi sendiri hanya bila suara diizinkan; widget tidak pernah disentuh, jadi selain itu ia senyap.
+        settings.mediaPlaybackRequiresUserGesture = !sound
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         setBackgroundColor(Color.TRANSPARENT)
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)        // agar bisa digambar ke bitmap
@@ -109,14 +117,16 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
                 if (r.isForMainFrame) { page = "link ditolak server (kode ${e.statusCode})"; report() }
             }
         }
-        measure(View.MeasureSpec.makeMeasureSpec(pxW, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(pxH, View.MeasureSpec.EXACTLY))
-        layout(0, 0, pxW, pxH)
+        measure(View.MeasureSpec.makeMeasureSpec(pageW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(pageH, View.MeasureSpec.EXACTLY))
+        layout(0, 0, pageW, pageH)
     }
 
     // Link tidak pernah dimasukkan ke status karena memuat token rahasia.
-    private fun report() = WidgetStatus.set(name,
-        "$page · gambar berubah ${changes}x" + if (virtualScreen) "" else " · tanpa layar virtual")
+    private fun report() {
+        if (tracked) WidgetStatus.set(name,
+            "$page · gambar berubah ${changes}x" + if (virtualScreen) "" else " · tanpa layar virtual")
+    }
 
     private fun capture() {
         val w = web ?: return
@@ -132,7 +142,7 @@ class WebWidget(context: Context, private val url: String, private val pxW: Int,
 
     fun destroy() {
         scope.cancel()
-        WidgetStatus.remove(name)
+        if (tracked) WidgetStatus.remove(name)
         onFrame = null
         runCatching { window?.dismiss() }
         web?.destroy(); web = null
