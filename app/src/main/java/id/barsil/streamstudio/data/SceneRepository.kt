@@ -191,6 +191,13 @@ fun Scene.hasVideo(): Boolean = mainSource() != null || usbSource() != null
 /** Kunci hanya berpengaruh di pratinjau, jadi diabaikan oleh layanan siaran. */
 fun Scene.withoutLocks(): Scene = copy(sources = sources.map { it.copy(locked = false) })
 
+val PHONE_CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
+/** Tanpa semua pengaturan tampilan (webcam dan warna kamera HP): sama berarti tidak perlu memuat ulang layer. */
+fun Scene.withoutLooks(): Scene = withoutUsbLook().let { sc -> sc.copy(sources = sc.sources.map {
+    if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(brightness = 0f, contrast = 1f, saturation = 1f,
+        warmth = 0f, lut = "", lutStrength = 1f)
+}) }
+
 /** Salinan webcam dengan semua pengaturan tampilan di-nol-kan, untuk mengetahui apakah hanya tampilan webcam yang berubah. */
 fun Scene.withoutUsbLook(): Scene = copy(sources = withoutLocks().sources.map {
     if (it.type != SourceType.CAMERA_USB) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, rotation = 0,

@@ -198,7 +198,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             }
         }
         if (big) {
-            val layers = scene.sources.asReversed().filter { it.type !in MAIN_VIDEO_TYPES }
+            val layers = scene.sources.asReversed().filter { it.type != SourceType.SCREEN }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 layers.forEach { l ->
                     FilterChip(expanded == l.id, { expanded = if (expanded == l.id) null else l.id }, { Text(l.name) })
@@ -214,7 +214,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(target.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
+                            if (target.type !in MAIN_VIDEO_TYPES) SmallIcon(if (target.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
                                 vm.update(scene.id, target.copy(locked = !target.locked)) }
                             SmallIcon(if (target.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
                                 vm.update(scene.id, target.copy(visible = !target.visible)) }
@@ -295,7 +295,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         Text("Tempel link alert, mediashare, target", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Section("Video utama (memenuhi kanvas)")
+                Section("Video utama (kamera: warna, LUT)")
                 TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)) { vm.add(scene.id, it); addDialog = false }
                 Section("Webcam (bisa digeser, warna, LUT)")
                 TypeGrid(listOf(SourceType.CAMERA_USB)) { vm.add(scene.id, it); addDialog = false }
@@ -423,9 +423,11 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
     }
     if (src.type in MAIN_VIDEO_TYPES) {
-        Text("Video utama selalu memenuhi seluruh kanvas, jadi posisi, ukuran, dan opacity tidak berlaku. " +
-            "Hanya satu yang dipakai: source Screen/Kamera HP yang tampil dan paling atas.",
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp, end = 8.dp))
+        Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
+            Text("Video utama selalu memenuhi seluruh kanvas. Hanya satu yang dipakai: source Screen/Kamera HP " +
+                "yang tampil dan paling atas.", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            if (src.type in PHONE_CAMERA_TYPES) ColorControls({ o }, { o = it }, onCommit, onPickLut)
+        }
         return
     }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
@@ -446,10 +448,6 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 TextButton({ onCommit(o) }) { Text("TERAPKAN TEKS") }
             }
             SourceType.CAMERA_USB -> {
-                @Composable fun fs(label: String, v: Float, r: ClosedFloatingPointRange<Float>, show: String, set: (Float) -> Source) {
-                    Text("$label: $show", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
-                    Slider(v, { o = set(it) }, valueRange = r, onValueChangeFinished = { onCommit(o) })
-                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(enabled = !src.locked, onClick = {
                         val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
@@ -472,25 +470,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Text("Balik atas-bawah", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
                 }
-                Text("Warna", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
-                fs("Kecerahan", o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
-                fs("Kontras", o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
-                fs("Saturasi", o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
-                fs("Suhu (dingin ↔ hangat)", o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
-                TextButton({ o = o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f); onCommit(o) }) { Text("RESET WARNA") }
-                Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan,
-                    modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(o.lut.isEmpty(), { o = o.copy(lut = ""); onCommit(o) }, { Text("Tanpa") })
-                    Luts.presetNames.forEach { n ->
-                        val ref = Luts.presetRef(n)
-                        FilterChip(o.lut == ref, { o = o.copy(lut = ref); onCommit(o) }, { Text(n) })
-                    }
-                }
-                TextButton(onPickLut) { Text("PILIH FILE LUT (.cube / PNG 512×512)") }
-                if (o.lut.isNotEmpty()) fs("Kekuatan LUT", o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
-                Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
-                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO -> {
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
@@ -529,4 +509,34 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             else -> {}
         }
     }
+}
+
+/** Warna dan LUT, dipakai webcam USB dan kamera HP. */
+@Composable
+private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (Source) -> Unit, onPickLut: () -> Unit) {
+    val o = get()
+    @Composable fun fs(label: String, v: Float, r: ClosedFloatingPointRange<Float>, show: String, change: (Float) -> Source) {
+        Text("$label: $show", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+        Slider(v, { set(change(it)) }, valueRange = r, onValueChangeFinished = { onCommit(get()) })
+    }
+    fun pick(n: Source) { set(n); onCommit(n) }
+    Text("Warna", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
+    fs("Kecerahan", o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
+    fs("Kontras", o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
+    fs("Saturasi", o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
+    fs("Suhu (dingin ↔ hangat)", o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
+    TextButton({ pick(o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f)) }) { Text("RESET WARNA") }
+    Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan,
+        modifier = Modifier.padding(top = 4.dp))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(o.lut.isEmpty(), { pick(o.copy(lut = "")) }, { Text("Tanpa") })
+        Luts.presetNames.forEach { n ->
+            val ref = Luts.presetRef(n)
+            FilterChip(o.lut == ref, { pick(o.copy(lut = ref)) }, { Text(n) })
+        }
+    }
+    TextButton(onPickLut) { Text("PILIH FILE LUT (.cube / PNG 512×512)") }
+    if (o.lut.isNotEmpty()) fs("Kekuatan LUT", o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
+    Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
+        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 }

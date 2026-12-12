@@ -60,6 +60,9 @@ class StreamService : Service(), ConnectChecker {
     private var mainKind = 1
     // Webcam USB sebagai layer: filter GL + penghubung ke webcam.
     private var webcamFilter: WebcamFilterRender? = null
+    private var cameraFilter: CameraColorFilterRender? = null
+    private var cameraLut: String? = null
+    private var cameraLutJob: kotlinx.coroutines.Job? = null
     private var webcamLink: UsbWebcamLink? = null
     private var webcamSurface: Surface? = null
     private var webcamAspect = 16f / 9f
@@ -197,10 +200,13 @@ class StreamService : Service(), ConnectChecker {
                     val changed = next.id != shownId
                     // Hanya tampilan webcam yang berubah (geser, warna, LUT, rotasi, cermin): tanpa memuat ulang layer lain.
                     val usbNext = next.usbSource()
-                    if (!changed && usbNext != null && webcamFilter != null && usbNext.id == usbNow?.id &&
-                        next.withoutUsbLook() == shownScene.withoutUsbLook()) {
+                    val camNext = next.mainSource()?.takeIf { it.type in PHONE_CAMERA_TYPES }
+                    if (!changed && next.withoutLooks() == shownScene.withoutLooks() &&
+                        (usbNext == null || (webcamFilter != null && usbNext.id == usbNow?.id)) &&
+                        (camNext == null || cameraFilter != null)) {
                         shownScene = next
-                        updateWebcam(usbNext)
+                        usbNext?.let { updateWebcam(it) }
+                        camNext?.let { updateCameraColor(it) }
                         return@collectLatest
                     }
                     shownScene = next
@@ -279,6 +285,7 @@ class StreamService : Service(), ConnectChecker {
         val gl = stream?.getGlInterface() ?: return
         detachWebcam()   // filter lama (beserta SurfaceTexture-nya) akan dilepas: putus webcam dulu
         webcamFilter = null
+        cameraLutJob?.cancel(); cameraFilter = null; cameraLut = null
         // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
         overlayFilters.forEach { gl.removeFilter(it) }
         overlayFilters.clear()
@@ -289,6 +296,12 @@ class StreamService : Service(), ConnectChecker {
         val used = mutableSetOf<String>()
         val usbId = scene.usbSource()?.id
         widgets.values.forEach { it.onFrame = null }
+        // Warna/LUT kamera HP: harus filter pertama (paling bawah).
+        scene.mainSource()?.takeIf { mainKind == 2 && it.type in PHONE_CAMERA_TYPES }?.let { main ->
+            val f = CameraColorFilterRender()
+            attach(f); cameraFilter = f
+            updateCameraColor(main)
+        }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
@@ -376,6 +389,20 @@ class StreamService : Service(), ConnectChecker {
                 val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
                 if (webcamFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
             }
+        }
+    }
+
+    private fun updateCameraColor(src: Source) {
+        val f = cameraFilter ?: return
+        f.setLook(WebcamLook(src.brightness, src.contrast, src.saturation, src.warmth,
+            if (src.lut.isEmpty()) 0f else src.lutStrength))
+        if (cameraLut == src.lut) return
+        cameraLut = src.lut
+        cameraLutJob?.cancel()
+        if (src.lut.isEmpty()) f.setLut(null)
+        else cameraLutJob = scope.launch {
+            val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
+            if (cameraFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
         }
     }
 

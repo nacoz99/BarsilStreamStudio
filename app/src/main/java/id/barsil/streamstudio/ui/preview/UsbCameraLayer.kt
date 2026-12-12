@@ -82,21 +82,7 @@ fun UsbCameraLayer(src: Source) {
     // Koreksi warna lewat filter warna layer (cepat, tanpa CPU).
     val colorKey = listOf(src.brightness, src.contrast, src.saturation, src.warmth)
     LaunchedEffect(colorKey) {
-        val c = src.contrast
-        val t = (c * src.brightness + 0.5f * (1f - c)) * 255f
-        val m = ColorMatrix(floatArrayOf(
-            c, 0f, 0f, 0f, t,
-            0f, c, 0f, 0f, t,
-            0f, 0f, c, 0f, t,
-            0f, 0f, 0f, 1f, 0f))
-        m.postConcat(ColorMatrix().apply { setSaturation(src.saturation) })
-        val w = src.warmth * 25.5f
-        m.postConcat(ColorMatrix(floatArrayOf(
-            1f, 0f, 0f, 0f, w,
-            0f, 1f, 0f, 0f, 0f,
-            0f, 0f, 1f, 0f, -w,
-            0f, 0f, 0f, 1f, 0f)))
-        view.setLayerPaint(Paint().apply { colorFilter = ColorMatrixColorFilter(m) })
+        view.setLayerPaint(colorPaint(src))
     }
 
     // LUT: ambil gambar kecil, terapkan di CPU, tampilkan di atas pratinjau.
@@ -134,4 +120,23 @@ fun UsbCameraLayer(src: Source) {
         if (!connected) Text(status, Modifier.padding(8.dp), color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
+}
+
+/** Filter warna (kecerahan, kontras, saturasi, suhu) untuk pratinjau, sama dengan rumus shader siaran. */
+internal fun colorPaint(src: Source): Paint {
+    val c = src.contrast
+    val t = (c * src.brightness + 0.5f * (1f - c)) * 255f
+    val m = ColorMatrix(floatArrayOf(
+        c, 0f, 0f, 0f, t,
+        0f, c, 0f, 0f, t,
+        0f, 0f, c, 0f, t,
+        0f, 0f, 0f, 1f, 0f))
+    m.postConcat(ColorMatrix().apply { setSaturation(src.saturation) })
+    val w = src.warmth * 25.5f
+    m.postConcat(ColorMatrix(floatArrayOf(
+        1f, 0f, 0f, 0f, w,
+        0f, 1f, 0f, 0f, 0f,
+        0f, 0f, 1f, 0f, -w,
+        0f, 0f, 0f, 1f, 0f)))
+    return Paint().apply { colorFilter = ColorMatrixColorFilter(m) }
 }

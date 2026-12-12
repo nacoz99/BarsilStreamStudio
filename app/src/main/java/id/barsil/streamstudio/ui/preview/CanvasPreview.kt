@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.View
 import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +53,7 @@ import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -120,7 +122,7 @@ fun CanvasPreview(
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
-                else -> CameraLayer(cameraView, main.type == SourceType.CAMERA_FRONT)
+                else -> CameraLayer(cameraView, main)
             }
             // ---- overlay sesuai urutan layer ----
             val liveUsbId = scene.usbSource()?.id
@@ -168,8 +170,30 @@ private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
 }
 
 @Composable
-private fun CameraLayer(view: PreviewView, front: Boolean) {
+private fun CameraLayer(view: PreviewView, src: Source) {
+    val front = src.type == SourceType.CAMERA_FRONT
     val ctx = LocalContext.current
+    // Koreksi warna lewat filter warna layer (cepat, tanpa CPU).
+    LaunchedEffect(src.brightness, src.contrast, src.saturation, src.warmth) {
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, colorPaint(src))
+    }
+    // LUT: ambil gambar kecil, terapkan di CPU, tampilkan di atas pratinjau.
+    val latest by rememberUpdatedState(src)
+    var processed by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(src.lut, src.lutStrength > 0f, front) {
+        processed = null
+        if (src.lut.isEmpty() || src.lutStrength <= 0f) return@LaunchedEffect
+        val lut = withContext(Dispatchers.IO) { Luts.load(ctx, src.lut) } ?: return@LaunchedEffect
+        while (isActive) {
+            view.bitmap?.let { frame ->
+                processed = withContext(Dispatchers.Default) {
+                    val small = Bitmap.createScaledBitmap(frame, 240, maxOf(2, 240 * frame.height / frame.width), true)
+                    Luts.applyCpu(small, latest, lut)
+                }
+            }
+            delay(150)
+        }
+    }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(front, owner) {
         val future = ProcessCameraProvider.getInstance(ctx)
@@ -186,6 +210,7 @@ private fun CameraLayer(view: PreviewView, front: Boolean) {
         onDispose { runCatching { provider?.unbindAll() } }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
+    processed?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
 }
 
 @Composable
