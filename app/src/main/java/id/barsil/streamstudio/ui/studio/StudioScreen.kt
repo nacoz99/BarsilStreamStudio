@@ -104,7 +104,8 @@ fun StudioScreen() {
                     val au = audioRepo.settings.first()
                     val hasAlert = ss.scenes.any { sc ->
                         sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
-                    wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && hasAlert))
+                    val hasPads = SoundboardRepository(ctx.applicationContext).load().isNotEmpty()
+                    wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && (hasAlert || hasPads)))
                     val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
                     if (wantCamera) p += Manifest.permission.CAMERA
                     if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
@@ -194,6 +195,7 @@ fun StudioScreen() {
                         }
                     }
                     }
+                    StudioPart.SOUNDBOARD -> SoundboardPanel()
                     StudioPart.AUDIO -> {
                     audio?.let { a ->
                         // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.

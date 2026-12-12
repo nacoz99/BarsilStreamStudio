@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 /** Bagian layar Studio yang boleh dipindah atau disembunyikan. Pratinjau, START, dan status selalu tampil. */
 enum class StudioPart(val label: String) {
-    STATS("Bitrate & durasi"), WIDGETS("Status widget"), SCENE("Pilih scene"), TRANSITION("Transisi"), AUDIO("Saklar audio")
+    STATS("Bitrate & durasi"), WIDGETS("Status widget"), SCENE("Pilih scene"), TRANSITION("Transisi"), AUDIO("Saklar audio"), SOUNDBOARD("Soundboard")
 }
 
 enum class PreviewSize(val label: String, val height: Int, val width: Int) {
