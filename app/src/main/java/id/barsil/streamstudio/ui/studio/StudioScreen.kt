@@ -29,7 +29,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
+import id.barsil.streamstudio.ui.preview.CanvasPicker
 import id.barsil.streamstudio.ui.preview.CanvasPreview
+import id.barsil.streamstudio.ui.preview.OrientationLock
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -120,8 +122,19 @@ fun StudioScreen() {
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
             }
         }
-        active?.let { CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy,
-            transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay) }
+        val camera = active?.mainSource()?.type.let { it == SourceType.CAMERA_FRONT || it == SourceType.CAMERA_BACK }
+        OrientationLock(camera, cfg?.portrait)
+        // Pilihan arah siaran. Tidak bisa diganti saat live.
+        CanvasPicker(cfg?.portrait, enabled = !busy) { portrait ->
+            scope.launch {
+                val repo = SettingsRepository(ctx)
+                repo.save(repo.settings.first().copy(portrait = portrait))
+            }
+        }
+        // Lebar dibatasi supaya pratinjau lanskap tidak memenuhi layar saat HP dimiringkan.
+        active?.let { Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = 420.dp)) {
+            CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy,
+                transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay) } } }
 
         Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
             colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
