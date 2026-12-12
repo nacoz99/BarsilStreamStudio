@@ -24,7 +24,13 @@ data class Source(
     /** Khusus widget: besar isi halaman (1 = sama seperti browser source OBS 1080p). */
     val zoom: Float = 1f,
     /** Khusus widget: true = suaranya dimatikan saat siaran. */
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    /** Khusus webcam USB: putar searah jarum jam (0/90/180/270), cermin kiri-kanan, balik atas-bawah. */
+    val rotation: Int = 0, val mirror: Boolean = false, val flipV: Boolean = false,
+    /** Khusus webcam USB: kecerahan -0.5..0.5, kontras 0.5..1.5, saturasi 0..2, hangat -1..1. */
+    val brightness: Float = 0f, val contrast: Float = 1f, val saturation: Float = 1f, val warmth: Float = 0f,
+    /** Khusus webcam USB: "" = tanpa LUT, "preset:Nama" = bawaan, selain itu = Uri file .cube / PNG 512x512. */
+    val lut: String = "", val lutStrength: Float = 1f
 )
 
 /**
@@ -81,7 +87,11 @@ class SceneRepository(private val ctx: Context) {
         o.optDouble("x", 0.0).toFloat(), o.optDouble("y", 0.0).toFloat(),
         o.optDouble("w", 1.0).toFloat(), o.optDouble("h", 1.0).toFloat(),
         o.optDouble("opacity", 1.0).toFloat(), o.optString("text"), o.optString("uri"),
-        o.optDouble("zoom", 1.0).toFloat(), o.optBoolean("muted", false))
+        o.optDouble("zoom", 1.0).toFloat(), o.optBoolean("muted", false),
+        rotation = o.optInt("rotation", 0), mirror = o.optBoolean("mirror", false), flipV = o.optBoolean("flipV", false),
+        brightness = o.optDouble("brightness", 0.0).toFloat(), contrast = o.optDouble("contrast", 1.0).toFloat(),
+        saturation = o.optDouble("saturation", 1.0).toFloat(), warmth = o.optDouble("warmth", 0.0).toFloat(),
+        lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat())
 
     private fun serialize(l: List<Scene>) = JSONArray(l.map { sc ->
         JSONObject().put("id", sc.id).put("name", sc.name).put("sources", JSONArray(sc.sources.map { s ->
@@ -89,6 +99,10 @@ class SceneRepository(private val ctx: Context) {
                 .put("x", s.x.toDouble()).put("y", s.y.toDouble()).put("w", s.w.toDouble()).put("h", s.h.toDouble())
                 .put("opacity", s.opacity.toDouble()).put("text", s.text).put("uri", s.uri)
                 .put("zoom", s.zoom.toDouble()).put("muted", s.muted)
+                .put("rotation", s.rotation).put("mirror", s.mirror).put("flipV", s.flipV)
+                .put("brightness", s.brightness.toDouble()).put("contrast", s.contrast.toDouble())
+                .put("saturation", s.saturation.toDouble()).put("warmth", s.warmth.toDouble())
+                .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble())
         }))
     }).toString()
 
@@ -127,7 +141,8 @@ class SceneRepository(private val ctx: Context) {
     suspend fun addSource(sceneId: String, type: SourceType, title: String = "", uri: String = "") = mutateScene(sceneId) { sc ->
         val n = sc.sources.count { it.type == type }
         val d = when (type) {
-            SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
+            SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.VIDEO -> floatArrayOf(0f, 0f, 1f, 1f)
+            SourceType.CAMERA_USB -> floatArrayOf(0.2f, 0.2f, 0.6f, 0.6f)
             SourceType.IMAGE, SourceType.OVERLAY -> floatArrayOf(0.25f, 0.25f, 0.5f, 0.5f)
             SourceType.LOGO -> floatArrayOf(0.03f, 0.04f, 0.18f, 0.18f)
             SourceType.TEXT -> floatArrayOf(0.1f, 0.78f, 0.8f, 0.16f)
@@ -159,6 +174,16 @@ fun normalizeWidgetUrl(raw: String): String? {
     return full.takeIf { u.scheme == "https" && u.host?.contains('.') == true }
 }
 
-/** Sumber video utama siaran = source Screen/Kamera yang tampil dan paling atas di scene. */
-val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB)
+/** Sumber video utama siaran = source Screen/Kamera HP yang tampil dan paling atas di scene (selalu memenuhi kanvas). */
+val MAIN_VIDEO_TYPES = setOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 fun Scene.mainSource(): Source? = sources.lastOrNull { it.visible && it.type in MAIN_VIDEO_TYPES }
+/** Webcam USB berupa layer yang bisa digeser/diubah ukuran. Yang dipakai: yang tampil dan paling atas. */
+fun Scene.usbSource(): Source? = sources.lastOrNull { it.visible && it.type == SourceType.CAMERA_USB }
+/** Ada sumber video apa pun (utama atau webcam) yang bisa disiarkan. */
+fun Scene.hasVideo(): Boolean = mainSource() != null || usbSource() != null
+
+/** Salinan webcam dengan semua pengaturan tampilan di-nol-kan, untuk mengetahui apakah hanya tampilan webcam yang berubah. */
+fun Scene.withoutUsbLook(): Scene = copy(sources = sources.map {
+    if (it.type != SourceType.CAMERA_USB) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, rotation = 0,
+        mirror = false, flipV = false, brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f, lut = "", lutStrength = 1f)
+})

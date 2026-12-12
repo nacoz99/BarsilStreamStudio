@@ -52,6 +52,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
+    var lutFor by remember { mutableStateOf<Source?>(null) }
     val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
     val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
     val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
@@ -63,6 +64,15 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             vm.update(scene.id, target.copy(uri = uri.toString()))
         }
         pickFor = null
+    }
+
+    val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = lutFor
+        if (uri != null && target != null) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            vm.update(scene.id, target.copy(lut = uri.toString()))
+        }
+        lutFor = null
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -120,7 +130,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         if (open) Column(Modifier.padding(horizontal = 12.dp)) {
                             SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
                                 picker.launch(arrayOf(if (src.type == SourceType.VIDEO) "video/*" else "image/*")) },
-                                { testUrl = it })
+                                { testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
                             HorizontalDivider(color = BarsilColors.Background)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Urutan layer", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
@@ -149,8 +159,10 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                         Text("Tempel link alert, mediashare, target", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Section("Video utama")
-                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK, SourceType.CAMERA_USB)) { vm.add(scene.id, it); addDialog = false }
+                Section("Video utama (memenuhi kanvas)")
+                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)) { vm.add(scene.id, it); addDialog = false }
+                Section("Webcam (bisa digeser, warna, LUT)")
+                TypeGrid(listOf(SourceType.CAMERA_USB)) { vm.add(scene.id, it); addDialog = false }
                 Section("Hiasan")
                 TypeGrid(listOf(SourceType.IMAGE, SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY)) { vm.add(scene.id, it); addDialog = false }
             }
@@ -266,7 +278,8 @@ private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, 
     IconButton(onClick, Modifier.size(36.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(20.dp)) }
 
 @Composable
-private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit) {
+private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit,
+                         portrait: Boolean, onPickLut: () -> Unit) {
     var o by remember(src) { mutableStateOf(src) }
     @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
@@ -274,7 +287,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
     }
     if (src.type in MAIN_VIDEO_TYPES) {
         Text("Video utama selalu memenuhi seluruh kanvas, jadi posisi, ukuran, dan opacity tidak berlaku. " +
-            "Hanya satu yang dipakai: source Screen/Kamera yang tampil dan paling atas.",
+            "Hanya satu yang dipakai: source Screen/Kamera HP yang tampil dan paling atas.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp, end = 8.dp))
         return
     }
@@ -292,6 +305,53 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             SourceType.TEXT -> {
                 OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text("Isi teks") })
                 TextButton({ onCommit(o) }) { Text("TERAPKAN TEKS") }
+            }
+            SourceType.CAMERA_USB -> {
+                @Composable fun fs(label: String, v: Float, r: ClosedFloatingPointRange<Float>, show: String, set: (Float) -> Source) {
+                    Text("$label: $show", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                    Slider(v, { o = set(it) }, valueRange = r, onValueChangeFinished = { onCommit(o) })
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton({
+                        val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
+                        o = o.copy(h = h, y = o.y.coerceAtMost(1f - h)); onCommit(o)
+                    }) { Text("RASIO 16:9") }
+                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }) { Text("PENUH") }
+                }
+                Text("Rotasi (searah jarum jam)", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted,
+                    modifier = Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 90, 180, 270).forEach { d ->
+                        FilterChip(o.rotation == d, { o = o.copy(rotation = d); onCommit(o) }, { Text("$d°") })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mirror (balik kiri-kanan)", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(o.mirror, { o = o.copy(mirror = it); onCommit(o) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Balik atas-bawah", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
+                }
+                Text("Warna", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
+                fs("Kecerahan", o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
+                fs("Kontras", o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
+                fs("Saturasi", o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
+                fs("Suhu (dingin ↔ hangat)", o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
+                TextButton({ o = o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f); onCommit(o) }) { Text("RESET WARNA") }
+                Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan,
+                    modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(o.lut.isEmpty(), { o = o.copy(lut = ""); onCommit(o) }, { Text("Tanpa") })
+                    Luts.presetNames.forEach { n ->
+                        val ref = Luts.presetRef(n)
+                        FilterChip(o.lut == ref, { o = o.copy(lut = ref); onCommit(o) }, { Text(n) })
+                    }
+                }
+                TextButton(onPickLut) { Text("PILIH FILE LUT (.cube / PNG 512×512)") }
+                if (o.lut.isNotEmpty()) fs("Kekuatan LUT", o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
+                Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             }
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO ->
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }

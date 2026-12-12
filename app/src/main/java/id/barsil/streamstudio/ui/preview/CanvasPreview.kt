@@ -114,23 +114,23 @@ fun CanvasPreview(
             val cw = maxWidth; val ch = maxHeight
             // ---- video utama: selalu memenuhi kanvas ----
             when {
-                main == null -> Hint("Belum ada sumber video.\nTambahkan Screen atau Kamera.")
+                main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
                 main.type == SourceType.SCREEN -> Hint("Layar HP\n(tampil di siaran, tidak bisa dipratinjau)")
-                main.type == SourceType.CAMERA_USB && busy -> Hint("Pratinjau webcam dimatikan\nsaat siaran berjalan")
-                main.type == SourceType.CAMERA_USB && !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau webcam") } }
-                main.type == SourceType.CAMERA_USB -> key(scene.id) { UsbCameraLayer() }
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
                 else -> CameraLayer(cameraView, main.type == SourceType.CAMERA_FRONT)
             }
             // ---- overlay sesuai urutan layer ----
+            val liveUsbId = scene.usbSource()?.id
             scene.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
                 key(s.id) {
+                    // Webcam: 1 = tampil langsung, 2 = perlu izin kamera, 3 = dimatikan saat siaran, 0 = bukan webcam yang dipakai.
+                    val usbMode = if (s.type != SourceType.CAMERA_USB || s.id != liveUsbId) 0 else if (busy) 3 else if (!hasCam) 2 else 1
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
                         // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
-                        showWidget = !busy, portrait = portrait)
+                        showWidget = !busy, portrait = portrait,
+                        usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) })
                 }
             }
             // ---- lapisan transisi ----
@@ -191,7 +191,8 @@ private fun CameraLayer(view: PreviewView, front: Boolean) {
 private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
-    showWidget: Boolean = false, portrait: Boolean = false
+    showWidget: Boolean = false, portrait: Boolean = false,
+    usbMode: Int = 0, onAskCam: () -> Unit = {}
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -241,6 +242,13 @@ private fun OverlayBox(
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
             SourceType.VIDEO -> Hint("Video\n(belum didukung di siaran)")
+            SourceType.CAMERA_USB -> when (usbMode) {
+                1 -> UsbCameraLayer(s)
+                2 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Button(onAskCam) { Text("Aktifkan pratinjau webcam", fontSize = 11.sp) } }
+                else -> Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
+                    Text(if (usbMode == 3) "${s.name}\n(pratinjau mati saat siaran)" else s.name, fontSize = 11.sp, color = Color.White)
+                }
+            }
             SourceType.BROWSER -> {
                 val url = normalizeWidgetUrl(s.uri)
                 val live = url != null && showWidget

@@ -42,6 +42,7 @@ fun StudioScreen() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
+    var wantCamera by remember { mutableStateOf(false) }
     var wantPlayback by remember { mutableStateOf(false) }
     val audioRepo = remember { AudioRepository(ctx.applicationContext) }
     val audio by audioRepo.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -51,7 +52,7 @@ fun StudioScreen() {
 
     fun start(code: Int, data: android.content.Intent?) {
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
-        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = !wantScreen))
+        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera))
     }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
@@ -64,7 +65,7 @@ fun StudioScreen() {
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         when {
             res[Manifest.permission.RECORD_AUDIO] != true -> localError = "Izin mikrofon diperlukan untuk siaran."
-            !wantScreen && res[Manifest.permission.CAMERA] != true -> localError = "Izin kamera diperlukan untuk scene ini."
+            wantCamera && res[Manifest.permission.CAMERA] != true -> localError = "Izin kamera diperlukan untuk scene ini."
             wantScreen || wantPlayback ->
                 capture.launch((ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
             else -> start(0, null)
@@ -120,20 +121,23 @@ fun StudioScreen() {
                 scope.launch {
                     val s = SettingsRepository(ctx).settings.first()
                     val ss = sceneRepo.state.first()
-                    val main = ss.scenes.first { it.id == ss.activeId }.mainSource()
+                    val sc = ss.scenes.first { it.id == ss.activeId }
+                    val main = sc.mainSource()
+                    val usb = sc.usbSource()
                     when {
                         s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
                             localError = "Isi URL server dan Stream Key di tab Settings dulu."
-                        main == null ->
-                            localError = "Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."
+                        main == null && usb == null ->
+                            localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."
                         else -> {
-                            wantScreen = main.type == SourceType.SCREEN
+                            wantScreen = main?.type == SourceType.SCREEN
+                            wantCamera = (main != null && !wantScreen) || usb != null
                             val au = audioRepo.settings.first()
                             val hasAlert = ss.scenes.any { sc ->
                                 sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
                             wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && hasAlert))
                             val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                            if (!wantScreen) p += Manifest.permission.CAMERA
+                            if (wantCamera) p += Manifest.permission.CAMERA
                             if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
                             perms.launch(p.toTypedArray())
                         }

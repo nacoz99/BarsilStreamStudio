@@ -7,6 +7,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.SurfaceTexture
+import android.view.Surface
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -25,7 +27,6 @@ import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.extrasources.CameraUvcSource
 import com.pedro.library.generic.GenericStream
 import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.*
@@ -55,8 +56,16 @@ class StreamService : Service(), ConnectChecker {
     private var projection: MediaProjection? = null
     private var cameraSource: Camera2Source? = null
     private var sceneJob: Job? = null
-    private var mainIsScreen = true
-    private var mainIsUsb = false
+    /** Jenis sumber video utama siaran ini: 0 = tidak ada (hitam, hanya layer), 1 = layar HP, 2 = kamera HP. */
+    private var mainKind = 1
+    // Webcam USB sebagai layer: filter GL + penghubung ke webcam.
+    private var webcamFilter: WebcamFilterRender? = null
+    private var webcamLink: UsbWebcamLink? = null
+    private var webcamSurface: Surface? = null
+    private var webcamAspect = 16f / 9f
+    private var usbNow: Source? = null
+    private var lutKey: Pair<WebcamFilterRender, String>? = null
+    private var lutJob: Job? = null
     private var sizeInfo = ""
     private var outW = 1280
     private var outH = 720
@@ -96,13 +105,16 @@ class StreamService : Service(), ConnectChecker {
         val ss = repo.state.first()
         val scene = ss.scenes.first { it.id == ss.activeId }
         val main = scene.mainSource()
-            ?: run { shutdown("Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."); return }
-        val isScreen = main.type == SourceType.SCREEN
-        val isUsb = main.type == SourceType.CAMERA_USB
-        if (isUsb && !hasUsbCamera()) {
+        val usb = scene.usbSource()
+        if (main == null && usb == null) {
+            shutdown("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."); return
+        }
+        val isScreen = main?.type == SourceType.SCREEN
+        val hasPhoneCam = main != null && !isScreen
+        if (usb != null && !hasUsbCamera()) {
             shutdown("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi."); return
         }
-        if (isUsb) {
+        if (usb != null) {
             // Webcam hanya boleh dipakai satu pihak: tandai sibuk dulu supaya pratinjau melepasnya.
             StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menyiapkan webcam…"))
             delay(1200)
@@ -113,8 +125,8 @@ class StreamService : Service(), ConnectChecker {
 
         var h = s.height
         var w = (h * 16 / 9) and 1.inv()
-        val cam: Camera2Source? = if (isScreen || isUsb) null else Camera2Source(applicationContext).also {
-            if (main.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
+        val cam: Camera2Source? = if (!hasPhoneCam) null else Camera2Source(applicationContext).also {
+            if (main?.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
             cameraSource = it
         }
         // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan pilihan resolusi Anda.
@@ -122,9 +134,9 @@ class StreamService : Service(), ConnectChecker {
         outW = if (s.portrait) h else w
         outH = if (s.portrait) w else h
         outFps = s.fps
-        // Rotasi 180 dan cermin hanya berlaku untuk kamera; rotasi 180 sama dengan membalik kedua sumbu.
-        flipX = !isScreen && (s.rotate180 != s.mirror)
-        flipY = !isScreen && s.rotate180
+        // Rotasi 180 dan cermin dari Settings hanya berlaku untuk kamera HP; webcam USB punya pengaturan sendiri per layer.
+        flipX = hasPhoneCam && (s.rotate180 != s.mirror)
+        flipY = hasPhoneCam && s.rotate180
         sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
 
         val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource().apply { setAudioEffect(micEffect) }).apply {
@@ -149,18 +161,17 @@ class StreamService : Service(), ConnectChecker {
                 } catch (e: Exception) { " · suara HP gagal, mic saja" }
             } else " · suara HP butuh Android 10+"
         }
-        val source: VideoSource = if (isScreen) {
+        val source: VideoSource? = if (isScreen) {
             if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
             ScreenSource(applicationContext, mp ?: run { shutdown("Gagal mendapat izin rekam layar."); return })
-        } else if (isUsb) CameraUvcSource() else cam!!
-        mainIsScreen = isScreen
-        mainIsUsb = isUsb
+        } else if (hasPhoneCam) cam!! else null   // tanpa sumber utama: latar hitam, hanya layer (mis. webcam USB)
+        mainKind = if (isScreen) 1 else if (hasPhoneCam) 2 else 0
         sizeInfo += audioNote
-        try { st.changeVideoSource(source) }   // harus setelah prepareVideo
+        if (source != null) try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
             shutdown("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain."); return
         }
-        if (!isScreen) {
+        if (hasPhoneCam) {
             // Samakan orientasi kamera dengan kanvas supaya gambar tidak melar, lalu terapkan pilihan pengguna.
             val gl = st.getGlInterface()
             gl.forceOrientation(if (s.portrait) OrientationForced.PORTRAIT else OrientationForced.LANDSCAPE)
@@ -179,10 +190,20 @@ class StreamService : Service(), ConnectChecker {
         // Berpindah scene / mengubah source saat live.
         sceneJob = scope.launch {
             var shownId = scene.id
+            var shownScene = scene
             repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId } }
                 .drop(1).collectLatest { x ->
                     val next = x.scenes.first { it.id == x.activeId }
                     val changed = next.id != shownId
+                    // Hanya tampilan webcam yang berubah (geser, warna, LUT, rotasi, cermin): tanpa memuat ulang layer lain.
+                    val usbNext = next.usbSource()
+                    if (!changed && usbNext != null && webcamFilter != null && usbNext.id == usbNow?.id &&
+                        next.withoutUsbLook() == shownScene.withoutUsbLook()) {
+                        shownScene = next
+                        updateWebcam(usbNext)
+                        return@collectLatest
+                    }
+                    shownScene = next
                     val gl = stream?.getGlInterface() ?: return@collectLatest
                     if (changed && x.transition != TransitionType.CUT && canApply(next)) {
                         SceneTransition(gl, outFps, flipX, flipY).run(x.transition, x.transitionMs) {
@@ -223,20 +244,19 @@ class StreamService : Service(), ConnectChecker {
     }
 
     /** Jenis sumber video (layar atau kamera) tidak bisa ditukar di tengah siaran. */
-    private fun canApply(scene: Scene): Boolean {
-        val main = scene.mainSource() ?: return false
-        return (main.type == SourceType.SCREEN) == mainIsScreen && (main.type == SourceType.CAMERA_USB) == mainIsUsb
-    }
+    private fun canApply(scene: Scene): Boolean = kindOf(scene) == mainKind
+
+    private fun kindOf(sc: Scene): Int = sc.mainSource()?.let { if (it.type == SourceType.SCREEN) 1 else 2 } ?: 0
 
     /** Mengembalikan perkiraan waktu (ms) sampai tampilan scene baru siap. */
     private fun applySceneLive(scene: Scene): Long {
         val main = scene.mainSource()
-        if (main == null || !canApply(scene)) {
+        if (!canApply(scene)) {
             note("Scene \"${scene.name}\" memakai sumber video berbeda dari siaran ini. Overlay tidak diubah. Hentikan lalu mulai siaran lagi untuk memakainya.")
             return 0
         }
         var cameraWait = 0L
-        if (main.type != SourceType.SCREEN) {
+        if (main != null && main.type != SourceType.SCREEN) {
             val wantFront = main.type == SourceType.CAMERA_FRONT
             cameraSource?.let {
                 if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); cameraWait = 500L }
@@ -257,6 +277,8 @@ class StreamService : Service(), ConnectChecker {
     /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
     private fun applyOverlays(scene: Scene) {
         val gl = stream?.getGlInterface() ?: return
+        detachWebcam()   // filter lama (beserta SurfaceTexture-nya) akan dilepas: putus webcam dulu
+        webcamFilter = null
         // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
         overlayFilters.forEach { gl.removeFilter(it) }
         overlayFilters.clear()
@@ -265,6 +287,7 @@ class StreamService : Service(), ConnectChecker {
             overlayFilters.add(f)
         }
         val used = mutableSetOf<String>()
+        val usbId = scene.usbSource()?.id
         widgets.values.forEach { it.onFrame = null }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
@@ -287,10 +310,73 @@ class StreamService : Service(), ConnectChecker {
                     attach(filter); place(filter, src)
                     widgets.getOrPut(key) { WebWidget(this, url, ww, wh, pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it) }
                 }
-                else -> {}   // Video: belum didukung; Screen/Kamera ditangani sebagai sumber utama
+                SourceType.CAMERA_USB -> if (src.id == usbId) {
+                    val holder = arrayOfNulls<WebcamFilterRender>(1)
+                    val f = WebcamFilterRender { st -> if (webcamFilter === holder[0]) onWebcamSurface(st) }
+                    holder[0] = f
+                    attach(f); webcamFilter = f
+                    ensureWebcam()
+                    updateWebcam(src)
+                }
+                else -> {}   // Video: belum didukung; Screen/Kamera HP ditangani sebagai sumber utama
             }
         }
+        if (usbId == null) stopWebcam()
         widgets.keys.filter { it !in used }.forEach { widgets.remove(it)?.destroy() }
+    }
+
+    // ---- webcam USB sebagai layer ----
+    private fun ensureWebcam() {
+        val link = webcamLink ?: UsbWebcamLink().also { l ->
+            l.onSize = { w, h ->
+                if (w > 0 && h > 0) { webcamAspect = w.toFloat() / h; usbNow?.let { updateWebcam(it) } }
+            }
+            webcamLink = l
+        }
+        if (!link.isStarted) link.start()
+    }
+
+    private fun onWebcamSurface(st: SurfaceTexture) {
+        val link = webcamLink ?: return
+        webcamSurface?.release()
+        val s = Surface(st)
+        webcamSurface = s
+        link.attach(s)
+    }
+
+    private fun detachWebcam() {
+        webcamLink?.detach()
+        webcamSurface?.release(); webcamSurface = null
+    }
+
+    private fun stopWebcam() {
+        lutJob?.cancel(); lutJob = null
+        detachWebcam()
+        webcamLink?.stop(); webcamLink = null
+        webcamFilter = null; usbNow = null; lutKey = null
+    }
+
+    /** Terapkan posisi, ukuran, warna, LUT, rotasi, dan cermin webcam tanpa memuat ulang filter. */
+    private fun updateWebcam(src: Source) {
+        usbNow = src
+        val f = webcamFilter ?: return
+        place(f, src)
+        val rot = ((src.rotation % 360) + 360) % 360
+        val ra = (src.w.coerceIn(0.05f, 1f) * outW) / (src.h.coerceIn(0.05f, 1f) * outH)
+        val da = if (rot % 180 != 0) 1f / webcamAspect else webcamAspect
+        val cx = if (ra > da) 1f else ra / da
+        val cy = if (ra > da) da / ra else 1f
+        f.setLook(WebcamLook(src.brightness, src.contrast, src.saturation, src.warmth,
+            if (src.lut.isEmpty()) 0f else src.lutStrength, rot, src.mirror, src.flipV, cx, cy))
+        if (lutKey?.first !== f || lutKey?.second != src.lut) {
+            lutKey = f to src.lut
+            lutJob?.cancel()
+            if (src.lut.isEmpty()) f.setLut(null)
+            else lutJob = scope.launch {
+                val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
+                if (webcamFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
+            }
+        }
     }
 
     private fun destroyWidgets() {
@@ -364,6 +450,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun shutdown(error: String?) {
         stopChat()
+        stopWebcam()
         destroyWidgets()
         sceneJob?.cancel(); sceneJob = null
         overlayFilters.clear()
@@ -378,6 +465,7 @@ class StreamService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         stopChat()
+        stopWebcam()
         destroyWidgets()
         scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()
