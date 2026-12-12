@@ -417,7 +417,7 @@ private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, 
 private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit,
                          portrait: Boolean, onPickLut: () -> Unit) {
     var o by remember(src) { mutableStateOf(src) }
-    @Composable fun row(label: String, v: Float, lo: Float, set: (Float) -> Source, hi: Float = 1f) {
+    @Composable fun row(label: String, v: Float, lo: Float, hi: Float = 1f, set: (Float) -> Source) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
         Slider(v, { o = set(it) }, enabled = label == "Opacity" || !src.locked,
             valueRange = lo..hi, onValueChangeFinished = { onCommit(o) })
@@ -431,15 +431,15 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             val xr = src.xRange(size)
             val px = o.x.coerceIn(xr); val py = o.y.coerceIn(xr)
             // Lebar dan tinggi selalu sama persennya, supaya layar tidak gepeng. Titik tengah tetap di tempat.
-            row("Ukuran", size, 0.2f, { v ->
+            row("Ukuran", size, 0.2f, src.maxSize) { v ->
                 val r = src.xRange(v)
                 o.copy(w = v, h = v, x = (o.x + (o.w - v) / 2).coerceIn(r), y = (o.y + (o.h - v) / 2).coerceIn(r))
-            }, src.maxSize)
+            }
             // Posisi 0% = paling kiri/atas, 100% = paling kanan/bawah.
             fun part(v: Float) = (v - xr.start) / (xr.endInclusive - xr.start)
             fun back(t: Float) = xr.start + t * (xr.endInclusive - xr.start)
-            row("Geser kiri-kanan", part(px), 0f, { o.copy(x = back(it)) })
-            row("Geser atas-bawah", part(py), 0f, { o.copy(y = back(it)) })
+            row("Geser kiri-kanan", part(px), 0f) { o.copy(x = back(it)) }
+            row("Geser atas-bawah", part(py), 0f) { o.copy(y = back(it)) }
             OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text("KEMBALIKAN PENUH") }
         }
         return
