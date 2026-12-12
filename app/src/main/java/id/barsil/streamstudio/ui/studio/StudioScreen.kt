@@ -49,8 +49,6 @@ fun StudioScreen() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var layout by remember { mutableStateOf(StudioLayout.load(ctx)) }
     var editLayout by remember { mutableStateOf(false) }
-    var canvasEditMode by remember { mutableStateOf(false) }
-    var selectedCanvasSource by remember { mutableStateOf<String?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
     var wantCamera by remember { mutableStateOf(false) }
@@ -138,39 +136,13 @@ fun StudioScreen() {
                 repo.save(repo.settings.first().copy(portrait = portrait))
             }
         }
-        // Editor canvas visual: atur source langsung dengan sentuhan di preview.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { canvasEditMode = !canvasEditMode; selectedCanvasSource = null }, enabled = !busy,
-                modifier = Modifier.weight(1f)) {
-                Icon(if (canvasEditMode) Icons.Default.Check else Icons.Default.CropFree, null)
-                Spacer(Modifier.width(6.dp)); Text(if (canvasEditMode) "Selesai edit" else "Edit Canvas")
-            }
-            if (canvasEditMode) {
-                OutlinedButton(onClick = {
-                    val sc = active; val id = selectedCanvasSource
-                    if (sc != null && id != null) sc.sources.firstOrNull { it.id == id }?.let { src ->
-                        scope.launch { sceneRepo.updateSource(sc.id, src.copy(x = 0.1f, y = 0.1f, w = 0.8f, h = 0.8f)) }
-                    }
-                }) { Text("Fit") }
-                OutlinedButton(onClick = {
-                    val sc = active; val id = selectedCanvasSource
-                    if (sc != null && id != null) sc.sources.firstOrNull { it.id == id }?.let { src ->
-                        scope.launch { sceneRepo.updateSource(sc.id, src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }
-                    }
-                }) { Text("Fill") }
-            }
-        }
         active?.let { scene ->
             Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
                 CanvasPreview(scene, portrait = cfg?.portrait == true, busy = busy,
-                    interactive = canvasEditMode, selectedId = selectedCanvasSource,
-                    onSelect = { selectedCanvasSource = it },
-                    onUpdate = { src -> scope.launch { sceneRepo.updateSource(scene.id, src) } },
+                    interactive = false,
                     transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400,
                     replay = replay, portraitHeight = layout.size.height.dp)
             } }
-            if (canvasEditMode) Text("Pilih layer pada canvas, geser untuk memindahkan, tarik kotak pojok untuk mengubah ukuran.",
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
         Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
