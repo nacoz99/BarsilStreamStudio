@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.update.UpdateState
 import id.barsil.streamstudio.update.UpdateViewModel
 import id.barsil.streamstudio.ui.audio.AudioScreen
+import id.barsil.streamstudio.ui.chat.ChatScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
@@ -22,6 +23,7 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Studio("studio", "Studio", Icons.Default.Videocam),
+    Chat("chat", "Chat", Icons.Default.ChatBubble),
     Scenes("scenes", "Scenes", Icons.Default.Layers),
     Sources("sources", "Sources", Icons.Default.AddPhotoAlternate),
     Audio("audio", "Audio", Icons.Default.GraphicEq),
@@ -66,8 +68,7 @@ fun BarsilApp() {
             composable("scenes") { ScenesScreen() }
             composable("sources") { SourcesScreen() }
             composable("audio") { AudioScreen() }
-            Tab.values().filter { it != Tab.Studio && it != Tab.Settings && it != Tab.Scenes && it != Tab.Sources && it != Tab.Audio }
-                .forEach { t -> composable(t.route) { Pending(t.label) } }
+            composable("chat") { ChatScreen() }
         }
     }
 }
