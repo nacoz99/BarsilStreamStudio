@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,7 +28,6 @@ import id.barsil.streamstudio.data.SoundPad
 import id.barsil.streamstudio.data.SoundboardRepository
 import id.barsil.streamstudio.service.SoundboardPlayer
 import id.barsil.streamstudio.ui.theme.BarsilColors
-import id.barsil.streamstudio.ui.theme.DockPanel
 import id.barsil.streamstudio.ui.theme.HintText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,7 +39,7 @@ private val PadColors = listOf(
 )
 
 @Composable
-fun SoundboardPanel() {
+fun SoundboardPanel(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { SoundboardRepository(ctx.applicationContext) }
@@ -55,9 +57,15 @@ fun SoundboardPanel() {
         }
     }
 
-    DockPanel("Soundboard", action = {
-        if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text("STOP SEMUA") }
-    }) {
+    Surface(shape = RoundedCornerShape(10.dp), color = BarsilColors.Panel) {
+    Column(Modifier.fillMaxWidth().height(300.dp).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Soundboard", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = BarsilColors.Cyan)
+            if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text("STOP SEMUA") }
+            IconButton(onClose) { Icon(Icons.Default.Close, "Tutup soundboard", Modifier.size(20.dp)) }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (pads.isEmpty()) HintText("Belum ada suara. Tambahkan file audio sendiri, lalu ketuk tombolnya untuk memutar.")
         pads.chunked(3).forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,6 +84,8 @@ fun SoundboardPanel() {
         }
         msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
         if (pads.isNotEmpty()) HintText("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.")
+        }
+    }
     }
 
     editing?.let { pad ->

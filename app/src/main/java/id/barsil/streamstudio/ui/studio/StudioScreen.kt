@@ -61,6 +61,7 @@ fun StudioScreen() {
     val playback by AudioLevels.playback.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
     var dockOpen by rememberSaveable { mutableStateOf(false) }
+    var soundOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     fun start(code: Int, data: android.content.Intent?) {
@@ -145,6 +146,13 @@ fun StudioScreen() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ soundOpen = !soundOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
+                    contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
+                Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+            }
             Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
@@ -161,6 +169,7 @@ fun StudioScreen() {
                 Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
             }
         }
+        if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
         if (dockOpen) StudioDock(onClose = { dockOpen = false })
 
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -203,7 +212,6 @@ fun StudioScreen() {
                         }
                     }
                     }
-                    StudioPart.SOUNDBOARD -> SoundboardPanel()
                     StudioPart.AUDIO -> {
                     audio?.let { a ->
                         // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
