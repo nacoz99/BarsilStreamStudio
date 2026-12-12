@@ -6,13 +6,17 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -40,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,12 +56,47 @@ import kotlinx.coroutines.withContext
 fun CanvasPreview(
     scene: Scene, portrait: Boolean, busy: Boolean,
     interactive: Boolean = false, selectedId: String? = null,
-    onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {}
+    onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {},
+    transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0
 ) {
     val ctx = LocalContext.current
     var hasCam by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     val main = scene.mainSource()
+    // COMPATIBLE (TextureView) supaya frame terakhir bisa dipotret untuk transisi.
+    val cameraView = remember {
+        PreviewView(ctx).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
+
+    // ---- transisi: scene lama dipotret sebagai lapisan penutup, lalu dianimasikan ----
+    val last = remember { arrayOfNulls<Scene>(1) }
+    val trKey = Triple(scene.id, transition, replay)
+    val cover = remember(trKey) {
+        val old = last[0]
+        if (old == null || transition == TransitionType.CUT) null
+        else Cover(old, if (old.mainSource()?.type in CAMERA_TYPES && !busy) cameraView.bitmap else null)
+    }
+    SideEffect { last[0] = scene }
+    val progress = remember(trKey) { Animatable(0f) }
+    var phase by remember(trKey) { mutableIntStateOf(if (cover == null) 0 else 1) }   // 0 = selesai
+    val solid = transition == TransitionType.FADE_BLACK || transition == TransitionType.FLASH
+    LaunchedEffect(trKey) {
+        if (cover == null) return@LaunchedEffect
+        val cameraChanged = main?.type in CAMERA_TYPES && main?.type != cover.scene.mainSource()?.type
+        if (solid) {
+            progress.animateTo(1f, tween(transitionMs / 2))
+            phase = 2
+            if (cameraChanged) delay(500)
+            progress.animateTo(0f, tween(transitionMs / 2))
+        } else {
+            if (cameraChanged) delay(500)   // beri waktu kamera baru menyala
+            progress.animateTo(1f, tween(transitionMs))
+        }
+        phase = 0
+    }
 
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         BoxWithConstraints(
@@ -71,7 +111,7 @@ fun CanvasPreview(
                 busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
-                else -> CameraLayer(main.type == SourceType.CAMERA_FRONT)
+                else -> CameraLayer(cameraView, main.type == SourceType.CAMERA_FRONT)
             }
             // ---- overlay sesuai urutan layer ----
             scene.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
@@ -79,6 +119,30 @@ fun CanvasPreview(
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate)
                 }
             }
+            // ---- lapisan transisi ----
+            if (cover != null && phase == 1) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val p = progress.value
+                    when (transition) {
+                        TransitionType.FADE -> alpha = 1f - p
+                        TransitionType.SLIDE_LEFT -> translationX = -p * size.width
+                        TransitionType.SLIDE_UP -> translationY = -p * size.height
+                        TransitionType.ZOOM -> { scaleX = 1f + 0.6f * p; scaleY = scaleX; alpha = 1f - p }
+                        else -> {}
+                    }
+                    Unit
+                }.background(Color.Black)) {
+                    val old = cover.scene
+                    val frame = cover.frame
+                    if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Hint(if (old.mainSource()?.type == SourceType.SCREEN) "Layar HP" else old.name)
+                    old.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
+                        key(s.id) { OverlayBox(s, cw, ch, false, false, {}, {}) }
+                    }
+                }
+            }
+            if (solid && phase != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }
+                .background(if (transition == TransitionType.FLASH) Color.White else Color.Black))
         }
     }
 }
@@ -89,10 +153,9 @@ private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
 }
 
 @Composable
-private fun CameraLayer(front: Boolean) {
+private fun CameraLayer(view: PreviewView, front: Boolean) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val view = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     DisposableEffect(front, owner) {
         val future = ProcessCameraProvider.getInstance(ctx)
         var provider: ProcessCameraProvider? = null
@@ -148,8 +211,9 @@ private fun OverlayBox(
                 Text("🔔 ${s.name}", fontSize = 11.sp, color = Color.White)
             }
             else -> {
-                val bmp by produceState<Bitmap?>(null, s.uri) {
-                    value = if (s.uri.isEmpty()) null else withContext(Dispatchers.IO) { loadPreviewBitmap(appCtx, s.uri) }
+                val bmp by produceState<Bitmap?>(previewCache.get(s.uri), s.uri) {
+                    value = if (s.uri.isEmpty()) null else previewCache.get(s.uri)
+                        ?: withContext(Dispatchers.IO) { loadPreviewBitmap(appCtx, s.uri) }?.also { previewCache.put(s.uri, it) }
                 }
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                     ?: Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.3f)), Alignment.Center) {
@@ -170,6 +234,10 @@ private fun OverlayBox(
         }
     }
 }
+
+private class Cover(val scene: Scene, val frame: Bitmap?)
+private val CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
+private val previewCache = LruCache<String, Bitmap>(8)
 
 private fun loadPreviewBitmap(ctx: Context, uri: String): Bitmap? = runCatching {
     val u = Uri.parse(uri)

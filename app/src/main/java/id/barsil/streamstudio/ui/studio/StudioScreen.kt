@@ -42,6 +42,7 @@ fun StudioScreen() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
+    var replay by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -74,7 +75,8 @@ fun StudioScreen() {
             Spacer(Modifier.weight(1f))
             Text(if (live) "● LIVE" else "○ OFFLINE", color = if (live) BarsilColors.Live else BarsilColors.Muted)
         }
-        active?.let { CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy) }
+        active?.let { CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy,
+            transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay) }
         scenes?.let { s ->
             Text("Scene", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -83,7 +85,10 @@ fun StudioScreen() {
                 }
             }
         }
-        scenes?.let { s -> TransitionPicker(s.transition) { t -> scope.launch { sceneRepo.setTransition(t) } } }
+        scenes?.let { s -> TransitionPicker(s.transition) { t ->
+            if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
+            else scope.launch { sceneRepo.setTransition(t) }
+        } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
