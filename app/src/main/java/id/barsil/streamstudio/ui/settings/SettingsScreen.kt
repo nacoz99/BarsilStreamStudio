@@ -47,8 +47,18 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Orientasi portrait", Modifier.weight(1f))
+            Text("Kanvas portrait (9:16)", Modifier.weight(1f))
             Switch(s.portrait, { s = s.copy(portrait = it) })
+        }
+        Text("Pegang HP sesuai kanvas: portrait = berdiri, landscape = miring. Kalau tidak sesuai, gambar bisa melar.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Putar gambar 180° (kamera)", Modifier.weight(1f))
+            Switch(s.rotate180, { s = s.copy(rotate180 = it) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Cermin kiri-kanan (kamera)", Modifier.weight(1f))
+            Switch(s.mirror, { s = s.copy(mirror = it) })
         }
         Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth()) { Text("SIMPAN") }
         info?.let { Text(it, color = if (it == "Tersimpan.") BarsilColors.Cyan else BarsilColors.Live) }

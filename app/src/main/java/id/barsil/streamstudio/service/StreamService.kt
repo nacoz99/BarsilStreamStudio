@@ -17,6 +17,7 @@ import androidx.core.content.IntentCompat
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.TextObjectFilterRender
+import com.pedro.encoder.input.sources.OrientationForced
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.sources.video.NoVideoSource
@@ -52,6 +53,7 @@ class StreamService : Service(), ConnectChecker {
     private var cameraSource: Camera2Source? = null
     private var sceneJob: Job? = null
     private var mainIsScreen = true
+    private var sizeInfo = ""
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -77,9 +79,18 @@ class StreamService : Service(), ConnectChecker {
         val scene = ss.scenes.first { it.id == ss.activeId }
         val main = scene.mainSource()
             ?: run { shutdown("Scene aktif belum punya sumber video. Tambahkan Screen atau Kamera di tab Sources."); return }
+        val isScreen = main.type == SourceType.SCREEN
 
-        val h = s.height
-        val w = (h * 16 / 9) and 1.inv()
+        var h = s.height
+        var w = (h * 16 / 9) and 1.inv()
+        val cam: Camera2Source? = if (isScreen) null else Camera2Source(applicationContext).also {
+            if (main.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
+            cameraSource = it
+        }
+        // Kamera hanya mendukung ukuran tertentu: pakai yang paling dekat dengan pilihan resolusi Anda.
+        cam?.let { c -> pickCameraSize(c, s.height)?.let { (cw, ch) -> w = cw; h = ch } }
+        sizeInfo = " · " + if (s.portrait) "${h}x$w" else "${w}x$h"
+
         val st = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource()).apply {
             getGlInterface().setForceRender(true, s.fps)
         }
@@ -88,22 +99,24 @@ class StreamService : Service(), ConnectChecker {
                 st.prepareAudio(44100, true, s.audioKbps * 1000, echoCanceler = true, noiseSuppressor = true)
         if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
 
-        val source: VideoSource = if (main.type == SourceType.SCREEN) {
+        val source: VideoSource = if (isScreen) {
             if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
             val mp = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
                 ?: run { shutdown("Gagal mendapat izin rekam layar."); return }
             projection = mp
             ScreenSource(applicationContext, mp)
-        } else {
-            Camera2Source(applicationContext).also {
-                if (main.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
-                cameraSource = it
-            }
-        }
-        mainIsScreen = main.type == SourceType.SCREEN
+        } else cam!!
+        mainIsScreen = isScreen
         try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
             shutdown("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain."); return
+        }
+        if (!isScreen) {
+            // Samakan orientasi kamera dengan kanvas supaya gambar tidak melar, lalu terapkan pilihan pengguna.
+            val gl = st.getGlInterface()
+            gl.forceOrientation(if (s.portrait) OrientationForced.PORTRAIT else OrientationForced.LANDSCAPE)
+            gl.setStreamRotation(if (s.rotate180) 180 else 0)
+            gl.setIsStreamHorizontalFlip(s.mirror)
         }
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)
@@ -115,6 +128,16 @@ class StreamService : Service(), ConnectChecker {
             repo.state.map { x -> x.scenes.first { it.id == x.activeId } }
                 .distinctUntilChanged().drop(1).collect { applySceneLive(it) }
         }
+    }
+
+    /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */
+    private fun pickCameraSize(cam: Camera2Source, targetH: Int): Pair<Int, Int>? {
+        val all = runCatching { cam.getCameraResolutions(cam.getCameraFacing()) }.getOrNull().orEmpty()
+            .filter { it.width >= it.height && it.width % 2 == 0 && it.height % 2 == 0 }
+        if (all.isEmpty()) return null
+        val wide = all.filter { kotlin.math.abs(it.width.toFloat() / it.height - 16f / 9f) < 0.03f }
+        val best = (if (wide.isNotEmpty()) wide else all).minByOrNull { kotlin.math.abs(it.height - targetH) } ?: return null
+        return best.width to best.height
     }
 
     private fun applySceneLive(scene: Scene) {
@@ -134,7 +157,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun note(msg: String?) {
         val cur = StreamStateHolder.state.value
-        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: "Terhubung"))
+        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: "Terhubung$sizeInfo"))
     }
 
     /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
@@ -178,7 +201,7 @@ class StreamService : Service(), ConnectChecker {
     override fun onConnectionStarted(url: String) =
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
     override fun onConnectionSuccess() =
-        StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = "Terhubung"))
+        StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = "Terhubung$sizeInfo"))
     override fun onNewBitrate(bitrate: Long) {
         val cur = StreamStateHolder.state.value
         StreamStateHolder.update(cur.copy(bitrateKbps = (bitrate / 1000).toInt()))
