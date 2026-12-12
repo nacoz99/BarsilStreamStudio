@@ -13,7 +13,7 @@ private val Context.sceneStore by preferencesDataStore("barsil_scenes")
 
 enum class SourceType(val label: String) {
     SCREEN("Screen Capture"), CAMERA_FRONT("Front Camera"), CAMERA_BACK("Rear Camera"), CAMERA_USB("Webcam USB (OTG)"),
-    IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay"), BROWSER("Alert / Widget")
+    IMAGE("Image"), VIDEO("Video"), TEXT("Text"), LOGO("Logo"), OVERLAY("Overlay"), BROWSER("URL")
 }
 
 /** Posisi/ukuran berupa pecahan layar (0..1). Urutan list = urutan layer (terakhir = paling atas). */

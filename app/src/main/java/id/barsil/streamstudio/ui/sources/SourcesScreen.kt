@@ -284,25 +284,22 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Tambah source") },
+    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Elemen Dasar") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Section("Donasi & alert")
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel)
-                    .clickable { addDialog = false; widgetDialog = true }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(SourceType.BROWSER)
-                    Column {
-                        Text("Alert / Widget", style = MaterialTheme.typography.titleSmall)
-                        Text("Satu link untuk alert, mediashare, target, atau widget lain", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                TypeGrid(listOf(
+                    SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
+                    SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
+                    SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY
+                )) { type ->
+                    if (type == SourceType.BROWSER) {
+                        addDialog = false
+                        widgetDialog = true
+                    } else {
+                        vm.add(scene.id, type)
+                        addDialog = false
                     }
                 }
-                Section("Video utama (kamera: warna, LUT)")
-                TypeGrid(listOf(SourceType.SCREEN, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)) { vm.add(scene.id, it); addDialog = false }
-                Section("Webcam (bisa digeser, warna, LUT)")
-                TypeGrid(listOf(SourceType.CAMERA_USB)) { vm.add(scene.id, it); addDialog = false }
-                Section("Hiasan")
-                TypeGrid(listOf(SourceType.IMAGE, SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY)) { vm.add(scene.id, it); addDialog = false }
             }
         },
         confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text("BATAL") } })
@@ -311,14 +308,14 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         var name by remember { mutableStateOf("") }
         var link by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
-        AlertDialog(onDismissRequest = { widgetDialog = false }, title = { Text("Alert / Widget") },
+        AlertDialog(onDismissRequest = { widgetDialog = false }, title = { Text("URL") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Nama (bebas)") }, placeholder = { Text("Contoh: Alert TikTok") })
+                        label = { Text("Nama (bebas)") }, placeholder = { Text("Contoh: Widget TikTok") })
                     OutlinedTextField(link, { link = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Link overlay (https://…)") })
-                    Text("Satu tempat untuk semua jenis: alert donasi, mediashare, target, running text, atau widget lain. " +
+                        label = { Text("URL halaman / widget (https://…)") })
+                    Text("Masukkan URL halaman web atau widget seperti alert donasi, mediashare, target, running text, dan lainnya. " +
                         "Tempel link overlay dari dashboard layanan Anda (yang biasa dipakai di OBS), bukan link halaman untuk berdonasi. " +
                         "Link ini rahasia, jangan dibagikan.",
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
@@ -357,7 +354,7 @@ private fun styleOf(t: SourceType): Pair<ImageVector, Color> = when (t) {
     SourceType.TEXT -> Icons.Default.TextFields to Color(0xFFF59E0B)
     SourceType.LOGO -> Icons.Default.Star to Color(0xFFEC4899)
     SourceType.OVERLAY -> Icons.Default.Layers to Color(0xFF14B8A6)
-    SourceType.BROWSER -> Icons.Default.NotificationsActive to Color(0xFFEF4444)
+    SourceType.BROWSER -> Icons.Default.Language to Color(0xFF38BDF8)
 }
 
 @Composable
