@@ -8,10 +8,15 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import id.barsil.streamstudio.ui.scenes.TransitionPicker
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +35,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudioScreen() {
     val ctx = LocalContext.current
@@ -77,81 +81,147 @@ fun StudioScreen() {
     val dur = state.startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
+    fun startClicked() {
+        localError = null
+        scope.launch {
+            val s = SettingsRepository(ctx).settings.first()
+            val ss = sceneRepo.state.first()
+            val sc = ss.scenes.first { it.id == ss.activeId }
+            val main = sc.mainSource()
+            val usb = sc.usbSource()
+            when {
+                s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
+                    localError = "Isi URL server dan Stream Key di tab Settings dulu."
+                main == null && usb == null ->
+                    localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."
+                else -> {
+                    wantScreen = main?.type == SourceType.SCREEN
+                    wantCamera = (main != null && !wantScreen) || usb != null
+                    val au = audioRepo.settings.first()
+                    val hasAlert = ss.scenes.any { sc ->
+                        sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
+                    wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && hasAlert))
+                    val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                    if (wantCamera) p += Manifest.permission.CAMERA
+                    if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
+                    perms.launch(p.toTypedArray())
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("BARSIL STREAM STUDIO", style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan)
-            Spacer(Modifier.weight(1f))
-            Text(if (live) "● LIVE" else "○ OFFLINE", color = if (live) BarsilColors.Live else BarsilColors.Muted)
+            Text("Studio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(50), color = BarsilColors.Panel) {
+                Text(when { live -> "● LIVE"; busy -> "Menghubungkan"; else -> "Offline" },
+                    color = if (live) BarsilColors.Live else BarsilColors.Cyan, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
         }
         active?.let { CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy,
             transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400, replay = replay) }
-        scenes?.let { s ->
-            Text("Scene", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.scenes.forEach { sc ->
-                    FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
-                }
+
+        Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(52.dp),
+            colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
+                     else ButtonDefaults.buttonColors()) {
+            Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
+        }
+
+        Panel(Color(0xFF15204A)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent)
+                Text(localError ?: state.message ?: if (busy) state.status.name else "Siap untuk siaran.",
+                    style = MaterialTheme.typography.bodyMedium)
             }
         }
-        scenes?.let { s -> TransitionPicker(s.transition) { t ->
-            if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
-            else scope.launch { sceneRepo.setTransition(t) }
-        } }
-        audio?.let { a ->
-            // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
-            val canPlayback = !busy || playback
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!a.micMuted, { scope.launch { audioRepo.save(a.copy(micMuted = !a.micMuted)) } }, { Text("Mic") })
-                FilterChip(a.internalOn, { scope.launch { audioRepo.save(a.copy(internalOn = !a.internalOn)) } },
-                    { Text("Suara HP") }, enabled = canPlayback)
-                FilterChip(a.alertOn, { scope.launch { audioRepo.save(a.copy(alertOn = !a.alertOn)) } },
-                    { Text("Alert") }, enabled = canPlayback)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             Stat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
         }
-        Stat("Koneksi", localError ?: state.message ?: state.status.name, Modifier.fillMaxWidth())
         val widgets by WidgetStatus.state.collectAsState()
         widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({
-                localError = null
-                scope.launch {
-                    val s = SettingsRepository(ctx).settings.first()
-                    val ss = sceneRepo.state.first()
-                    val sc = ss.scenes.first { it.id == ss.activeId }
-                    val main = sc.mainSource()
-                    val usb = sc.usbSource()
-                    when {
-                        s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
-                            localError = "Isi URL server dan Stream Key di tab Settings dulu."
-                        main == null && usb == null ->
-                            localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, atau Webcam USB di tab Sources."
-                        else -> {
-                            wantScreen = main?.type == SourceType.SCREEN
-                            wantCamera = (main != null && !wantScreen) || usb != null
-                            val au = audioRepo.settings.first()
-                            val hasAlert = ss.scenes.any { sc ->
-                                sc.sources.any { it.type == SourceType.BROWSER && it.visible && !it.muted } }
-                            wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && hasAlert))
-                            val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                            if (wantCamera) p += Manifest.permission.CAMERA
-                            if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
-                            perms.launch(p.toTypedArray())
-                        }
-                    }
+
+        scenes?.let { s ->
+            Panel {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Header(Icons.Default.Layers, Color(0xFF14B8A6), "Scene", active?.name ?: "")
+                    ChipRow { s.scenes.forEach { sc ->
+                        FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
+                    } }
                 }
-            }, Modifier.weight(1f), enabled = !busy) { Text("START STREAM") }
-            OutlinedButton({ StreamService.stop(ctx) }, Modifier.weight(1f), enabled = busy) { Text("STOP STREAM") }
+            }
+            Panel {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Header(Icons.Default.SwapHoriz, Color(0xFF8B5CF6), "Transisi", s.transition.label)
+                    ChipRow { TransitionType.values().forEach { t ->
+                        FilterChip(t == s.transition, {
+                            if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
+                            else scope.launch { sceneRepo.setTransition(t) }
+                        }, { Text(t.label) })
+                    } }
+                }
+            }
+        }
+        audio?.let { a ->
+            // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
+            val canPlayback = !busy || playback
+            Column {
+                AudioRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true) {
+                    scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
+                AudioRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback) {
+                    scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
+                AudioRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert", a.alertOn, canPlayback) {
+                    scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
+            }
         }
     }
 }
 
 @Composable
+private fun Panel(color: Color = BarsilColors.Panel, content: @Composable () -> Unit) =
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = color)) { content() }
+
+@Composable
+private fun Tile(icon: ImageVector, color: Color) =
+    Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(color), Alignment.Center) {
+        Icon(icon, null, tint = Color.White)
+    }
+
+@Composable
+private fun Header(icon: ImageVector, color: Color, title: String, sub: String) =
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Tile(icon, color)
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        }
+    }
+
+@Composable
+private fun ChipRow(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+
+@Composable
+private fun AudioRow(icon: ImageVector, color: Color, title: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Tile(icon, color)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(if (on) "Aktif" else "Mati", color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(on, onChange, enabled = enabled)
+    }
+    HorizontalDivider(color = BarsilColors.Panel)
+}
+
+@Composable
 private fun Stat(label: String, value: String, modifier: Modifier) =
-    Column(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp)) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(BarsilColors.Panel).padding(16.dp)) {
         Text(label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
