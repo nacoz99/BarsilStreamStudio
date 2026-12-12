@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.*
+import id.barsil.streamstudio.service.StreamStateHolder
+import id.barsil.streamstudio.service.StreamStatus
+import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
 @Composable
@@ -35,6 +38,9 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var addDialog by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
+    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
+    val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
+    val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pickFor
@@ -53,7 +59,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             }
             Button({ addDialog = true }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
-        LayoutPreview(scene.sources)
+        CanvasPreview(scene, portrait = cfg?.portrait == true, busy = streamBusy, interactive = true,
+            selectedId = expanded, onSelect = { expanded = it }, onUpdate = { vm.update(scene.id, it) })
         if (scene.sources.isEmpty()) Text("Belum ada source di scene ini.", color = BarsilColors.Muted)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
             val shown = scene.sources.asReversed()   // layer teratas di paling atas daftar
@@ -79,7 +86,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 }
             }
         }
-        Text("Pratinjau di atas hanya tata letak, bukan video. Tampil di siaran: Tahap 4c.",
+        Text("Ketuk kotak di pratinjau untuk memilih, geser untuk memindah, tarik kotak biru kecil di pojok untuk ubah ukuran.",
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 
@@ -100,6 +107,12 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
         Slider(v, { o = set(it) }, valueRange = lo..1f, onValueChangeFinished = { onCommit(o) })
     }
+    if (src.type in MAIN_VIDEO_TYPES) {
+        Text("Video utama selalu memenuhi seluruh kanvas, jadi posisi, ukuran, dan opacity tidak berlaku. " +
+            "Hanya satu yang dipakai: source Screen/Kamera yang tampil dan paling atas.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp, end = 8.dp))
+        return
+    }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
         row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
         row("Posisi X", o.x, 0f) { o.copy(x = it) }
@@ -114,22 +127,6 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO ->
                 TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
             else -> {}
-        }
-    }
-}
-
-@Composable
-private fun LayoutPreview(sources: List<Source>) {
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel)) {
-        sources.filter { it.visible }.forEach { s ->
-            val w = s.w.coerceIn(0.05f, 1f); val h = s.h.coerceIn(0.05f, 1f)
-            val c = if (s.type == SourceType.SCREEN || s.type == SourceType.CAMERA_FRONT || s.type == SourceType.CAMERA_BACK)
-                BarsilColors.Cyan else BarsilColors.Accent
-            Box(Modifier.offset(maxWidth * s.x.coerceIn(0f, 1f - w), maxHeight * s.y.coerceIn(0f, 1f - h))
-                .size(maxWidth * w, maxHeight * h).alpha(s.opacity.coerceIn(0.1f, 1f))
-                .background(c.copy(alpha = 0.3f)).border(1.dp, c)) {
-                Text(s.name, fontSize = 10.sp, modifier = Modifier.padding(3.dp), maxLines = 1)
-            }
         }
     }
 }

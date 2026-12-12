@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
+import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -34,6 +35,7 @@ fun StudioScreen() {
     val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
     val scenes by sceneRepo.state.collectAsStateWithLifecycle(initialValue = null)
     val state by StreamStateHolder.state.collectAsState()
+    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var localError by remember { mutableStateOf<String?>(null) }
     var wantScreen by remember { mutableStateOf(true) }
@@ -69,13 +71,7 @@ fun StudioScreen() {
             Spacer(Modifier.weight(1f))
             Text(if (live) "● LIVE" else "○ OFFLINE", color = if (live) BarsilColors.Live else BarsilColors.Muted)
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
-            .background(BarsilColors.Panel), Alignment.Center) {
-            val main = active?.mainSource()
-            Text(if (busy) "Menyiarkan: ${active?.name ?: ""}"
-                 else "Scene: ${active?.name ?: "…"}\nVideo utama: ${main?.type?.label ?: "belum ada (tab Sources)"}",
-                color = BarsilColors.Muted)
-        }
+        active?.let { CanvasPreview(it, portrait = cfg?.portrait == true, busy = busy) }
         scenes?.let { s ->
             Text("Scene", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
