@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui
 
+import id.barsil.streamstudio.ui.preview.PreviewWidgetHost
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -38,6 +39,7 @@ fun BarsilApp() {
     val upState by updater.state.collectAsStateWithLifecycle()
     var dismissed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { updater.check() }
+    PreviewWidgetHost()
     (upState as? UpdateState.Available)?.let { a ->
         if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true },
             title = { Text("Pembaruan tersedia") },

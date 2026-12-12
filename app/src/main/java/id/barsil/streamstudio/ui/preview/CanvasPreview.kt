@@ -49,7 +49,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.barsil.streamstudio.data.*
-import id.barsil.streamstudio.service.WebWidget
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -272,23 +271,12 @@ private fun OverlayBox(
     }
 }
 
-/**
- * Widget di pratinjau, digambar dengan cara yang sama persis seperti di siaran (suara mengikuti tombol Suara),
- * jadi besar isinya sama dengan yang dilihat penonton dan alert percobaan bisa dicek tanpa live.
- */
+/** Gambar widget dari [PreviewWidgets]; widget-nya sendiri tetap berjalan walau layar ini ditutup. */
 @Composable
 private fun LiveWidget(url: String, s: Source, portrait: Boolean) {
-    val ctx = LocalContext.current
-    val (pageW, pageH) = widgetPageSize(s, portrait)
-    var frame by remember(url, pageW, pageH, s.muted) { mutableStateOf<Bitmap?>(null) }
-    DisposableEffect(url, pageW, pageH, s.muted) {
-        val fit = minOf(1f, 720f / maxOf(pageW, pageH))
-        val widget = WebWidget(ctx, url, (pageW * fit).toInt().coerceAtLeast(32), (pageH * fit).toInt().coerceAtLeast(32),
-            pageW, pageH, s.name, sound = !s.muted, tracked = false)
-        widget.onFrame = { frame = it }
-        onDispose { widget.destroy() }
-    }
-    frame?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    val frames by PreviewWidgets.frames.collectAsState()
+    frames[PreviewWidgets.key(s, url, portrait)]?.let {
+        Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
 }
 
 /** Geser sejauh (dx, dy) lalu perbesar [zoom] kali dari titik tengah; tetap di dalam kanvas. */

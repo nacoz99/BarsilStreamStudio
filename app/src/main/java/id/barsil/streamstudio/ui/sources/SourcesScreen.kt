@@ -187,7 +187,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         AlertDialog(onDismissRequest = { testUrl = null }, title = { Text("Pratinjau widget") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WidgetTest(url, sound = !streamBusy)
+                    WidgetTest(url, sound = !streamBusy &&
+                        scene.sources.none { it.visible && it.type == SourceType.BROWSER && it.uri == url })
                     Text("Kosong itu normal sampai ada donasi. Kirim alert percobaan dari dashboard layanannya.",
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
@@ -249,7 +250,7 @@ private fun WidgetTest(url: String, sound: Boolean) {
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
-                settings.mediaPlaybackRequiresUserGesture = !sound   // saat siaran jangan bunyi dua kali
+                settings.mediaPlaybackRequiresUserGesture = !sound   // jangan bunyi dua kali
                 setBackgroundColor(0xFF000000.toInt())
                 webViewClient = WebViewClient()
                 loadUrl(url)
