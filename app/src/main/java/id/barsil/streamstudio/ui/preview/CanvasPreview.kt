@@ -81,6 +81,9 @@ fun CanvasPreview(
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     val main = scene.mainSource()
     val engine by StreamService.previewStream.collectAsState()
+    val prefCtx = LocalContext.current
+    val previewOff = remember(busy) {
+        prefCtx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE).getBoolean("previewOff", false) }
     val live = if (busy) engine else null   // saat siaran: tampilkan hasil siaran langsung dari engine
     // COMPATIBLE (TextureView) supaya frame terakhir bisa dipotret untuk transisi.
     val cameraView = remember {
@@ -125,6 +128,9 @@ fun CanvasPreview(
             val cw = maxWidth; val ch = maxHeight
             // ---- video utama: selalu memenuhi kanvas ----
             when {
+                live != null && previewOff -> Text("Pratinjau dimatikan agar HP tidak panas. Siaran tetap berjalan.",
+                    Modifier.align(Alignment.Center).padding(12.dp), color = BarsilColors.Muted,
+                    style = MaterialTheme.typography.bodySmall)
                 live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
                 main.type == SourceType.SCREEN -> {

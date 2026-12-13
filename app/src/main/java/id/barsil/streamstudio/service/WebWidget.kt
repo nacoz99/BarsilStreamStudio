@@ -91,7 +91,16 @@ class WebWidget(
         report()
         web?.loadUrl(url)
         // Pratinjau digambar lebih jarang agar menu tidak berat.
-        scope.launch { while (isActive) { capture(); delay(if (tracked) 100 else 300) } }
+        // Widget yang diam digambar lebih jarang supaya prosesor tidak terus bekerja.
+        scope.launch {
+            var idle = 0
+            while (isActive) {
+                val before = changes
+                capture()
+                idle = if (changes != before) 0 else idle + 1
+                delay(if (!tracked) 500L else if (idle < 20) 100L else 300L)
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
