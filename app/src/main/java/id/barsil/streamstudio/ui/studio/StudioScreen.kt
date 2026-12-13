@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.data.*
@@ -150,12 +151,15 @@ fun StudioScreen() {
 
         if (withKey) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ soundOpen = !soundOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                Button({ soundOpen = !soundOpen }, Modifier.size(width = 76.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
                         contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
-                    Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+                        Text("Soundboard", fontSize = 10.sp, maxLines = 1, softWrap = false)
+                    }
                 }
                 Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
                     shape = RoundedCornerShape(10.dp),
@@ -165,12 +169,15 @@ fun StudioScreen() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
                 }
-                Button({ dockOpen = !dockOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                Button({ dockOpen = !dockOpen }, Modifier.size(width = 76.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
                         contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
-                    Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
+                        Text("Chat", fontSize = 10.sp, maxLines = 1, softWrap = false)
+                    }
                 }
             }
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
