@@ -80,6 +80,24 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 s = s.copy(height = 720, fps = 30, videoKbps = 3500)
                 info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
             }, Modifier.fillMaxWidth()) { Text("Pakai mode adem (anti panas)") }
+            var askUltra by remember { mutableStateOf(false) }
+            Button({ askUltra = true }, Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = androidx.compose.ui.graphics.Color.White)) {
+                Text("Mode Ultra Full HD 60 FPS")
+            }
+            if (askUltra) AlertDialog(
+                onDismissRequest = { askUltra = false },
+                title = { Text("Wajib pakai cooler HP") },
+                text = { Text("Mode ini sangat berat: 1080p, 60 FPS, 9000 kbps.\n\n" +
+                    "Tanpa cooler, HP cepat panas dan siaran bisa patah-patah (frame drop) atau berhenti.\n\n" +
+                    "Pastikan juga kecepatan upload internet stabil di atas 13 Mbps.") },
+                confirmButton = { TextButton({
+                    askUltra = false
+                    // Ukuran canvas khusus dikosongkan supaya hasilnya pasti Full HD.
+                    s = s.copy(height = 1080, fps = 60, videoKbps = 9000, canvasWidth = 0, canvasHeight = 0)
+                    info = vm.save(s) ?: "Tersimpan."
+                }) { Text("Saya pakai cooler, aktifkan") } },
+                dismissButton = { TextButton({ askUltra = false }) { Text("Batal") } })
             SwitchRow("Tampilkan pratinjau", !previewOff, {
                 previewOff = !it; prefs.edit().putBoolean("previewOff", !it).apply() })
             Label("Resolusi")
