@@ -15,6 +15,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
+/** Mode tanpa stream key belum diuji. Ubah jadi true untuk menyalakannya lagi. */
+const val FREE_MODE_READY = false
+
 private val KeyColor = Color(0xFF1565C0)    // biru
 private val FreeColor = Color(0xFFE65100)   // oranye
 
@@ -23,14 +26,15 @@ private val FreeColor = Color(0xFFE65100)   // oranye
 fun ModeSelector(withKey: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         ModeButton("PAKAI\nSTREAM KEY", KeyColor, withKey, enabled, Modifier.weight(1f)) { onPick(true) }
-        ModeButton("TANPA\nSTREAM KEY", FreeColor, !withKey, enabled, Modifier.weight(1f)) { onPick(false) }
+        ModeButton(if (FREE_MODE_READY) "TANPA\nSTREAM KEY" else "TANPA\nSTREAM KEY\nSegera hadir",
+            if (FREE_MODE_READY) FreeColor else Color.Gray, !withKey, enabled && FREE_MODE_READY, Modifier.weight(1f)) { onPick(false) }
     }
 }
 
 @Composable
 private fun ModeButton(label: String, color: Color, on: Boolean, enabled: Boolean, modifier: Modifier, click: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Box(modifier.height(72.dp).clip(shape)
+    Box(modifier.height(88.dp).clip(shape)
         .background(if (on) color else color.copy(alpha = 0.14f))
         .border(2.dp, color, shape)
         .clickable(enabled = enabled, onClick = click), Alignment.Center) {

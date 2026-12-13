@@ -59,7 +59,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
 
         // ---- mode siaran: paling atas ----
         val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
-        var withKey by remember { mutableStateOf(modePrefs.getBoolean("withKey", true)) }
+        var withKey by remember { mutableStateOf(!FREE_MODE_READY || modePrefs.getBoolean("withKey", true)) }
         val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
         ModeSelector(withKey, enabled = !overlayOn && !streaming) {
             withKey = it; modePrefs.edit().putBoolean("withKey", it).apply()

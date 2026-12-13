@@ -127,7 +127,7 @@ fun StudioScreen() {
 
     // Dua mode dipisah supaya pengguna tidak salah tekan.
     val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
-    val withKey = modePrefs.getBoolean("withKey", true)
+    val withKey = !id.barsil.streamstudio.ui.settings.FREE_MODE_READY || modePrefs.getBoolean("withKey", true)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
