@@ -7,7 +7,9 @@ import android.os.SystemClock
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.library.view.GlStreamInterface
 import id.barsil.streamstudio.data.TransitionType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -82,9 +84,9 @@ class SceneTransition(
             gl.takePhoto { photo -> if (c.isActive) c.resume(photo) }
         }
     }?.let { photo ->
-        if (!flipX && !flipY) photo else {
-            // Keluaran akan dicerminkan sekali lagi, jadi potret dibalik dulu.
-            val m = Matrix().apply { setScale(if (flipX) -1f else 1f, if (flipY) -1f else 1f) }
+        // Potret diperkecil setengah dan diolah di luar thread utama: lebih ringan untuk GPU dan encoder.
+        withContext(Dispatchers.Default) {
+            val m = Matrix().apply { setScale(if (flipX) -0.5f else 0.5f, if (flipY) -0.5f else 0.5f) }
             Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, m, true)
         }
     }

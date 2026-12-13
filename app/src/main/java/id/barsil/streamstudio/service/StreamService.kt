@@ -220,6 +220,12 @@ class StreamService : Service(), ConnectChecker {
         sceneJob = scope.launch {
             var shownId = scene.id
             var shownScene = scene
+            // Siapkan gambar semua scene di latar belakang sebelum dibutuhkan.
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                repo.state.first().scenes.flatMap { it.sources }
+                    .filter { it.uri.isNotEmpty() && (it.type == SourceType.IMAGE || it.type == SourceType.LOGO || it.type == SourceType.OVERLAY) }
+                    .forEach { if (imageCache.get(it.uri) == null) loadBitmap(it.uri)?.let { b -> imageCache.put(it.uri, b) } }
+            }
             repo.state.distinctUntilChangedBy { x -> x.scenes.first { it.id == x.activeId }.withoutLocks() }
                 .drop(1).collect { x ->
                     val next = x.scenes.first { it.id == x.activeId }
@@ -340,7 +346,7 @@ class StreamService : Service(), ConnectChecker {
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
-                    val bmp = if (src.uri.isEmpty()) null else loadBitmap(src.uri)
+                    val bmp = if (src.uri.isEmpty()) null else cachedBitmap(src.uri)
                     if (bmp != null) ImageObjectFilterRender().also {
                         attach(it); it.setImage(bmp); place(it, src)
                     }
@@ -499,6 +505,15 @@ class StreamService : Service(), ConnectChecker {
         f.setPosition(s.x * 100f, s.y * 100f)
         f.setAlpha(s.opacity)
     }
+
+    // Gambar overlay disimpan di memori supaya pindah scene tidak membaca file lagi (penyebab siaran tersendat).
+    private val imageCache = object : android.util.LruCache<String, Bitmap>(48 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    /** Selalu salinan, karena filter GL akan me-recycle bitmap yang diterimanya. */
+    private fun cachedBitmap(uri: String): Bitmap? =
+        (imageCache.get(uri) ?: loadBitmap(uri)?.also { imageCache.put(uri, it) })?.copy(Bitmap.Config.ARGB_8888, false)
 
     private fun loadBitmap(uri: String): Bitmap? = runCatching {
         val u = Uri.parse(uri)
