@@ -101,7 +101,7 @@ class WebWidget(
                 capture()
                 val cost = android.os.SystemClock.uptimeMillis() - start
                 idle = if (changes != before) 0 else idle + 1
-                delay(if (!tracked) 500L else if (idle < 25) maxOf(40L - cost, cost, 8L) else maxOf(150L, cost))
+                delay(if (idle < 25) maxOf(40L - cost, cost, 8L) else maxOf(150L, cost))
             }
         }
     }
