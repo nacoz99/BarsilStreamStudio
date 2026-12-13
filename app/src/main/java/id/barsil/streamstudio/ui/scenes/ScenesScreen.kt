@@ -69,6 +69,7 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
             }
             HintText(tr("Ketuk scene untuk memilihnya.", "Tap a scene to select it."))
         }
+        SceneTemplates()
         DockPanel(tr("Transisi", "Transition")) {
             TransitionPicker(s.transition) { vm.transition(it) }
             if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,

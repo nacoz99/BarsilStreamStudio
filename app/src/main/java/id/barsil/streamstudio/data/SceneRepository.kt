@@ -143,6 +143,12 @@ class SceneRepository(private val ctx: Context) {
     // ---- Scene ----
     suspend fun add(name: String) { val n = clean(name); if (n.isNotEmpty())
         mutate { it.copy(scenes = it.scenes + Scene(newId(), n)) } }
+    /** Tambah scene yang sudah berisi (template); nama diberi angka bila sudah ada. */
+    suspend fun addScene(name: String, sources: List<Source>) = mutate { s ->
+        val base = clean(name); var cand = base; var i = 2
+        while (s.scenes.any { it.name == cand }) { cand = "$base $i"; i++ }
+        s.copy(scenes = s.scenes + Scene(newId(), cand, sources))
+    }
     suspend fun rename(id: String, name: String) { val n = clean(name); if (n.isNotEmpty())
         mutateScene(id) { it.copy(name = n) } }
     suspend fun delete(id: String) = mutate { s ->
