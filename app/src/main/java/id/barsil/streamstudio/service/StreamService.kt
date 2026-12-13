@@ -573,6 +573,7 @@ class StreamService : Service(), ConnectChecker {
     override fun onConnectionSuccess() {
         StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
         scope.launch { LiveSession.start(applicationContext, TikTokChatHub.viewers.value); startChat() }
+        id.barsil.streamstudio.data.DonationRelay.liveStarted(applicationContext, "live")
     }
     override fun onNewBitrate(bitrate: Long) {
         val cur = StreamStateHolder.state.value
@@ -630,6 +631,7 @@ class StreamService : Service(), ConnectChecker {
         finishRecording()
         LiveSession.finish()
         stopChat()
+        id.barsil.streamstudio.data.DonationRelay.liveEnded("live")
         stopWebcam()
         stopVideos()
         destroyWidgets()
@@ -655,6 +657,7 @@ class StreamService : Service(), ConnectChecker {
         finishRecording()
         LiveSession.finish()
         stopChat()
+        id.barsil.streamstudio.data.DonationRelay.liveEnded("live")
         stopWebcam()
         stopVideos()
         destroyWidgets()

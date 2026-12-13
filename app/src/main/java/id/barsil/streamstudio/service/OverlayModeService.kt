@@ -38,6 +38,7 @@ class OverlayModeService : Service() {
         if (root == null) runCatching { show() }.onSuccess {
             // Chat, gift, dan follow TikTok tetap masuk selama sesi berjalan.
             scope.launch { keepTikTokConnected(applicationContext) }
+            DonationRelay.liveStarted(applicationContext, "overlay")
         }.onFailure { stopSelf() }
         return START_NOT_STICKY
     }
@@ -77,6 +78,7 @@ class OverlayModeService : Service() {
         _running.value = false
         TikTokChatHub.sessionOn = false
         TikTokChatHub.release()
+        DonationRelay.liveEnded("overlay")
         super.onDestroy()
     }
 

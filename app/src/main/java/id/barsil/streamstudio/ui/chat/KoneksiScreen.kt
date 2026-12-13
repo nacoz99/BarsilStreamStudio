@@ -48,7 +48,7 @@ private val ROWS = listOf(
 internal fun platformColor(p: ChatPlatform): Color = ROWS.firstOrNull { it.p == p }?.color ?: BarsilColors.Panel
 
 @Composable
-fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
+fun KoneksiScreen(onOpenDock: () -> Unit, onOpenDonasi: () -> Unit, vm: ChatViewModel = viewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var editing by remember { mutableStateOf<ChatPlatform?>(null) }
@@ -77,6 +77,16 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
                     Text(tr("Koneksi yang aktif tampil di sini", "Active connections show up here"), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
                 Button(onOpenDock, shape = RoundedCornerShape(10.dp)) { Text(tr("Buka", "Open")) }
+            }
+        }
+
+        DockPanel(tr("Donasi", "Donations")) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Integrasi Donasi (webhook)", "Donation Integration (webhook)"), style = MaterialTheme.typography.titleSmall)
+                    Text("Saweria, Sociabuzz, Trakteer, Tako, …", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(onOpenDonasi, shape = RoundedCornerShape(10.dp)) { Text(tr("Buka", "Open")) }
             }
         }
 

@@ -34,6 +34,7 @@ import id.barsil.streamstudio.update.UpdateViewModel
 import id.barsil.streamstudio.ui.audio.AudioScreen
 import id.barsil.streamstudio.ui.chat.DockScreen
 import id.barsil.streamstudio.ui.chat.KoneksiScreen
+import id.barsil.streamstudio.ui.donasi.DonasiScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
@@ -97,12 +98,14 @@ fun BarsilApp() {
                     composable("scenes") { ScenesScreen() }
                     composable("sources") { SourcesScreen() }
                     composable("audio") { AudioScreen() }
-                    composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } }) }
+                    composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },
+                        onOpenDonasi = { nav.navigate("donasi") { launchSingleTop = true } }) }
+                    composable("donasi") { DonasiScreen(onBack = { nav.popBackStack() }) }
                     composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
                 }
             }
             val tabs = Tab.values()
-            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && current == "dock") }
+            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) }
             GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
                 nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }
             }
