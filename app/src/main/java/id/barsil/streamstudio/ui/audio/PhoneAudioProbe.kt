@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.pow
 
 /**
@@ -37,17 +38,26 @@ internal fun rememberAmbientLevel(active: Boolean): Float {
                 withContext(Dispatchers.Default) {
                     val ok = runCatching {
                         vis.setEnabled(false)
+                        // Potongan gelombang ~23 ms, sama cepatnya dengan meter mikrofon.
+                        vis.setCaptureSize(1024.coerceIn(Visualizer.getCaptureSizeRange()[0], Visualizer.getCaptureSizeRange()[1]))
+                        vis.setScalingMode(Visualizer.SCALING_MODE_AS_PLAYED)
                         vis.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS)
                         vis.setEnabled(true)
                     }.isSuccess
                     if (!ok) return@withContext
                     val m = Visualizer.MeasurementPeakRms()
+                    val wave = ByteArray(vis.captureSize)
                     while (isActive) {
-                        if (vis.getMeasurementPeakRms(m) == Visualizer.SUCCESS) {
-                            // mPeak dalam milibel: 0 = penuh, -9600 = hening.
-                            level = if (m.mPeak <= -9000) 0f else 10f.pow(m.mPeak / 2000f)
-                        }
-                        delay(33)
+                        // Puncak hasil pengukuran Android ditahan sekitar setengah detik, jadi geraknya bertangga.
+                        // Karena itu yang dipakai puncak gelombang terbaru; pengukuran hanya untuk suara sangat pelan.
+                        var peak = 0
+                        if (vis.getWaveForm(wave) == Visualizer.SUCCESS)
+                            for (x in wave) peak = maxOf(peak, abs((x.toInt() and 0xff) - 128))
+                        level = if (peak > 1) peak / 128f
+                        else if (vis.getMeasurementPeakRms(m) == Visualizer.SUCCESS && m.mPeak > -9000)
+                            minOf(10f.pow(m.mPeak / 2000f), 1f / 128f)
+                        else 0f
+                        delay(23)
                     }
                 }
             } finally {
