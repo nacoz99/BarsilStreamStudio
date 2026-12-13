@@ -33,7 +33,8 @@ fun PreviewWidgetHost() {
     val stream by StreamStateHolder.state.collectAsState()
     // Saat siaran, widget dijalankan oleh layanan siaran; yang di sini ditutup agar suaranya tidak dobel.
     val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
-    val busy = overlayOn || stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
+    val frameOn by id.barsil.streamstudio.FrameActivity.running.collectAsState()
+    val busy = overlayOn || frameOn || stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
 
     val portrait = cfg?.portrait == true
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }

@@ -214,7 +214,7 @@ class ChatOverlayService : Service() {
             _running.value = false
             // Tanpa siaran dan tanpa jendela melayang, koneksi chat tidak perlu dipertahankan.
             val s = StreamStateHolder.state.value.status
-            if (s == StreamStatus.OFFLINE || s == StreamStatus.ERROR) TikTokChatHub.stop()
+            if (s == StreamStatus.OFFLINE || s == StreamStatus.ERROR) TikTokChatHub.release()
         }
         super.onDestroy()
     }

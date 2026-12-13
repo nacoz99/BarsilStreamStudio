@@ -127,7 +127,7 @@ fun StudioScreen() {
 
     // Dua mode dipisah supaya pengguna tidak salah tekan.
     val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
-    val withKey = !id.barsil.streamstudio.ui.settings.FREE_MODE_READY || modePrefs.getBoolean("withKey", true)
+    val withKey = !id.barsil.streamstudio.ui.settings.freeModeAllowed(ctx) || modePrefs.getBoolean("withKey", true)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,8 +182,7 @@ fun StudioScreen() {
             }
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
-        } else Text("Mode tanpa stream key aktif. Nyalakan overlay di tab Settings.",
-            color = BarsilColors.Muted)
+        } else OverlayModeCard(busy)
 
         (localError ?: state.message)?.takeIf { withKey }?.let { note ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),

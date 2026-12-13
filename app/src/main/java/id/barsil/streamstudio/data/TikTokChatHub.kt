@@ -35,6 +35,9 @@ object TikTokChatHub {
     /** true selama jendela chat melayang tampil; koneksi jangan diputus oleh layar lain. */
     var overlayOn = false
 
+    /** true selama sesi tanpa stream key (overlay atau Frame) berjalan. */
+    var sessionOn = false
+
     private val client = TikTokLiveClient(
         onStatus = { _status.value = it },
         onChat = { u, t -> _lines.value = (_lines.value + TtLine(seq++, u, t)).takeLast(300) },
@@ -63,7 +66,7 @@ object TikTokChatHub {
 
     /** Dipanggil saat layar chat ditutup atau siaran selesai. */
     fun release() {
-        if (!overlayOn && !monitoring) stop()
+        if (!overlayOn && !monitoring && !sessionOn) stop()
     }
 
     /** Berhenti memantau dari layar Koneksi. Puncak penonton direset untuk sesi berikutnya. */
