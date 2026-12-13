@@ -411,6 +411,19 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(tr("Yang dibutuhkan:\n1. Capture card HDMI ke USB.\n2. Adaptor HDMI untuk HP yang ditampilkan (USB-C atau Lightning ke HDMI).\n3. Kabel HDMI dan adaptor OTG.\n\nSambungan: HP sumber → adaptor HDMI → capture card → OTG → HP ini.\n\nTidak semua HP Android bisa mengeluarkan gambar lewat USB-C.",
                     "You need:\n1. An HDMI to USB capture card.\n2. An HDMI adapter for the source phone (USB-C or Lightning to HDMI).\n3. An HDMI cable and an OTG adapter.\n\nWiring: source phone → HDMI adapter → capture card → OTG → this phone.\n\nNot every Android phone can output video over USB-C."))
+                // Uji sambungan untuk mirroring Android lewat kabel (tanpa capture card).
+                var adbResult by remember { mutableStateOf<String?>(null) }
+                var testing by remember { mutableStateOf(false) }
+                val adbScope = rememberCoroutineScope()
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                OutlinedButton({
+                    testing = true
+                    adbScope.launch {
+                        adbResult = id.barsil.streamstudio.service.AdbUsb.test(ctx) { adbResult = it }
+                        testing = false
+                    }
+                }, Modifier.fillMaxWidth(), enabled = !testing) { Text(tr("TES KABEL ANDROID (tanpa capture card)", "TEST ANDROID CABLE (no capture card)")) }
+                adbResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (hasUsb) Text(tr("\nScene ini sudah punya sumber USB. Hapus dulu atau pakai scene lain.",
                     "\nThis scene already has a USB source. Remove it or use another scene."), color = BarsilColors.Live)
             } },
