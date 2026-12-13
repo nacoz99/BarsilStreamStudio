@@ -233,28 +233,19 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         }
         // Tombol untuk elemen yang sedang dipilih di kanvas.
         val needShot = !streamBusy && scene.mainSource()?.type == SourceType.SCREEN
-        if (scene.sources.isNotEmpty() || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        if (picked != null || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val m = marks
-            if (m != null) {
-                val all = scene.sources.map { it.id }.toSet()
-                Button({ copyMarks = true }, enabled = m.any { it in all }) { Text(tr("SALIN (${m.size})", "COPY (${m.size})")) }
-                OutlinedButton({ marks = if (m.containsAll(all)) emptySet() else all }) { Text(tr("SEMUA", "ALL")) }
-                OutlinedButton({ marks = null }) { Text(tr("BATAL", "CANCEL")) }
-            } else {
-                if (scene.sources.isNotEmpty()) OutlinedButton({ marks = setOfNotNull(expanded); expanded = null; cropId = null }) { Text(tr("PILIH", "SELECT")) }
-                if (needShot) ScreenShotButton(portrait)
-                picked?.takeIf { !it.locked && it.canCrop }?.let { p ->
-                    if (cropId == p.id) {
-                        Button({ cropId = null }) { Text(tr("SELESAI CROP", "DONE CROPPING")) }
-                        if (p.isCropped) OutlinedButton({ vm.update(scene.id, p.uncropped()) }) { Text("RESET CROP") }
-                    } else OutlinedButton({ cropId = p.id }) { Icon(Icons.Default.Crop, "Crop"); Spacer(Modifier.width(6.dp)); Text("CROP") }
-                }
-                picked?.let { p ->
-                    OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
-                    OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
-                    OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
-                }
+            if (needShot) ScreenShotButton(portrait)
+            picked?.takeIf { !it.locked && it.canCrop }?.let { p ->
+                if (cropId == p.id) {
+                    Button({ cropId = null }) { Text(tr("SELESAI CROP", "DONE CROPPING")) }
+                    if (p.isCropped) OutlinedButton({ vm.update(scene.id, p.uncropped()) }) { Text("RESET CROP") }
+                } else OutlinedButton({ cropId = p.id }) { Icon(Icons.Default.Crop, "Crop"); Spacer(Modifier.width(6.dp)); Text("CROP") }
+            }
+            picked?.let { p ->
+                OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
+                OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
+                OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -265,7 +256,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    BackHandler(marks != null) { marks = null }
+    LaunchedEffect(sheet) { if (!sheet && !copyMarks) marks = null }
     LaunchedEffect(scene.id) { marks = null }
     BackHandler(sheet) { sheet = false }
     if (sheet) {
@@ -282,10 +273,24 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Elemen di scene (${scene.sources.size})", "In this scene (${scene.sources.size})")) })
-                FilterChip(sheetTab == 1, { sheetTab = 1 }, { Text(tr("+ Tambah", "+ Add")) })
+                FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Di scene (${scene.sources.size})", "In scene (${scene.sources.size})")) })
+                FilterChip(sheetTab == 1, { sheetTab = 1; marks = null }, { Text(tr("+ Tambah", "+ Add")) })
+                // Ikon daftar centang: pilih beberapa elemen untuk disalin ke scene lain.
+                if (scene.sources.isNotEmpty()) IconButton({
+                    sheetTab = 0; expanded = null
+                    marks = if (marks == null) emptySet() else null
+                }) { Icon(Icons.Default.Checklist, tr("Pilih elemen", "Select elements"),
+                    tint = if (marks != null) BarsilColors.Cyan else BarsilColors.Muted) }
                 Spacer(Modifier.weight(1f))
                 IconButton({ sheet = false }) { Icon(Icons.Default.Close, tr("Tutup", "Close")) }
+            }
+            marks?.let { m ->
+                val all = scene.sources.map { it.id }.toSet()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ sheet = false; copyMarks = true }, enabled = m.any { it in all }) {
+                        Text(tr("SALIN KE SCENE (${m.size})", "COPY TO SCENE (${m.size})")) }
+                    OutlinedButton({ marks = if (m.containsAll(all)) emptySet() else all }) { Text(tr("SEMUA", "ALL")) }
+                }
             }
             if (sheetTab == 1) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TypeGrid(listOf(
@@ -318,24 +323,32 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                         colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
                         border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
                         Column {
-                            Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            Row(Modifier.clickable {
+                                    val m = marks
+                                    if (m != null) marks = if (src.id in m) m - src.id else m + src.id
+                                    else expanded = if (open) null else src.id
+                                }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
-                                Box(Modifier.size(width = 44.dp, height = 48.dp).pointerInput(src.id, scene.id) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown()
-                                        down.consume()   // pegangan ini langsung mengambil sentuhan, daftar tidak ikut bergulir
-                                        dragId = src.id; dragY = 0f
-                                        try {
-                                            while (true) {
-                                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!change.pressed) break
-                                                dragY += change.positionChange().y
-                                                change.consume()
-                                            }
-                                        } finally { endDrag() }
-                                    }
-                                }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
+                                val chosen = marks
+                                if (chosen != null) Checkbox(src.id in chosen, { on -> marks = if (on) chosen + src.id else chosen - src.id })
+                                else {
+                                    // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
+                                    Box(Modifier.size(width = 44.dp, height = 48.dp).pointerInput(src.id, scene.id) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown()
+                                            down.consume()   // pegangan ini langsung mengambil sentuhan, daftar tidak ikut bergulir
+                                            dragId = src.id; dragY = 0f
+                                            try {
+                                                while (true) {
+                                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) break
+                                                    dragY += change.positionChange().y
+                                                    change.consume()
+                                                }
+                                            } finally { endDrag() }
+                                        }
+                                    }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
+                                }
                                 IconTile(src.type)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
                                     Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -388,7 +401,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val chosenLayers = scene.sources.filter { marks?.contains(it.id) == true }
     if (copyMarks && chosenLayers.isNotEmpty()) {
         CopySourceDialog(tr("${chosenLayers.size} layer", "${chosenLayers.size} layers"), chosenLayers.any { it.type in MAIN_VIDEO_TYPES },
-            s.scenes.filter { it.id != scene.id }, onDismiss = { copyMarks = false }) { targets, move ->
+            s.scenes.filter { it.id != scene.id }, onDismiss = { copyMarks = false; marks = null }) { targets, move ->
             vm.copyMany(scene.id, chosenLayers.map { it.id }.toSet(), targets, move)
             val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
             Toast.makeText(ctx, tr("${chosenLayers.size} layer ${if (move) "dipindahkan" else "disalin"} ke $names",
