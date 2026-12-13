@@ -3,6 +3,8 @@ package id.barsil.streamstudio.ui
 import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.preview.PreviewWidgetHost
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,6 +62,21 @@ fun BarsilApp() {
     var dismissed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { updater.check() }
     PreviewWidgetHost()
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var crash by remember { mutableStateOf(id.barsil.streamstudio.data.CrashLog.read(appCtx)) }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    crash?.let { report ->
+        AlertDialog(onDismissRequest = { id.barsil.streamstudio.data.CrashLog.dismiss(appCtx); crash = null },
+            title = { Text(tr("Aplikasi tadi tertutup", "The app closed unexpectedly")) },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Text(tr("Kirim teks ini ke pengembang agar masalahnya bisa diperbaiki:", "Send this text to the developer so it can be fixed:"),
+                    style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                Text(report, fontSize = 10.sp, lineHeight = 13.sp)
+            } },
+            confirmButton = { TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(report)) }) { Text(tr("SALIN", "COPY")) } },
+            dismissButton = { TextButton({ id.barsil.streamstudio.data.CrashLog.dismiss(appCtx); crash = null }) { Text(tr("TUTUP", "CLOSE")) } })
+    }
     (upState as? UpdateState.Available)?.let { a ->
         if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true },
             title = { Text(tr("Pembaruan tersedia", "Update available")) },

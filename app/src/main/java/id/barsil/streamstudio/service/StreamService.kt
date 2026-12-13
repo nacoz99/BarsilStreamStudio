@@ -114,6 +114,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     private suspend fun begin(code: Int, data: Intent?, s: StreamSettings) {
+        CrashLog.mark(applicationContext, if (recordMode) "mulai rekam: baca scene" else "mulai siaran: baca scene")
         val repo = SceneRepository(applicationContext)
         val ss = repo.state.first()
         val scene = ss.scenes.first { it.id == ss.activeId }
@@ -173,6 +174,7 @@ class StreamService : Service(), ConnectChecker {
             getGlInterface().setForceRender(true, s.fps)
         }
         stream = st
+        CrashLog.mark(applicationContext, "menyiapkan encoder video/audio")
         val ok = st.prepareVideo(w, h, s.videoKbps * 1000, fps = s.fps, rotation = if (s.portrait) 90 else 0) &&
                 st.prepareAudio(a0.sampleRate, a0.stereo, s.audioKbps * 1000,
                         echoCanceler = a0.echoCancel, noiseSuppressor = a0.noiseSuppress)
@@ -192,6 +194,7 @@ class StreamService : Service(), ConnectChecker {
                 } catch (e: Exception) { tr(" · suara HP gagal, mic saja", " · phone audio failed, mic only") }
             } else tr(" · suara HP butuh Android 10+", " · phone audio needs Android 10+")
         }
+        CrashLog.mark(applicationContext, "memasang sumber video/audio")
         val source: VideoSource? = if (isScreen) {
             if (data == null) { shutdown(tr("Izin rekam layar tidak diterima.", "Screen recording permission was not granted.")); return }
             ScreenSource(applicationContext, mp ?: run { shutdown(tr("Gagal mendapat izin rekam layar.", "Could not get screen recording permission.")); return })
@@ -213,8 +216,10 @@ class StreamService : Service(), ConnectChecker {
             // Selalu 0: MediaProjection sudah mengurus arah layar, untuk kanvas potret maupun lanskap.
             st.getGlInterface().setCameraOrientation(0)
         }
+        CrashLog.mark(applicationContext, "memasang overlay scene")
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)
+        CrashLog.mark(applicationContext, if (recordMode) "memulai perekaman" else "memulai pengiriman RTMP")
         if (recordMode) {
             val f = RecordingStore.newFile(applicationContext)
             recFile = f; recStartMs = System.currentTimeMillis()
@@ -225,6 +230,7 @@ class StreamService : Service(), ConnectChecker {
             StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
             st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
         }
+        CrashLog.mark(applicationContext, "berjalan")
         previewStream.value = st   // layar boleh menempelkan pratinjau
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
@@ -598,6 +604,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     private fun shutdown(error: String?) {
+        CrashLog.clean(applicationContext)
         finishRecording()
         LiveSession.finish()
         stopChat()
@@ -622,6 +629,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     override fun onDestroy() {
+        CrashLog.clean(applicationContext)
         finishRecording()
         LiveSession.finish()
         stopChat()
