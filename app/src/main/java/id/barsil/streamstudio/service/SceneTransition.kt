@@ -23,7 +23,7 @@ import kotlin.coroutines.resume
  */
 class SceneTransition(
     private val gl: GlStreamInterface, private val fps: Int,
-    private val flipX: Boolean, private val flipY: Boolean
+    private val flipX: Boolean, private val flipY: Boolean, private val aspect: Float = 9f / 16f
 ) {
     /** @param swap mengganti isi scene dan mengembalikan perkiraan waktu (ms) sampai scene baru siap tampil. */
     suspend fun run(type: TransitionType, ms: Int, swap: () -> Long) {
@@ -36,6 +36,8 @@ class SceneTransition(
         }
         if (bitmap == null) { swap(); return }
 
+        if (type.wipeShape >= 0) return wipe(bitmap, type.wipeShape, ms, swap)
+
         val cover = GuardedImageFilter()
         cover.setImage(bitmap)
         cover.setScale(100f, 100f)
@@ -47,6 +49,19 @@ class SceneTransition(
             if (solid) animate(ms / 2) { cover.setAlpha(it) }
             delay(swap())
             animate(if (solid) ms / 2 else ms) { p -> step(cover, type, p) }
+        } finally {
+            gl.removeFilter(cover)
+        }
+    }
+
+    private suspend fun wipe(old: Bitmap, shape: Int, ms: Int, swap: () -> Long) {
+        val cover = WipeFilterRender(old, shape, aspect, flipX, flipY)
+        gl.addFilter(cover)
+        try {
+            delay(frameMs() * 2)
+            delay(swap())   // scene baru disiapkan dulu di balik potret
+            animate(ms) { cover.progress = it }
+            delay(frameMs())
         } finally {
             gl.removeFilter(cover)
         }

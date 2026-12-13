@@ -14,6 +14,12 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlin.math.hypot
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawWithContent
 import android.view.View
 import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -205,6 +211,10 @@ fun CanvasPreview(
                         else -> {}
                     }
                     Unit
+                }.drawWithContent {
+                    val shape = transition.wipeShape
+                    if (shape < 0) drawContent()
+                    else clipPath(remainingWipe(shape, progress.value, size.width, size.height)) { this@drawWithContent.drawContent() }
                 }.background(Color.Black)) {
                     val old = cover.scene
                     val frame = cover.frame
@@ -524,3 +534,33 @@ private fun loadPreviewBitmap(ctx: Context, uri: String): Bitmap? = runCatching 
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 }.getOrNull()
+
+/** Bagian scene lama yang belum tersapu, sama dengan bentuk di wipe_fragment.glsl. */
+private fun remainingWipe(shape: Int, p: Float, w: Float, h: Float): Path = Path().apply {
+    fun polygon(vararg xy: Float) {
+        moveTo(xy[0], xy[1])
+        for (i in 2 until xy.size step 2) lineTo(xy[i], xy[i + 1])
+        close()
+    }
+    if (p >= 1f) return@apply
+    when (shape) {
+        0 -> addRect(Rect(0f, 0f, w * (1f - p), h))
+        1 -> addRect(Rect(w * p, 0f, w, h))
+        2 -> addRect(Rect(0f, h * p, w, h))
+        3 -> if (p < 0.5f) polygon(w * 2 * p, 0f, w, 0f, w, h, 0f, h, 0f, h * 2 * p)
+             else polygon(w, h * (2 * p - 1), w, h, w * (2 * p - 1), h)
+        4 -> {
+            val r = hypot(w, h) / 2f * p
+            fillType = PathFillType.EvenOdd
+            addRect(Rect(0f, 0f, w, h))
+            addOval(Rect(w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r))
+        }
+        5 -> {
+            val r = hypot(w, h)
+            moveTo(w / 2, h / 2)
+            arcTo(Rect(w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r), -90f + 360f * p, 360f * (1f - p) - 0.01f, false)
+            close()
+        }
+        else -> for (i in 0 until 8) addRect(Rect(w * (i + p) / 8f, 0f, w * (i + 1) / 8f, h))
+    }
+}

@@ -58,7 +58,14 @@ fun widgetPageSize(s: Source, portrait: Boolean): Pair<Int, Int> {
 data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
 enum class TransitionType(private val id: String, private val en: String) {
     CUT("Cut", "Cut"), FADE("Fade", "Fade"), FADE_BLACK("Fade hitam", "Fade to black"), FLASH("Kilat", "Flash"),
-    SLIDE_LEFT("Geser kiri", "Slide left"), SLIDE_UP("Geser atas", "Slide up"), ZOOM("Zoom", "Zoom");
+    SLIDE_LEFT("Geser kiri", "Slide left"), SLIDE_UP("Geser atas", "Slide up"), ZOOM("Zoom", "Zoom"),
+    // Urutan WIPE_* harus sama dengan uShape di wipe_fragment.glsl.
+    WIPE_LEFT("Wipe kiri", "Wipe left"), WIPE_RIGHT("Wipe kanan", "Wipe right"), WIPE_DOWN("Wipe bawah", "Wipe down"),
+    WIPE_DIAGONAL("Wipe diagonal", "Diagonal wipe"), WIPE_CIRCLE("Wipe lingkaran", "Circle wipe"),
+    WIPE_CLOCK("Wipe jam", "Clock wipe"), WIPE_BLINDS("Wipe tirai", "Blinds wipe");
+
+    /** Bentuk wipe (0..6), atau -1 bila bukan wipe. */
+    val wipeShape: Int get() = if (ordinal >= WIPE_LEFT.ordinal) ordinal - WIPE_LEFT.ordinal else -1
 
     val label: String get() = tr(id, en)
 }

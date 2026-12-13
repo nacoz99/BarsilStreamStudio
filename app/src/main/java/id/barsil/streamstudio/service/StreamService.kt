@@ -57,6 +57,8 @@ class StreamService : Service(), ConnectChecker {
     private var projection: MediaProjection? = null
     private var cameraSource: Camera2Source? = null
     private var sceneJob: Job? = null
+    private var videoBps = 0
+    private var boostJob: Job? = null
     /** Jenis sumber video utama siaran ini: 0 = tidak ada (hitam, hanya layer), 1 = layar HP, 2 = kamera HP. */
     private var mainKind = 1
     // Webcam USB sebagai layer: filter GL + penghubung ke webcam.
@@ -164,6 +166,8 @@ class StreamService : Service(), ConnectChecker {
         outW = if (s.portrait) h else w
         outH = if (s.portrait) w else h
         outFps = s.fps
+        videoBps = s.videoKbps * 1000
+        boostJob?.cancel()
         // Rotasi 180 dan cermin dari Settings hanya berlaku untuk kamera HP; webcam USB punya pengaturan sendiri per layer.
         flipX = hasPhoneCam && (s.rotate180 != s.mirror)
         flipY = hasPhoneCam && s.rotate180
@@ -273,13 +277,17 @@ class StreamService : Service(), ConnectChecker {
                     shownScene = next
                     val gl = stream?.getGlInterface() ?: return@collect
                     if (changed && x.transition != TransitionType.CUT && canApply(next)) {
-                        SceneTransition(gl, outFps, flipX, flipY).run(x.transition, x.transitionMs) {
+                        boostBitrate(x.transitionMs + 1500L)
+                        SceneTransition(gl, outFps, flipX, flipY, outW.toFloat() / outH.coerceAtLeast(1)).run(x.transition, x.transitionMs) {
                             shownId = next.id
                             applySceneLive(next)
                         }
                     } else {
                         shownId = next.id
-                        applySceneLive(next)
+                        if (changed) boostBitrate(1500L)
+                        val wait = applySceneLive(next)
+                        // Cut: begitu scene baru terpasang, kirim keyframe supaya gambarnya langsung bersih.
+                        if (changed) scope.launch { delay(wait); stream?.requestKeyframe() }
                     }
                 }
         }
@@ -335,6 +343,21 @@ class StreamService : Service(), ConnectChecker {
         note(null)
         // Library memasang/melepas satu filter per frame.
         return cameraWait + (changes + overlayFilters.size + 2) * 1000L / outFps.coerceAtLeast(1)
+    }
+
+    /**
+     * Saat ganti scene seluruh gambar berubah sekaligus; pada bitrate tetap itu membuatnya kotak-kotak.
+     * Bitrate dinaikkan 30% sebentar, lalu dikembalikan ke pilihan pengguna.
+     */
+    private fun boostBitrate(ms: Long) {
+        val st = stream ?: return
+        val normal = videoBps.takeIf { it > 0 } ?: return
+        boostJob?.cancel()
+        runCatching { st.setVideoBitrateOnFly((normal * 1.3f).toInt()) }
+        boostJob = scope.launch {
+            delay(ms)
+            runCatching { stream?.setVideoBitrateOnFly(normal) }
+        }
     }
 
     private fun note(msg: String?) {
