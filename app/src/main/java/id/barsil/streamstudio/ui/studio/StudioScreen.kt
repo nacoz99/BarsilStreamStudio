@@ -36,6 +36,7 @@ import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
 import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.audio.Meter
+import id.barsil.streamstudio.ui.audio.rememberMicLevel
 import id.barsil.streamstudio.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -128,6 +129,15 @@ fun StudioScreen() {
     // Dua mode dipisah supaya pengguna tidak salah tekan.
     val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
     val withKey = !id.barsil.streamstudio.ui.settings.freeModeAllowed(ctx) || modePrefs.getBoolean("withKey", true)
+
+    // ---- meter sebelum live. Di mode tanpa stream key mic tidak disentuh, karena dipakai TikTok. ----
+    val overlayOn by OverlayModeService.running.collectAsState()
+    val preLevel = rememberMicLevel(audio, !busy && withKey && !overlayOn && StudioPart.AUDIO !in layout.hidden)
+    val monitoring by AudioLevels.monitoring.collectAsState()
+    val monitorCapture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (Build.VERSION.SDK_INT >= 29 && r.resultCode == Activity.RESULT_OK && d != null) MonitorService.start(ctx, r.resultCode, d)
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -225,12 +235,23 @@ fun StudioScreen() {
                         // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
                         val canPlayback = !busy || playback
                         DockPanel("Audio Mixer") {
-                            MixerRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true, levelMic) {
+                            MixerRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true,
+                                if (busy) levelMic else (preLevel * a.micVolume).coerceIn(0f, 1f)) {
                                 scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
                             MixerRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), tr("Suara HP", "Phone audio"), a.internalOn, canPlayback, levelInt) {
                                 scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
                             MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), tr("Alert & Soundboard", "Alerts & Soundboard"), a.alertOn, canPlayback, levelAlert) {
                                 scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
+                            // Suara HP dan alert baru bisa dibaca setelah izin tangkap layar diberikan.
+                            if (!busy && Build.VERSION.SDK_INT >= 29 &&
+                                ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                                OutlinedButton({
+                                    if (monitoring) MonitorService.stop(ctx) else monitorCapture.launch(
+                                        ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+                                }, Modifier.fillMaxWidth()) {
+                                    Text(if (monitoring) tr("BERHENTI PANTAU", "STOP MONITORING")
+                                        else tr("PANTAU SUARA HP & ALERT", "MONITOR PHONE & ALERT AUDIO"))
+                                }
                         }
                     }
                     }

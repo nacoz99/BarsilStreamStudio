@@ -47,26 +47,6 @@ import id.barsil.streamstudio.ui.theme.ScreenHeader
 import kotlin.math.abs
 import kotlin.math.log10
 
-/** Meter mikrofon saat belum siaran. Saat siaran, level datang dari service (AudioLevels). */
-private class MicMonitor(private val ctx: android.content.Context, private val s: AudioSettings, private val onLevel: (Float) -> Unit) {
-    @Volatile private var running = false
-    fun start() {
-        val h = MicInput.open(ctx, s, 44100) ?: return   // memakai perangkat dan mode yang dipilih
-        running = true
-        Thread {
-            val buf = ShortArray(1024)
-            runCatching { h.record.startRecording() }
-            while (running) {
-                val n = h.record.read(buf, 0, buf.size)
-                if (n > 0) { var p = 0; for (i in 0 until n) { val v = abs(buf[i].toInt()); if (v > p) p = v }; onLevel(p / 32768f) }
-                else if (n < 0) break
-            }
-            runCatching { h.record.stop() }; h.release()
-        }.start()
-    }
-    fun stop() { running = false }
-}
-
 @Composable
 fun AudioScreen(vm: AudioViewModel = viewModel()) {
     val ctx = LocalContext.current
@@ -89,15 +69,10 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
 
     var hasMic by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasMic = it }
-    var monitorLevel by remember { mutableFloatStateOf(0f) }
     var testing by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf("") }
     // Meter dibuka ulang bila perangkat/mode berubah; dijeda saat tes suara agar mic tidak dipakai dua kali.
-    DisposableEffect(hasMic, busy, testing, s.micDevice, s.micMode, s.echoCancel, s.noiseSuppress) {
-        val m = MicMonitor(ctx, s) { monitorLevel = it }
-        if (hasMic && !busy && !testing) m.start()
-        onDispose { m.stop() }
-    }
+    val monitorLevel = rememberMicLevel(s, hasMic && !busy && !testing)
     // Saat siaran level sudah memuat volume/mute; saat monitor, tampilkan perkiraan dengan pengaturan saat ini.
     val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
 
