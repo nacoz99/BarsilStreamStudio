@@ -48,6 +48,8 @@
             android:foregroundServiceType="dataSync"/>
         <service android:name=".service.SoundboardOverlayService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".service.RemoteService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".service.OverlayModeService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

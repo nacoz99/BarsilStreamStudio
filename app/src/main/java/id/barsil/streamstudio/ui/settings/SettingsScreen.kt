@@ -83,6 +83,8 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 style = MaterialTheme.typography.bodySmall)
         } else id.barsil.streamstudio.ui.studio.OverlayModeCard(streaming)
 
+        RemoteCard()
+
         DockPanel(tr("Bahasa & ukuran tampilan", "Language & display size")) {
             val activity = LocalContext.current as? Activity
             var scale by remember { mutableFloatStateOf(UiPrefs.scale) }

@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Barsil Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Barsil Remote</title>
+<style>
+body{margin:0;background:#0b0f19;color:#e8ecf4;font:15px -apple-system,sans-serif;padding:env(safe-area-inset-top) 12px 24px}
+button{font:inherit;font-weight:600;color:inherit;border:0;border-radius:10px;background:#1b2234;padding:12px;touch-action:manipulation}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.pad{min-height:64px;background:#263a66;overflow:hidden;overflow-wrap:anywhere}
+.on{background:#0ea5a0}.off{opacity:.55}.wide{width:100%}.red{background:#c62f3a}
+#top{display:flex;justify-content:space-between;padding:14px 2px;font-weight:700}
+input{font-size:24px;letter-spacing:6px;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #334;background:#141a29;color:#fff;margin:10px 0}
+#msg{color:#ff8a8a;min-height:20px}
+</style>
+<div id="login" hidden><h3 id="pinl"></h3><input id="pin" inputmode="numeric" maxlength="6"><button class="wide" id="go">OK</button></div>
+<div id="msg"></div>
+<div id="app" hidden>
+  <div id="top"><span id="st"></span><span id="vw"></span></div>
+  <div class="grid" id="audio"></div>
+  <div class="grid" id="scenes"></div>
+  <div class="grid" id="pads"></div>
+  <button class="wide" id="stopall"></button><p></p>
+  <button class="wide red" id="stopstream" hidden></button>
+</div>
+<script>
+const W = __WORDS__, $ = id => document.getElementById(id);
+let pin = localStorage.getItem('pin') || '', timer, drawn = '', busy = false;
+$('pinl').textContent = W.pin; $('stopall').textContent = W.stopall; $('stopstream').textContent = W.stop;
+function login(text) { pin = ''; $('app').hidden = true; $('login').hidden = false; $('msg').textContent = text || ''; }
+async function call(path, method) {
+  if (!pin || busy) return;
+  busy = true;
+  try {
+    const r = await fetch(path, {method: method || 'GET', headers: {'X-Pin': pin}});
+    if (r.status === 401) login(W.bad);
+    else if (r.status === 429) login(W.wait);
+    else { draw(await r.json()); localStorage.setItem('pin', pin); }
+  } catch (e) { $('msg').textContent = W.lost; }
+  busy = false;
+}
+const cmd = (d, id) => { busy = false; call('/cmd?do=' + d + '&id=' + encodeURIComponent(id || ''), 'POST'); };
+function buttons(box, list) {
+  $(box).replaceChildren(...list.map(x => { const b = document.createElement('button'); b.textContent = x.name; b.className = x.cls; b.onclick = x.tap; return b; }));
+}
+function draw(s) {
+  $('login').hidden = true; $('app').hidden = false; $('msg').textContent = '';
+  const t = s.seconds, two = n => String(n).padStart(2, '0');
+  $('st').textContent = s.status + (s.busy ? ' ' + two(t / 3600 | 0) + ':' + two((t % 3600) / 60 | 0) + ':' + two(t % 60) : '');
+  $('vw').textContent = s.viewers >= 0 ? s.viewers + ' ' + W.viewers : '';
+  $('stopstream').hidden = !s.busy;
+  const key = JSON.stringify([s.pads, s.scenes, s.mic, s.phone, s.alert]);
+  if (key === drawn) return;
+  drawn = key;
+  const sw = (name, on, d) => ({name, cls: on ? 'on' : 'off', tap: () => cmd(d)});
+  buttons('audio', [sw('Mic', s.mic, 'mic'), sw(W.phone, s.phone, 'phone'), sw('Alert', s.alert, 'alert')]);
+  buttons('scenes', s.scenes.map(x => ({name: x.name, cls: x.on ? 'on' : '', tap: () => cmd('scene', x.id)})));
+  buttons('pads', s.pads.map(x => ({name: x.name, cls: 'pad' + (x.on ? ' on' : ''), tap: () => cmd('pad', x.id)})));
+}
+$('go').onclick = () => { pin = $('pin').value.trim(); busy = false; call('/state'); };
+$('stopall').onclick = () => cmd('stopall');
+$('stopstream').onclick = () => { if (confirm(W.stopq)) cmd('stopstream'); };
+if (pin) call('/state'); else login();
+setInterval(() => call('/state'), 1500);
+</script>
