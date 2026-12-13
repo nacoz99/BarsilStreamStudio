@@ -32,7 +32,8 @@ fun PreviewWidgetHost() {
     val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
     val stream by StreamStateHolder.state.collectAsState()
     // Saat siaran, widget dijalankan oleh layanan siaran; yang di sini ditutup agar suaranya tidak dobel.
-    val busy = stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
+    val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
+    val busy = overlayOn || stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
 
     val portrait = cfg?.portrait == true
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }

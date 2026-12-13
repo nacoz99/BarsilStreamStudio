@@ -171,6 +171,8 @@ fun StudioScreen() {
         if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
         if (dockOpen) StudioDock(onClose = { dockOpen = false })
 
+        OverlayModeCard(busy)
+
         (localError ?: state.message)?.let { note ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
