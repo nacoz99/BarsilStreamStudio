@@ -376,11 +376,11 @@ class StreamService : Service(), ConnectChecker {
             when (src.type) {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
                     val bmp = if (src.uri.isEmpty()) null else cachedBitmap(src.uri)
-                    if (bmp != null) ImageObjectFilterRender().also {
+                    if (bmp != null) GuardedImageFilter().also {
                         attach(it); it.setImage(bmp); place(it, src)
                     }
                 }
-                SourceType.TEXT -> if (src.text.isNotBlank()) TextObjectFilterRender().also {
+                SourceType.TEXT -> if (src.text.isNotBlank()) GuardedTextFilter().also {
                     attach(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
                 }
                 SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
@@ -396,7 +396,7 @@ class StreamService : Service(), ConnectChecker {
                         f.setLook(WebcamLook(keyBlack = true))
                         return@let
                     }
-                    val filter = ImageObjectFilterRender()
+                    val filter = GuardedImageFilter()
                     attach(filter); place(filter, src)
                     // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
                     val small = minOf(1f, 720f / maxOf(ww, wh))

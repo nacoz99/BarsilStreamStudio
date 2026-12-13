@@ -36,7 +36,7 @@ class SceneTransition(
         }
         if (bitmap == null) { swap(); return }
 
-        val cover = ImageObjectFilterRender()
+        val cover = GuardedImageFilter()
         cover.setImage(bitmap)
         cover.setScale(100f, 100f)
         cover.setPosition(0f, 0f)

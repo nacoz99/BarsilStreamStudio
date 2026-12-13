@@ -12,6 +12,8 @@ import id.barsil.streamstudio.R
  * hanya gambar kamera yang berubah, bukan overlay di atasnya.
  */
 class CameraColorFilterRender : BaseObjectFilterRender() {
+    override fun draw() { try { super.draw() } catch (e: RuntimeException) { GlGuard.swallow(e) } }
+
     private var prog = -1
     private var uLut = -1; private var uBright = -1; private var uContrast = -1
     private var uSat = -1; private var uWarm = -1; private var uLutAmt = -1

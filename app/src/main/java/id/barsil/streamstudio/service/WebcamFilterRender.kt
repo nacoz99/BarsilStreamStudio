@@ -32,6 +32,8 @@ data class WebcamLook(
  * koreksi warna, LUT, rotasi, dan cermin. Teksturnya berasal dari SurfaceTexture yang diisi webcam.
  */
 class WebcamFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : BaseObjectFilterRender() {
+    override fun draw() { try { super.draw() } catch (e: RuntimeException) { GlGuard.swallow(e) } }
+
     private var tex: SurfaceTexture? = null
     private var prog = -1
     private var uKey = -1

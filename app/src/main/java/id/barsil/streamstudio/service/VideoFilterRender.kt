@@ -21,6 +21,8 @@ data class VideoLook(
 
 /** Layer video di kanvas siaran dengan chroma key. Teksturnya diisi MediaPlayer lewat SurfaceTexture. */
 class VideoFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : BaseObjectFilterRender() {
+    override fun draw() { try { super.draw() } catch (e: RuntimeException) { GlGuard.swallow(e) } }
+
     private var tex: SurfaceTexture? = null
     private var prog = -1
     private var uTexM = -1; private var uFit = -1; private var uKey = -1; private var uKeyOn = -1
