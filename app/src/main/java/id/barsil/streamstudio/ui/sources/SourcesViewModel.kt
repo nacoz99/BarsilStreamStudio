@@ -25,6 +25,11 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         if (old != null && old != s) remember(scene, "upd:${s.id}")   // geser/cubit/slider beruntun = satu langkah
         return viewModelScope.launch { repo.updateSource(scene, s) }
     }
+    fun copy(from: String, id: String, targets: Set<String>, move: Boolean): Job {
+        targets.forEach { remember(it) }   // Undo di scene tujuan menghapus salinannya
+        if (move) remember(from)
+        return viewModelScope.launch { repo.copySource(from, id, targets, move) }
+    }
     fun delete(scene: String, id: String): Job {
         remember(scene)
         return viewModelScope.launch { repo.deleteSource(scene, id) }

@@ -176,6 +176,24 @@ class SceneRepository(private val ctx: Context) {
         sc.copy(sources = sc.sources + Source(newId(), type, name, uri = uri, x = d[0], y = d[1], w = d[2], h = d[3],
             text = if (type == SourceType.TEXT) "Teks baru" else ""))
     }
+    /**
+     * Salin sebuah source ke scene lain (posisi, ukuran, dan pengaturannya ikut), di layer paling atas.
+     * [move] = hapus juga dari scene asal.
+     */
+    suspend fun copySource(fromId: String, sourceId: String, targets: Set<String>, move: Boolean) = mutate { s ->
+        val src = s.scenes.firstOrNull { it.id == fromId }?.sources?.firstOrNull { it.id == sourceId }
+        if (src == null || targets.isEmpty()) s else s.copy(scenes = s.scenes.map { sc ->
+            when {
+                sc.id in targets && sc.id != fromId -> {
+                    var name = src.name; var i = 2
+                    while (sc.sources.any { it.name == name }) { name = "${src.name} $i"; i++ }
+                    sc.copy(sources = sc.sources + src.copy(id = newId(), name = name))
+                }
+                sc.id == fromId && move -> sc.copy(sources = sc.sources.filter { it.id != sourceId })
+                else -> sc
+            }
+        })
+    }
     suspend fun updateSource(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
         sc.copy(sources = sc.sources.map { if (it.id == src.id) src else it }) }
     suspend fun deleteSource(sceneId: String, id: String) = mutateScene(sceneId) { sc ->

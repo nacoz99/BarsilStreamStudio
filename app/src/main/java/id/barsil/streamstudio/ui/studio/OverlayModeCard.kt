@@ -100,6 +100,8 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
                 .firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
             if (open != null) ctx.startActivity(open) else note = "Buka TikTok secara manual."
         }, Modifier.fillMaxWidth()) { Text("Buka TikTok") }
+        if (on) Text("Overlay disembunyikan selama BARSIL terbuka, dan muncul saat Anda pindah ke game.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 

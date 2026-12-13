@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.sources
 
+import android.widget.Toast
 import id.barsil.streamstudio.ui.LocalBarInset
 
 import android.content.Intent
@@ -81,6 +82,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
     // Tinggi pratinjau (dp), berubah mengikuti gulir daftar source.
     var previewDp by rememberSaveable { mutableFloatStateOf(300f) }
     var addDialog by remember { mutableStateOf(false) }
+    var copyFor by remember { mutableStateOf<Source?>(null) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
@@ -241,6 +243,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             if (!streamBusy && scene.mainSource()?.type == SourceType.SCREEN) ScreenShotButton(portrait)
             picked?.let { p ->
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
+                OutlinedButton({ copyFor = p }) { Text("SALIN") }
             }
             picked?.takeIf { !it.locked }?.let { p ->
                 val cx = (1f - p.w.coerceIn(0.05f, p.maxSize)) / 2
@@ -302,6 +305,8 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                 Text("Urutan layer", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                                 SmallIcon(Icons.Default.ArrowUpward, "Naik", idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
                                 SmallIcon(Icons.Default.ArrowDownward, "Turun", idx > 0) { vm.move(scene.id, src.id, -1) }
+                                Spacer(Modifier.weight(1f))
+                                TextButton({ copyFor = src }) { Text("SALIN KE SCENE LAIN") }
                             }
                         }
                     }
@@ -309,6 +314,15 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             }
         }
     }
+    }
+
+    copyFor?.let { src ->
+        CopySourceDialog(src, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
+            vm.copy(scene.id, src.id, targets, move)
+            val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
+            Toast.makeText(ctx, "${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", Toast.LENGTH_SHORT).show()
+            copyFor = null
+        }
     }
 
     if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Elemen Dasar") },
@@ -636,4 +650,41 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
     if (o.lut.isNotEmpty()) fs("Kekuatan LUT", o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
     Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+}
+
+/** Pilih scene tujuan untuk menyalin atau memindahkan sebuah source. */
+@Composable
+private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    var move by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Salin ${src.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (others.isEmpty()) Text("Belum ada scene lain. Buat dulu di tab Scenes.")
+                else {
+                    Text("Pilih scene tujuan:", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    others.forEach { sc ->
+                        val on = sc.id in chosen
+                        Row(Modifier.fillMaxWidth().clickable { chosen = if (on) chosen - sc.id else chosen + sc.id },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, { chosen = if (it) chosen + sc.id else chosen - sc.id })
+                            Text(sc.name)
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth().clickable { move = !move }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(move, { move = it })
+                        Text("Pindahkan (hapus dari scene ini)")
+                    }
+                    if (src.type in MAIN_VIDEO_TYPES)
+                        Text("Ini sumber video utama. Di scene tujuan, sumber ini yang akan dipakai sebagai latar.",
+                            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            if (others.isNotEmpty()) TextButton({ onDone(chosen, move) }, enabled = chosen.isNotEmpty()) {
+                Text(if (move) "PINDAHKAN" else "SALIN") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("BATAL") } })
 }

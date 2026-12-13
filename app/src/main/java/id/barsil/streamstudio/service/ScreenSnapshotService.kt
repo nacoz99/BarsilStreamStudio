@@ -30,7 +30,9 @@ object ScreenSnapshot {
     val capturing = MutableStateFlow(false)
     /** Diisi MainActivity: true selama aplikasi ini terlihat. */
     var appVisible = true
-        set(value) { field = value; if (value) onReturn?.invoke() }
+        set(value) { field = value; visible.value = value; if (value) onReturn?.invoke() }
+    /** Sama dengan [appVisible], tapi bisa diamati. */
+    val visible = MutableStateFlow(true)
     internal var onReturn: (() -> Unit)? = null
 }
 

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
@@ -64,6 +65,8 @@ class OverlayModeService : Service() {
             repo.state.map { s -> s.scenes.first { it.id == s.activeId }.sources.filter { it.visible } }
                 .distinctUntilChanged().collect { overlay.set(it) }
         }
+        // Disembunyikan selagi BARSIL dibuka supaya tidak menutupi menu; muncul lagi di atas game.
+        scope.launch { ScreenSnapshot.visible.collect { box.visibility = if (it) View.GONE else View.VISIBLE } }
     }
 
     override fun onDestroy() {
