@@ -124,6 +124,12 @@ fun StudioScreen() {
     val levelInt by AudioLevels.internal.collectAsState()
     val levelAlert by AudioLevels.alert.collectAsState()
 
+    // Dua mode dipisah supaya pengguna tidak salah tekan.
+    val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
+    var withKey by remember { mutableStateOf(modePrefs.getBoolean("withKey", true)) }
+    val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
+    fun pickMode(key: Boolean) { withKey = key; localError = null; modePrefs.edit().putBoolean("withKey", key).apply() }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Studio") {
@@ -132,6 +138,12 @@ fun StudioScreen() {
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(withKey, { pickMode(true) }, { Text("Pakai stream key") }, Modifier.weight(1f), enabled = !overlayOn && !busy)
+            FilterChip(!withKey, { pickMode(false) }, { Text("Tanpa stream key") }, Modifier.weight(1f), enabled = !overlayOn && !busy)
+        }
+        if (overlayOn || busy) Text(if (busy) "Hentikan siaran untuk ganti mode." else "Matikan overlay untuk ganti mode.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             MiniStat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
         }
@@ -144,43 +156,43 @@ fun StudioScreen() {
             } }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ soundOpen = !soundOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                    contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
-                Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+        if (withKey) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ soundOpen = !soundOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
+                        contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
+                    Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+                }
+                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
+                             else ButtonDefaults.buttonColors()) {
+                    Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
+                }
+                Button({ dockOpen = !dockOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
+                        contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
+                    Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
+                }
             }
-            Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
-                shape = RoundedCornerShape(10.dp),
-                colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
-                         else ButtonDefaults.buttonColors()) {
-                Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
-            }
-            Button({ dockOpen = !dockOpen }, Modifier.size(52.dp), shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                    contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
-                Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
-            }
-        }
-        if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
-        if (dockOpen) StudioDock(onClose = { dockOpen = false })
+            if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
+            if (dockOpen) StudioDock(onClose = { dockOpen = false })
+        } else OverlayModeCard(busy)
 
-        OverlayModeCard(busy)
-
-        (localError ?: state.message)?.let { note ->
+        (localError ?: state.message)?.takeIf { withKey }?.let { note ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
                 Text(note, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        layout.order.filter { it !in layout.hidden }.forEach { part ->
+        layout.order.filter { it !in layout.hidden && (withKey || it == StudioPart.SCENE) }.forEach { part ->
             key(part) {
                 when (part) {
                     StudioPart.SESSION -> SessionPanel(now)
