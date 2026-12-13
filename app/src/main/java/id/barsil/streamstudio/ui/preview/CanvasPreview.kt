@@ -1,8 +1,8 @@
 package id.barsil.streamstudio.ui.preview
 
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.clickable
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import androidx.compose.ui.text.style.TextAlign
@@ -83,11 +83,17 @@ fun CanvasPreview(
     // Sakelar pratinjau: kalau mati, kamera dan gambar tidak diproses di layar, live maupun tidak.
     val prefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
     var previewOff by remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
+    fun setPreviewOff(off: Boolean) { previewOff = off; prefs.edit().putBoolean("previewOff", off).apply() }
     if (previewOff) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Pratinjau dimatikan", color = BarsilColors.Muted)
-            TextButton({ previewOff = false; prefs.edit().putBoolean("previewOff", false).apply() }) { Text("TAMPILKAN") }
+        // Tombol mata tetap di tempat yang sama seperti saat pratinjau menyala.
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                Text("Pratinjau dimatikan", Modifier.fillMaxWidth().padding(end = 48.dp).clip(RoundedCornerShape(10.dp))
+                    .background(BarsilColors.Panel).padding(vertical = 28.dp),
+                    color = BarsilColors.Muted, textAlign = TextAlign.Center)
+                if (portrait) PreviewToggle(false, Modifier.align(Alignment.TopEnd)) { setPreviewOff(false) }
+            }
+            if (!portrait) PreviewToggle(false, Modifier) { setPreviewOff(false) }
         }
         return
     }
@@ -131,7 +137,6 @@ fun CanvasPreview(
         phase = 0
     }
 
-    fun hidePreview() { previewOff = true; prefs.edit().putBoolean("previewOff", true).apply() }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         BoxWithConstraints(
@@ -200,19 +205,20 @@ fun CanvasPreview(
                 .background(if (transition == TransitionType.FLASH) Color.White else Color.Black))
         }
         // Kanvas potret menyisakan ruang di kiri-kanan, jadi tombolnya ditaruh di samping pratinjau.
-        if (portrait) PreviewOffButton(Modifier.align(Alignment.TopEnd), ::hidePreview)
+        if (portrait) PreviewToggle(true, Modifier.align(Alignment.TopEnd)) { setPreviewOff(true) }
     }
     // Kanvas lanskap memenuhi lebar layar, jadi tombolnya di bawah pratinjau.
-    if (!portrait) PreviewOffButton(Modifier, ::hidePreview)
+    if (!portrait) PreviewToggle(true, Modifier) { setPreviewOff(true) }
     }
 }
 
+/** Mata terbuka = pratinjau tampil, mata dicoret = pratinjau mati. */
 @Composable
-private fun PreviewOffButton(modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.VisibilityOff, "Matikan pratinjau", Modifier.size(22.dp), tint = BarsilColors.Muted)
-        Text("Matikan", color = BarsilColors.Muted, fontSize = 9.sp, maxLines = 1, softWrap = false)
+private fun PreviewToggle(on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    IconButton(onClick, modifier.size(40.dp)) {
+        Icon(if (on) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+            if (on) "Matikan pratinjau" else "Tampilkan pratinjau", Modifier.size(24.dp),
+            tint = if (on) BarsilColors.Cyan else BarsilColors.Muted)
     }
 
 @Composable
