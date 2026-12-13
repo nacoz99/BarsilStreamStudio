@@ -128,10 +128,13 @@ class StreamService : Service(), ConnectChecker {
         if (usb != null && !hasUsbCamera()) {
             shutdown(tr("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi.", "USB webcam not detected. Plug it in with an OTG cable, then start the stream again.")); return
         }
-        if (usb != null) {
-            // Webcam hanya boleh dipakai satu pihak: tandai sibuk dulu supaya pratinjau melepasnya.
-            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menyiapkan webcam…", "Preparing webcam…")))
-            delay(1200)
+        if (usb != null || hasPhoneCam) {
+            // Webcam dan kamera HP hanya boleh dipakai satu pihak. Pratinjau di layar (CameraX) memegang kamera HP
+            // sampai ia sempat melepasnya; kalau mesin siaran membuka kamera lebih dulu, kamera putus dan frame gagal.
+            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING,
+                message = if (usb != null) tr("Menyiapkan webcam…", "Preparing webcam…") else tr("Menyiapkan kamera…", "Preparing camera…"),
+                recordOnly = recordMode))
+            delay(if (usb != null) 1200 else 900)
         }
         ScreenSnapshotService.stop(applicationContext)   // Android hanya mengizinkan satu perekaman layar
         val audioRepo = AudioRepository(applicationContext)

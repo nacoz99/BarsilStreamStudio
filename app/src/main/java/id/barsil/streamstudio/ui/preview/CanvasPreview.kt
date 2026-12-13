@@ -280,8 +280,10 @@ private fun CameraLayer(view: PreviewView, src: Source) {
     DisposableEffect(front, owner) {
         val future = ProcessCameraProvider.getInstance(ctx)
         var provider: ProcessCameraProvider? = null
+        var disposed = false   // pratinjau bisa sudah ditutup sebelum kamera selesai disiapkan: jangan pasang kamera lagi
         future.addListener({
             runCatching {
+                if (disposed) return@runCatching
                 provider = future.get()
                 val pv = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
                 provider?.unbindAll()
@@ -289,7 +291,7 @@ private fun CameraLayer(view: PreviewView, src: Source) {
                     if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, pv)
             }
         }, ContextCompat.getMainExecutor(ctx))
-        onDispose { runCatching { provider?.unbindAll() } }
+        onDispose { disposed = true; runCatching { provider?.unbindAll() } }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
 }
