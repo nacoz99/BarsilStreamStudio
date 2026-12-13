@@ -83,6 +83,8 @@ import kotlinx.coroutines.withContext
 fun CanvasPreview(
     scene: Scene, portrait: Boolean, busy: Boolean,
     interactive: Boolean = false, selectedId: String? = null,
+    // Tidak null = mode pilih: ketuk menandai layer, tidak menggeser.
+    marked: Set<String>? = null,
     onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {},
     onTap: (String) -> Unit = onSelect,
     transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0,
@@ -179,9 +181,9 @@ fun CanvasPreview(
             }
             // Kotak geser/ubah ukuran untuk kamera HP dan layar HP (gambarnya sudah digambar di atas).
             if (interactive && main != null && (main.type in CAMERA_TYPES || main.type == SourceType.SCREEN)) key(main.id) {
-                OverlayBox(main.copy(opacity = 1f), cw, ch, true, selected = main.id == selectedId, onSelect,
+                OverlayBox(main.copy(opacity = 1f), cw, ch, true, selected = marked?.contains(main.id) ?: (main.id == selectedId), onSelect,
                     { onUpdate(it.copy(opacity = main.opacity)) }, portrait = portrait, onTap = onTap, baked = true,
-                    cropping = main.id == cropId, onGuide = { v, h -> guide = v to h })
+                    cropping = main.id == cropId, onGuide = { v, h -> guide = v to h }, selecting = marked != null)
             }
             // ---- overlay sesuai urutan layer ----
             val liveUsbId = scene.usbSource()?.id
@@ -189,13 +191,22 @@ fun CanvasPreview(
                 key(s.id) {
                     // Webcam: 1 = tampil langsung, 2 = perlu izin kamera, 3 = dimatikan saat siaran, 0 = bukan webcam yang dipakai.
                     val usbMode = if (s.type != SourceType.CAMERA_USB || s.id != liveUsbId) 0 else if (busy) 3 else if (!hasCam) 2 else 1
-                    OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
+                    OverlayBox(s, cw, ch, interactive, selected = marked?.contains(s.id) ?: (s.id == selectedId), onSelect, onUpdate,
                         // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
                         showWidget = !busy, portrait = portrait, onTap = onTap, baked = live != null,
                         usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) },
-                        cropping = s.id == cropId, onGuide = { v, h -> guide = v to h })
+                        cropping = s.id == cropId, onGuide = { v, h -> guide = v to h }, selecting = marked != null)
                 }
             }
+            // Nama layer yang diketuk atau diseret, di bagian atas pratinjau.
+            val names = if (!interactive) "" else scene.sources.filter { marked?.contains(it.id) ?: (it.id == selectedId) }
+                .joinToString { it.name }
+            if (names.isNotEmpty()) Text(if (marked != null) "${marked.size}: $names" else names,
+                Modifier.align(Alignment.TopCenter).zIndex(3f).padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // Garis bantu saat elemen yang diseret pas di tengah.
             if (guide.first) Box(Modifier.align(Alignment.Center).zIndex(2f).width(1.5.dp).fillMaxHeight().background(GUIDE_COLOR))
             if (guide.second) Box(Modifier.align(Alignment.Center).zIndex(2f).height(1.5.dp).fillMaxWidth().background(GUIDE_COLOR))
@@ -326,7 +337,7 @@ private fun OverlayBox(
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
     showWidget: Boolean = false, portrait: Boolean = false, onTap: (String) -> Unit = {},
     usbMode: Int = 0, onAskCam: () -> Unit = {}, baked: Boolean = false,
-    cropping: Boolean = false, onGuide: (Boolean, Boolean) -> Unit = { _, _ -> }
+    cropping: Boolean = false, onGuide: (Boolean, Boolean) -> Unit = { _, _ -> }, selecting: Boolean = false
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -340,8 +351,10 @@ private fun OverlayBox(
         .offset(cw * cur.x.coerceIn(s.xRange(w)), ch * cur.y.coerceIn(s.yRange(h)))
         .size(cw * w, ch * h)
         .alpha(cur.opacity.coerceIn(0.1f, 1f))
-        .border(2.dp, if (!interactive || !selected || s.locked) Color.Transparent else if (cropping) CROP_COLOR else BarsilColors.Cyan)
-    if (interactive && !s.locked && !cropping) {
+        .border(2.dp, if (!interactive || !selected || (s.locked && !selecting)) Color.Transparent else if (cropping) CROP_COLOR else BarsilColors.Cyan)
+    if (interactive && selecting) {
+        base = base.pointerInput(s.id) { detectTapGestures { onTap(s.id) } }
+    } else if (interactive && !s.locked && !cropping) {
         base = base
             .pointerInput(s.id) { detectTapGestures { onTap(s.id) } }
             // Kunci memakai s (bukan s.id) supaya gestur selalu mengubah nilai terbaru setelah disimpan.

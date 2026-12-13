@@ -77,6 +77,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val ecoPrefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
     val previewOff = remember { mutableStateOf(ecoPrefs.getBoolean("previewOff", false)) }
     var copyFor by remember { mutableStateOf<Source?>(null) }
+    var marks by remember { mutableStateOf<Set<String>?>(null) }   // tidak null = mode pilih
+    var copyMarks by remember { mutableStateOf(false) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
@@ -220,27 +222,39 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             val canvasW = minOf(maxWidth, maxHeight * (16f / 9f))
             Box(if (portrait) Modifier.fillMaxWidth() else Modifier.width(canvasW)) {
                 CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
-                    selectedId = expanded, onSelect = { expanded = it },
-                    onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
+                    selectedId = expanded, onSelect = { expanded = it }, marked = marks,
+                    onTap = { id -> val m = marks
+                        if (m != null) marks = if (id in m) m - id else m + id
+                        else expanded = if (expanded == id) null else id
+                        Unit }, onUpdate = { vm.update(scene.id, it) },
                     portraitHeight = canvasH, offState = previewOff,
                     cropId = cropId)
             }
         }
         // Tombol untuk elemen yang sedang dipilih di kanvas.
         val needShot = !streamBusy && scene.mainSource()?.type == SourceType.SCREEN
-        if (picked != null || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        if (scene.sources.isNotEmpty() || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (needShot) ScreenShotButton(portrait)
-            picked?.takeIf { !it.locked && it.canCrop }?.let { p ->
-                if (cropId == p.id) {
-                    Button({ cropId = null }) { Text(tr("SELESAI CROP", "DONE CROPPING")) }
-                    if (p.isCropped) OutlinedButton({ vm.update(scene.id, p.uncropped()) }) { Text("RESET CROP") }
-                } else OutlinedButton({ cropId = p.id }) { Icon(Icons.Default.Crop, "Crop"); Spacer(Modifier.width(6.dp)); Text("CROP") }
-            }
-            picked?.let { p ->
-                OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
-                OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
-                OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
+            val m = marks
+            if (m != null) {
+                val all = scene.sources.map { it.id }.toSet()
+                Button({ copyMarks = true }, enabled = m.any { it in all }) { Text(tr("SALIN (${m.size})", "COPY (${m.size})")) }
+                OutlinedButton({ marks = if (m.containsAll(all)) emptySet() else all }) { Text(tr("SEMUA", "ALL")) }
+                OutlinedButton({ marks = null }) { Text(tr("BATAL", "CANCEL")) }
+            } else {
+                if (scene.sources.isNotEmpty()) OutlinedButton({ marks = setOfNotNull(expanded); expanded = null; cropId = null }) { Text(tr("PILIH", "SELECT")) }
+                if (needShot) ScreenShotButton(portrait)
+                picked?.takeIf { !it.locked && it.canCrop }?.let { p ->
+                    if (cropId == p.id) {
+                        Button({ cropId = null }) { Text(tr("SELESAI CROP", "DONE CROPPING")) }
+                        if (p.isCropped) OutlinedButton({ vm.update(scene.id, p.uncropped()) }) { Text("RESET CROP") }
+                    } else OutlinedButton({ cropId = p.id }) { Icon(Icons.Default.Crop, "Crop"); Spacer(Modifier.width(6.dp)); Text("CROP") }
+                }
+                picked?.let { p ->
+                    OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
+                    OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
+                    OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -251,6 +265,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         }
     }
 
+    BackHandler(marks != null) { marks = null }
+    LaunchedEffect(scene.id) { marks = null }
     BackHandler(sheet) { sheet = false }
     if (sheet) {
         // Latar gelap: ketuk untuk menutup panel.
@@ -361,11 +377,23 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     }
 
     copyFor?.let { src ->
-        CopySourceDialog(src, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
+        CopySourceDialog(src.name, src.type in MAIN_VIDEO_TYPES, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
             vm.copy(scene.id, src.id, targets, move)
             val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
             Toast.makeText(ctx, tr("${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", "${src.name} ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
             copyFor = null
+        }
+    }
+
+    val chosenLayers = scene.sources.filter { marks?.contains(it.id) == true }
+    if (copyMarks && chosenLayers.isNotEmpty()) {
+        CopySourceDialog(tr("${chosenLayers.size} layer", "${chosenLayers.size} layers"), chosenLayers.any { it.type in MAIN_VIDEO_TYPES },
+            s.scenes.filter { it.id != scene.id }, onDismiss = { copyMarks = false }) { targets, move ->
+            vm.copyMany(scene.id, chosenLayers.map { it.id }.toSet(), targets, move)
+            val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
+            Toast.makeText(ctx, tr("${chosenLayers.size} layer ${if (move) "dipindahkan" else "disalin"} ke $names",
+                "${chosenLayers.size} layers ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
+            copyMarks = false; marks = null
         }
     }
 
@@ -681,10 +709,10 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
 
 /** Pilih scene tujuan untuk menyalin atau memindahkan sebuah source. */
 @Composable
-private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
+private fun CopySourceDialog(label: String, isMain: Boolean, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     var move by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Salin ${src.name}", "Copy ${src.name}")) },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Salin $label", "Copy $label")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (others.isEmpty()) Text(tr("Belum ada scene lain. Buat dulu di tab Scenes.", "No other scene yet. Create one in the Scenes tab."))
@@ -703,7 +731,7 @@ private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> 
                         Checkbox(move, { move = it })
                         Text(tr("Pindahkan (hapus dari scene ini)", "Move (remove from this scene)"))
                     }
-                    if (src.type in MAIN_VIDEO_TYPES)
+                    if (isMain)
                         Text(tr("Ini sumber video utama. Di scene tujuan, sumber ini yang akan dipakai sebagai latar.", "This is the main video source. In the target scene it will be used as the background."),
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }

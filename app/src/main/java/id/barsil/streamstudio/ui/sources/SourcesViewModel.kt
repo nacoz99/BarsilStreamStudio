@@ -30,6 +30,10 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         if (move) remember(from)
         return viewModelScope.launch { repo.copySource(from, id, targets, move) }
     }
+    fun copyMany(from: String, ids: Set<String>, targets: Set<String>, move: Boolean): Job {
+        if (move) remember(from)
+        return viewModelScope.launch { repo.copySources(from, ids, targets, move) }
+    }
     fun delete(scene: String, id: String): Job {
         remember(scene)
         return viewModelScope.launch { repo.deleteSource(scene, id) }

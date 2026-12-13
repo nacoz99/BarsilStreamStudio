@@ -211,6 +211,26 @@ class SceneRepository(private val ctx: Context) {
             }
         })
     }
+    /** Salin atau pindahkan beberapa layer sekaligus; urutan layer dipertahankan. */
+    suspend fun copySources(fromId: String, ids: Set<String>, targets: Set<String>, move: Boolean) = mutate { s ->
+        val picked = s.scenes.firstOrNull { it.id == fromId }?.sources?.filter { it.id in ids }.orEmpty()
+        if (picked.isEmpty() || targets.isEmpty()) s else s.copy(scenes = s.scenes.map { sc ->
+            when {
+                sc.id in targets && sc.id != fromId -> {
+                    var list = sc.sources
+                    picked.forEach { src ->
+                        var name = src.name; var i = 2
+                        while (list.any { it.name == name }) { name = "${src.name} $i"; i++ }
+                        list = list + src.copy(id = newId(), name = name)
+                    }
+                    sc.copy(sources = list)
+                }
+                sc.id == fromId && move -> sc.copy(sources = sc.sources.filter { it.id !in ids })
+                else -> sc
+            }
+        })
+    }
+
     suspend fun updateSource(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
         sc.copy(sources = sc.sources.map { if (it.id == src.id) src else it }) }
     suspend fun deleteSource(sceneId: String, id: String) = mutateScene(sceneId) { sc ->
