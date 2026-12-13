@@ -77,13 +77,21 @@ fun CanvasPreview(
     portraitHeight: Dp = 300.dp
 ) {
     val ctx = LocalContext.current
+    // Sakelar pratinjau: kalau mati, kamera dan gambar tidak diproses di layar, live maupun tidak.
+    val prefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
+    var previewOff by remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
+    if (previewOff) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Pratinjau dimatikan", color = BarsilColors.Muted)
+            TextButton({ previewOff = false; prefs.edit().putBoolean("previewOff", false).apply() }) { Text("TAMPILKAN") }
+        }
+        return
+    }
     var hasCam by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     val main = scene.mainSource()
     val engine by StreamService.previewStream.collectAsState()
-    val prefCtx = LocalContext.current
-    val previewOff = remember(busy) {
-        prefCtx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE).getBoolean("previewOff", false) }
     val live = if (busy) engine else null   // saat siaran: tampilkan hasil siaran langsung dari engine
     // COMPATIBLE (TextureView) supaya frame terakhir bisa dipotret untuk transisi.
     val cameraView = remember {
@@ -128,9 +136,6 @@ fun CanvasPreview(
             val cw = maxWidth; val ch = maxHeight
             // ---- video utama: selalu memenuhi kanvas ----
             when {
-                live != null && previewOff -> Text("Pratinjau dimatikan agar HP tidak panas. Siaran tetap berjalan.",
-                    Modifier.align(Alignment.Center).padding(12.dp), color = BarsilColors.Muted,
-                    style = MaterialTheme.typography.bodySmall)
                 live != null -> LivePreview(live)
                 main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
                 main.type == SourceType.SCREEN -> {

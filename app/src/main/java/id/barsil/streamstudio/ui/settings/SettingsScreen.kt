@@ -78,11 +78,10 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             var previewOff by remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
             Button({
                 s = s.copy(height = 720, fps = 30, videoKbps = 3500)
-                previewOff = true; prefs.edit().putBoolean("previewOff", true).apply()
                 info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
             }, Modifier.fillMaxWidth()) { Text("Pakai mode adem (anti panas)") }
-            SwitchRow("Matikan pratinjau saat live", previewOff, {
-                previewOff = it; prefs.edit().putBoolean("previewOff", it).apply() })
+            SwitchRow("Tampilkan pratinjau", !previewOff, {
+                previewOff = !it; prefs.edit().putBoolean("previewOff", !it).apply() })
             Label("Resolusi")
             Chips(listOf(480, 720, 1080), s.height, { "${it}p" }) { s = s.copy(height = it) }
             Label("FPS")
