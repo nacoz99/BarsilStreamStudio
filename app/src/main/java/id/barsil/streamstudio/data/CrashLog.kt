@@ -22,6 +22,12 @@ object CrashLog {
                 if (now - windowStart > 60_000) { windowStart = now; glitches = 0 }
                 if (++glitches <= 60) return@setDefaultUncaughtExceptionHandler
             }
+            // Server memutus sambungan RTMPS: library jaringan (Ktor) melempar error dari coroutine internalnya.
+            // Itu cukup memutus siaran (lalu disambung ulang oleh layanan siaran), bukan menutup aplikasi.
+            if (t !== android.os.Looper.getMainLooper().thread && isNetworkDrop(e)) {
+                android.util.Log.w("BarsilNet", "Sambungan terputus: " + e.message)
+                return@setDefaultUncaughtExceptionHandler
+            }
             runCatching {
                 file(app).writeText("Thread: ${t.name}\n" + android.util.Log.getStackTraceString(e).take(6000))
             }
@@ -35,6 +41,10 @@ object CrashLog {
     private fun isFrameGlitch(e: Throwable) = e is IllegalStateException &&
         e.message?.contains("Unable to update texture") == true &&
         e.stackTrace.any { it.className.contains("GlStreamInterface") }
+
+    private fun isNetworkDrop(e: Throwable) = generateSequence(e) { it.cause }.take(8).any { x ->
+        x is java.io.IOException && x.stackTrace.any { it.className.startsWith("io.ktor.") }
+    }
 
     fun mark(c: Context, step: String) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("running", true).putString("step", step).apply()
