@@ -59,6 +59,8 @@ fun StudioScreen() {
     var wantScreen by remember { mutableStateOf(true) }
     var wantCamera by remember { mutableStateOf(false) }
     var wantPlayback by remember { mutableStateOf(false) }
+    var wantRecord by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { RecordingStore.load(ctx.applicationContext) }
     val audioRepo = remember { AudioRepository(ctx.applicationContext) }
     val audio by audioRepo.settings.collectAsStateWithLifecycle(initialValue = null)
     val playback by AudioLevels.playback.collectAsState()
@@ -68,8 +70,9 @@ fun StudioScreen() {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     fun start(code: Int, data: android.content.Intent?) {
-        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
-        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera))
+        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING,
+            message = if (wantRecord) tr("Menyiapkan rekaman…", "Preparing the recording…") else tr("Menghubungkan…", "Connecting…")))
+        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera, record = wantRecord))
     }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
@@ -94,8 +97,9 @@ fun StudioScreen() {
     val dur = state.startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
-    fun startClicked() {
+    fun startClicked(record: Boolean = false) {
         localError = null
+        wantRecord = record
         scope.launch {
             val s = SettingsRepository(ctx).settings.first()
             val ss = sceneRepo.state.first()
@@ -103,7 +107,7 @@ fun StudioScreen() {
             val main = sc.mainSource()
             val usb = sc.usbSource()
             when {
-                s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
+                !record && (s.rtmpUrl.isBlank() || s.streamKey.isBlank()) ->
                     localError = tr("Isi URL server dan Stream Key di tab Settings dulu.", "Fill in the server URL and Stream Key in the Settings tab first.")
                 !sc.hasVideo() ->
                     localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")
@@ -147,7 +151,7 @@ fun StudioScreen() {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Studio") {
             IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, tr("Atur tampilan", "Customize layout"), tint = BarsilColors.Muted) }
-            StatusPill(when { live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
+            StatusPill(when { live && state.recordOnly -> "REC"; live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
         if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,7 +185,7 @@ fun StudioScreen() {
                              else ButtonDefaults.buttonColors()) {
                     Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (busy) "STOP STREAM" else "START STREAM", fontWeight = FontWeight.Bold)
+                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold)
                 }
                 Button({ dockOpen = !dockOpen }, Modifier.size(width = 76.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(0.dp),
@@ -194,6 +198,13 @@ fun StudioScreen() {
                     }
                 }
             }
+            // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP: untuk memeriksa hasil sebelum live.
+            if (!busy) OutlinedButton({ startClicked(record = true) }, Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(10.dp)) {
+                Icon(Icons.Default.FiberManualRecord, null, tint = BarsilColors.Live, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("REKAM (TANPA STREAMING)", "RECORD (NO STREAMING)"), fontWeight = FontWeight.SemiBold)
+            }
+            RecordingCard(busy)
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
         } else OverlayModeCard(busy)

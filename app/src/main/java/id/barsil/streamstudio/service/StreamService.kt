@@ -39,7 +39,9 @@ data class StreamState(
     val status: StreamStatus = StreamStatus.OFFLINE,
     val startedAtMs: Long? = null,
     val bitrateKbps: Int? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** true = hanya merekam ke HP (tanpa RTMP). */
+    val recordOnly: Boolean = false
 )
 
 object StreamStateHolder {
@@ -86,12 +88,17 @@ class StreamService : Service(), ConnectChecker {
     private val alertEffect = LevelEffect { AudioLevels.alert.value = it }
     private var audioJob: Job? = null
     private var chatJob: Job? = null
+    // Rekam lokal.
+    private var recordMode = false
+    private var recFile: java.io.File? = null
+    private var recStartMs = 0L
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { shutdown(null); return START_NOT_STICKY }
         val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
+        recordMode = intent?.getBooleanExtra(EXTRA_RECORD, false) == true
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_DATA, Intent::class.java) }
         // Scene kamera juga bisa membawa izin rekam layar (hanya untuk mengambil suara HP/alert).
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -208,8 +215,16 @@ class StreamService : Service(), ConnectChecker {
         }
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)
-        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
-        st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
+        if (recordMode) {
+            val f = RecordingStore.newFile(applicationContext)
+            recFile = f; recStartMs = System.currentTimeMillis()
+            try { st.startRecord(f.absolutePath) { } }
+            catch (e: Exception) { shutdown(tr("Gagal memulai rekaman: ${e.javaClass.simpleName}", "Could not start recording: ${e.javaClass.simpleName}")); return }
+            StreamStateHolder.update(StreamState(StreamStatus.LIVE, recStartMs, message = tr("Merekam$sizeInfo", "Recording$sizeInfo"), recordOnly = true))
+        } else {
+            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
+            st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
+        }
         previewStream.value = st   // layar boleh menempelkan pratinjau
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
@@ -311,7 +326,8 @@ class StreamService : Service(), ConnectChecker {
 
     private fun note(msg: String?) {
         val cur = StreamStateHolder.state.value
-        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
+        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?:
+            if (cur.recordOnly) tr("Merekam$sizeInfo", "Recording$sizeInfo") else tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
     }
 
     /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
@@ -573,7 +589,16 @@ class StreamService : Service(), ConnectChecker {
         TikTokChatHub.release()
     }
 
+    /** Hentikan rekaman dan salin hasilnya ke galeri (berjalan di latar belakang). */
+    private fun finishRecording() {
+        val f = recFile ?: return
+        recFile = null
+        stream?.let { if (it.isRecording) runCatching { it.stopRecord() } }
+        RecordingStore.publish(applicationContext, f, System.currentTimeMillis() - recStartMs)
+    }
+
     private fun shutdown(error: String?) {
+        finishRecording()
         LiveSession.finish()
         stopChat()
         stopWebcam()
@@ -597,6 +622,7 @@ class StreamService : Service(), ConnectChecker {
     }
 
     override fun onDestroy() {
+        finishRecording()
         LiveSession.finish()
         stopChat()
         stopWebcam()
@@ -610,17 +636,17 @@ class StreamService : Service(), ConnectChecker {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CH, "Streaming", NotificationManager.IMPORTANCE_LOW))
         return NotificationCompat.Builder(this, CH).setContentTitle("BARSIL STREAM STUDIO")
-            .setContentText(tr("Siaran sedang berjalan", "A stream is running")).setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
+            .setContentText(if (recordMode) tr("Sedang merekam", "Recording") else tr("Siaran sedang berjalan", "A stream is running")).setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
     }
 
     companion object {
         /** Engine siaran yang sedang berjalan, dipakai layar untuk menampilkan pratinjau langsung. */
         val previewStream = MutableStateFlow<GenericStream?>(null)
         const val ACTION_STOP = "id.barsil.streamstudio.STOP"
-        private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"; private const val EXTRA_CAMERA = "camera"
+        private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"; private const val EXTRA_CAMERA = "camera"; private const val EXTRA_RECORD = "record"
         /** data = hasil izin rekam layar; null bila tidak diminta atau ditolak. camera = scene memakai kamera. */
-        fun startIntent(c: Context, code: Int, data: Intent?, camera: Boolean) = Intent(c, StreamService::class.java)
-            .putExtra(EXTRA_CODE, code).putExtra(EXTRA_CAMERA, camera).apply { if (data != null) putExtra(EXTRA_DATA, data) }
+        fun startIntent(c: Context, code: Int, data: Intent?, camera: Boolean, record: Boolean = false) = Intent(c, StreamService::class.java)
+            .putExtra(EXTRA_CODE, code).putExtra(EXTRA_CAMERA, camera).putExtra(EXTRA_RECORD, record).apply { if (data != null) putExtra(EXTRA_DATA, data) }
         fun stop(c: Context) { c.startService(Intent(c, StreamService::class.java).setAction(ACTION_STOP)) }
     }
 }
