@@ -8,6 +8,7 @@ class BarsilApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         UiPrefs.load(this)
+        id.barsil.streamstudio.data.AppCache.start(this)
         id.barsil.streamstudio.data.CrashLog.install(this)
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,11 +153,15 @@ internal fun Meter(level: Float) {
     var v by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var last = 0L
-        while (true) withFrameNanos { now ->
-            val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
-            last = now
-            v = if (latest > v) v + (latest - v) * (dt / 0.04f).coerceAtMost(1f)
-                else maxOf(latest, v - dt * 0.6f)   // turun sekitar 36 dB per detik
+        while (true) {
+            // Hening dan batang sudah di nol: berhenti meminta frame sampai ada suara lagi.
+            if (v <= 0f && latest <= 0f) { last = 0L; snapshotFlow { latest }.first { it > 0f } }
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+                last = now
+                v = if (latest > v) v + (latest - v) * (dt / 0.04f).coerceAtMost(1f)
+                    else maxOf(latest, v - dt * 0.6f)   // turun sekitar 36 dB per detik
+            }
         }
     }
     Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {

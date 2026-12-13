@@ -21,6 +21,9 @@ android {
             keyAlias = "androiddebugkey"; keyPassword = "android"
         }
     }
+    // APK yang dipasang pengguna tidak perlu debuggable. Mode debuggable membuat ART mengoptimalkan kode jauh lebih sedikit,
+    // dan itu terasa lambat pada Compose. Tanda tangan tetap sama, jadi pembaruan otomatis tidak terganggu.
+    buildTypes { debug { isDebuggable = false } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -35,6 +38,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.2")
     implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")   // memasang profil baseline Compose agar layar cepat dibuka
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.core:core-ktx:1.13.1")
     // Tahap 2+ (aktifkan saat engine dibuat): CameraX & RTMP

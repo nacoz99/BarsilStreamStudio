@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 
 class SourcesViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = SceneRepository(app)
-    val state: StateFlow<SceneState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val state: StateFlow<SceneState?> = AppCache.scenes
 
     private fun sourcesOf(scene: String): List<Source>? = state.value?.scenes?.firstOrNull { it.id == scene }?.sources
     /** Catat keadaan sekarang ke riwayat Undo sebelum sebuah perubahan dijalankan. */

@@ -19,10 +19,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Rangkuman siaran terakhir (atau yang sedang berjalan). [now] dipakai untuk durasi yang terus bergerak. */
+/** Rangkuman siaran terakhir (atau yang sedang berjalan). Jam detiknya hanya menggerakkan panel ini. */
 @Composable
-fun SessionPanel(now: Long) {
+fun SessionPanel() {
     val ctx = LocalContext.current
+    val now by rememberNowMs()
     LaunchedEffect(Unit) { LiveSession.load(ctx) }
     val stats by LiveSession.stats.collectAsState()
     val s = stats

@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.CircleShape
@@ -92,7 +94,11 @@ fun BarsilApp() {
             // tiap layar memberi ruang kosong di ujung bawah sebesar LocalBarInset supaya item terakhir tidak tertutup.
             val barInset = 82.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             CompositionLocalProvider(LocalBarInset provides barInset) {
-                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding()) {
+                // Pindah tab langsung tanpa animasi. Bawaan NavHost adalah fade 700 ms yang membuat dua layar berat
+                // digambar bersamaan, dan itulah yang terasa patah-patah.
+                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding(),
+                    enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
                     composable("studio") { StudioScreen() }
                     composable("settings") { SettingsScreen(updater) }
                     composable("scenes") { ScenesScreen() }

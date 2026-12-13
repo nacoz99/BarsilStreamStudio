@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = ChatRepository(app)
-    val state: StateFlow<ChatState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val state: StateFlow<ChatState?> = AppCache.chat
 
     /** Mengembalikan pesan error yang mudah dipahami, atau null jika berhasil. */
     fun set(p: ChatPlatform, raw: String): String? {

@@ -49,10 +49,9 @@ fun StudioScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
-    val scenes by sceneRepo.state.collectAsStateWithLifecycle(initialValue = null)
+    val scenes by AppCache.scenes.collectAsStateWithLifecycle()
     val state by StreamStateHolder.state.collectAsState()
-    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val cfg by AppCache.settings.collectAsStateWithLifecycle()
     var layout by remember { mutableStateOf(StudioLayout.load(ctx)) }
     var editLayout by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -62,12 +61,11 @@ fun StudioScreen() {
     var wantRecord by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { RecordingStore.load(ctx.applicationContext) }
     val audioRepo = remember { AudioRepository(ctx.applicationContext) }
-    val audio by audioRepo.settings.collectAsStateWithLifecycle(initialValue = null)
+    val audio by AppCache.audio.collectAsStateWithLifecycle()
     val playback by AudioLevels.playback.collectAsState()
     var replay by remember { mutableIntStateOf(0) }
     var dockOpen by rememberSaveable { mutableStateOf(false) }
     var soundOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     fun start(code: Int, data: android.content.Intent?) {
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING,
@@ -94,7 +92,6 @@ fun StudioScreen() {
 
     val busy = state.status != StreamStatus.OFFLINE && state.status != StreamStatus.ERROR
     val live = state.status == StreamStatus.LIVE
-    val dur = state.startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
     fun startClicked(record: Boolean = false) {
@@ -156,7 +153,7 @@ fun StudioScreen() {
         }
         if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-            MiniStat(tr("Durasi", "Duration"), dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
+            DurationStat(state.startedAtMs, Modifier.weight(1f))
         }
         active?.let { scene ->
             Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
@@ -221,7 +218,7 @@ fun StudioScreen() {
         layout.order.filter { it !in layout.hidden && (withKey || it == StudioPart.SCENE) }.forEach { part ->
             key(part) {
                 when (part) {
-                    StudioPart.SESSION -> SessionPanel(now)
+                    StudioPart.SESSION -> SessionPanel()
                     StudioPart.WIDGETS -> {
                     val widgets by WidgetStatus.state.collectAsState()
                     widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
@@ -310,6 +307,15 @@ private fun Stat(label: String, value: String, modifier: Modifier) =
         Text(label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
+
+@Composable
+/** Durasi siaran: hanya teks ini yang diperbarui tiap detik. */
+@Composable
+private fun DurationStat(startedAtMs: Long?, modifier: Modifier) {
+    val now by rememberNowMs(startedAtMs != null)
+    val d = startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
+    MiniStat(tr("Durasi", "Duration"), d?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", modifier)
+}
 
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier) =

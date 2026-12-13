@@ -28,8 +28,8 @@ object PreviewWidgets {
 fun PreviewWidgetHost() {
     val ctx = LocalContext.current
     val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
-    val scenes by sceneRepo.state.collectAsStateWithLifecycle(initialValue = null)
-    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
+    val scenes by AppCache.scenes.collectAsStateWithLifecycle()
+    val cfg by AppCache.settings.collectAsStateWithLifecycle()
     val stream by StreamStateHolder.state.collectAsState()
     // Saat siaran, widget dijalankan oleh layanan siaran; yang di sini ditutup agar suaranya tidak dobel.
     val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()

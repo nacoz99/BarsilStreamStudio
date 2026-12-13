@@ -9,8 +9,7 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = SettingsRepository(app)
-    val saved: StateFlow<StreamSettings?> = repo.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val saved: StateFlow<StreamSettings?> = AppCache.settings
 
     /** Mengembalikan pesan error yang mudah dipahami, atau null jika berhasil disimpan. */
     fun save(s: StreamSettings): String? {

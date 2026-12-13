@@ -40,7 +40,7 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
     var editing by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var withChat by remember { mutableStateOf(true) }
-    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
+    val cfg by AppCache.settings.collectAsStateWithLifecycle()
 
     var frameChat by remember { mutableStateOf(false) }
     fun openFrame() {

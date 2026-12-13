@@ -81,7 +81,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
     var lutFor by remember { mutableStateOf<Source?>(null) }
-    val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
+    val cfg by AppCache.settings.collectAsStateWithLifecycle()
     val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
     val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 
 class ScenesViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = SceneRepository(app)
-    val state: StateFlow<SceneState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val state: StateFlow<SceneState?> = AppCache.scenes
     fun add(n: String) = viewModelScope.launch { repo.add(n) }
     fun rename(id: String, n: String) = viewModelScope.launch { repo.rename(id, n) }
     fun delete(id: String) = viewModelScope.launch { repo.delete(id) }
