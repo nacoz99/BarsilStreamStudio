@@ -73,6 +73,8 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     var testMsg by remember { mutableStateOf("") }
     // Meter dibuka ulang bila perangkat/mode berubah; dijeda saat tes suara agar mic tidak dipakai dua kali.
     val monitorLevel = rememberMicLevel(s, hasMic && !busy && !testing)
+    val ambient = rememberAmbientLevel(hasMic && !busy && !monitoring)
+    val blocked = rememberMusicBlocked(liveInt, liveAlert, s.internalOn && (monitoring || (busy && playback)))
     // Saat siaran level sudah memuat volume/mute; saat monitor, tampilkan perkiraan dengan pengaturan saat ini.
     val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
 
@@ -89,9 +91,11 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
                 ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
         }, Modifier.fillMaxWidth()) { Text(if (monitoring) tr("BERHENTI PANTAU", "STOP MONITORING") else tr("PANTAU SUARA HP & ALERT", "MONITOR PHONE & ALERT AUDIO")) }
 
-        Channel(tr("Suara HP", "Phone audio"), tr("Game, musik, dan aplikasi lain", "Games, music, and other apps"), if (busy || monitoring) liveInt else 0f, s.internalVolume, s.internalOn,
+        Channel(tr("Suara HP", "Phone audio"), tr("Game, musik, dan aplikasi lain", "Games, music, and other apps"), if (busy || monitoring) liveInt else (ambient * s.internalVolume).coerceIn(0f, 1f), s.internalVolume, s.internalOn,
             onVolume = { s = s.copy(internalVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(internalOn = it)) })
+        if (blocked) Text(tr("Musik terdeteksi diputar, tetapi suaranya tidak terbaca. Sebagian aplikasi pemutar melarang suaranya direkam aplikasi lain, jadi tidak ikut tersiar. Coba pemutar lain atau file musik dari memori HP.", "Music is playing, but its sound cannot be read. Some player apps forbid other apps from recording their audio, so it will not be streamed. Try another player or a music file from the phone storage."),
+            color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
 
         Channel(tr("Alert & widget", "Alerts & widgets"), tr("Donasi dan mediashare", "Donations and mediashare"), if (busy || monitoring) liveAlert else 0f, s.alertVolume, s.alertOn,
             onVolume = { s = s.copy(alertVolume = it) }, onVolumeDone = { vm.save(s) },
