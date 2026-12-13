@@ -67,6 +67,8 @@ fun KoneksiScreen(onOpenDock: () -> Unit, onOpenDonasi: () -> Unit, vm: ChatView
             StatusPill(tr("$active aktif", "$active active"), if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)
         }
 
+        id.barsil.streamstudio.ui.settings.RemoteCard()
+
         DockPanel(tr("Dock Chat", "Chat Dock")) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E2440)), Alignment.Center) {
