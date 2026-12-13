@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import id.barsil.streamstudio.ui.theme.Palette
@@ -48,8 +49,8 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
     val loaded = saved ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     // Tidak di-reset tiap data tersimpan berubah, supaya ketikan yang belum disimpan tidak hilang saat preset kanvas dipilih.
     var s by remember { mutableStateOf(loaded) }
-    LaunchedEffect(loaded.portrait, loaded.canvasWidth, loaded.canvasHeight, loaded.height) {
-        s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight, height = loaded.height)
+    LaunchedEffect(loaded.portrait, loaded.canvasWidth, loaded.canvasHeight) {
+        s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight)
     }
     var info by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current.applicationContext
@@ -141,10 +142,46 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                     info = vm.save(s) ?: tr("Tersimpan.", "Saved.")
                 }) { Text(tr("Saya pakai cooler, aktifkan", "I use a cooler, enable")) } },
                 dismissButton = { TextButton({ askUltra = false }) { Text(tr("Batal", "Cancel")) } })
-            Label(tr("Resolusi", "Resolution"))
-            Chips(listOf(480, 720, 1080), s.height, { "${it}p" }) { s = s.copy(height = it) }
-            Label("FPS")
+            // ---- gaya OBS: Base (Canvas) -> Output (Scaled) -> FPS -> bitrate ----
+            val shortSide = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
+            Label(tr("Kanvas dasar (Base)", "Base (Canvas)"))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                OrientationCard(false, !s.portrait, tr("Lanskap", "Landscape"), "16:9 · " + sizeText(false, shortSide),
+                    Modifier.weight(1f), !streaming) {
+                    s = s.copy(portrait = false, canvasWidth = 0, canvasHeight = 0)
+                    scope.launch { SettingsRepository(ctx).setOrientation(false) }
+                }
+                OrientationCard(true, s.portrait, tr("Potret", "Portrait"), "9:16 · " + sizeText(true, shortSide),
+                    Modifier.weight(1f), !streaming) {
+                    s = s.copy(portrait = true, canvasWidth = 0, canvasHeight = 0)
+                    scope.launch { SettingsRepository(ctx).setOrientation(true) }
+                }
+            }
+            if (streaming) Text(tr("Hentikan siaran untuk mengganti kanvas.", "Stop the stream to change the canvas."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+
+            Label(tr("Resolusi output (Scaled)", "Output (Scaled) Resolution"))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DropdownField(sizeText(s.portrait, shortSide) + "  (${shortSide}p)", Modifier.weight(1f),
+                    leading = { OrientationGlyph(s.portrait, BarsilColors.Cyan) }) { close ->
+                    listOf(1080, 720, 480).forEach { r ->
+                        DropdownMenuItem(text = { Text(sizeText(s.portrait, r) + "  (${r}p)") },
+                            leadingIcon = { OrientationGlyph(s.portrait, if (r == shortSide) BarsilColors.Cyan else BarsilColors.Muted) },
+                            onClick = { s = s.copy(height = r, canvasWidth = 0, canvasHeight = 0); close() })
+                    }
+                }
+                Text(tr("Rasio aspek ", "Aspect ratio ") + (if (s.portrait) "9:16" else "16:9"),
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(tr("Pilihan kanvas dan resolusi hanya mengubah gambar siaran; layar HP tidak ikut berputar.",
+                "Canvas and resolution only change the stream picture; the phone screen does not rotate."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+
+            Label(tr("FPS umum (Common FPS)", "Common FPS values"))
             Chips(listOf(24, 30, 60), s.fps, { "$it" }) { s = s.copy(fps = it) }
+
+            HorizontalDivider(color = BarsilColors.Line)
+            Label(tr("Bitrate video & audio (kbps)", "Video & audio bitrate (kbps)"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(s.videoKbps.toString(), { s = s.copy(videoKbps = it.toIntOrNull() ?: 0) },
                     Modifier.weight(1f), label = { Text("Video kbps") }, singleLine = true,
@@ -153,39 +190,35 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                     Modifier.weight(1f), label = { Text("Audio kbps") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
-            Label(tr("Preset bitrate video", "Video bitrate presets"))
             val suggested = when {
-                s.height >= 1080 && s.fps >= 60 -> 9000
-                s.height >= 1080 -> 6000
-                s.height >= 720 && s.fps >= 60 -> 6000
-                s.height >= 720 -> 4500
-                s.fps >= 60 -> 3000
+                shortSide >= 1080 && s.fps >= 60 -> 9000
+                shortSide >= 1080 -> 6000
+                shortSide >= 720 && s.fps >= 60 -> 6000
+                shortSide >= 720 -> 4500
+                s.fps >= 60 -> 2500
                 else -> 1800
             }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text(tr("◄ Terendah", "◄ Lowest"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                Text(tr("Tertinggi ►", "Highest ►"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(s.videoKbps == suggested, { s = s.copy(videoKbps = suggested) },
-                    { Text(tr("Disarankan ${suggested / 1000f} Mbps", "Recommended ${suggested / 1000f} Mbps")) })
-                FilterChip(s.videoKbps == 6000, { s = s.copy(videoKbps = 6000) }, { Text("6 Mbps") })
-                FilterChip(s.videoKbps == 8000, { s = s.copy(videoKbps = 8000) }, { Text("8 Mbps") })
+                BITRATES.forEach { t ->
+                    FilterChip(s.videoKbps == t.kbps, { s = s.copy(videoKbps = t.kbps) },
+                        { Text((if (t.kbps == suggested) "★ " else "") + mbps(t.kbps)) })
+                }
             }
-            Text(tr("Bitrate lebih tinggi membantu menjaga detail saat scene ramai, tetapi membutuhkan upload yang lebih kuat. Mulai dari preset disarankan; jangan melebihi sekitar 70% kecepatan upload stabil.", "A higher bitrate keeps detail in busy scenes but needs a stronger upload. Start with the recommended preset; stay under about 70% of your stable upload speed."),
+            val tier = BITRATES.lastOrNull { it.kbps <= s.videoKbps } ?: BITRATES.first()
+            val need = (s.videoKbps + s.audioKbps) * 1.3f / 1000f
+            Text((if (BITRATES.any { it.kbps == s.videoKbps }) "" else "≈ ") + tr(tier.id, tier.en) +
+                    " · ★ " + tr("= disarankan untuk ${shortSide}p ${s.fps} FPS", "= recommended for ${shortSide}p ${s.fps} FPS") +
+                    "\n" + tr("Butuh upload stabil ± ", "Needs stable upload ± ") + "%.1f Mbps".format(need) +
+                    tr(". Jangan melebihi sekitar 70% kecepatan upload stabil Anda.", ". Stay under about 70% of your stable upload speed."),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            Label(tr("Bitrate audio", "Audio bitrate"))
+            Chips(listOf(64, 96, 128, 160, 192), s.audioKbps, { "$it kbps" }) { s = s.copy(audioKbps = it) }
 
-            // ---- kanvas & kamera ----
             HorizontalDivider(color = BarsilColors.Line)
-            Label(tr("Kanvas siaran", "Stream canvas"))
-            val shortSide = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
-            val longSide = (shortSide * 16 / 9) and 1.inv()
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                FilterChip(!s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(false) } },
-                    { Text(tr("16:9 Lanskap", "16:9 Landscape")) }, Modifier.weight(1f), enabled = !streaming)
-                FilterChip(s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(true) } },
-                    { Text(tr("9:16 Potret", "9:16 Portrait")) }, Modifier.weight(1f), enabled = !streaming)
-            }
-            Text(tr("Ukuran siaran: ", "Stream size: ") + (if (s.portrait) "${shortSide}×$longSide" else "${longSide}×$shortSide") +
-                    tr(". Pilihan ini hanya mengubah kanvas siaran; layar HP tidak ikut berputar. Resolusi diatur di pilihan Resolusi di atas.", ". This only changes the stream canvas; the phone screen does not rotate. Set the resolution in the Resolution option above.") +
-                    (if (streaming) tr(" Hentikan siaran untuk mengganti kanvas.", " Stop the stream to change the canvas.") else ""),
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             SwitchRow(tr("Putar gambar 180° (kamera)", "Rotate image 180° (camera)"), s.rotate180, { s = s.copy(rotate180 = it) })
             SwitchRow(tr("Cermin kiri-kanan (kamera)", "Mirror left-right (camera)"), s.mirror, { s = s.copy(mirror = it) })
         }
@@ -217,5 +250,63 @@ private fun ThemeSwatch(p: Palette, selected: Boolean, onClick: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(7.dp)).background(p.panel))
         }
         Text(p.label, fontSize = 11.sp, color = if (selected) BarsilColors.Cyan else BarsilColors.Muted)
+    }
+}
+
+private class Tier(val kbps: Int, val id: String, val en: String)
+
+/** Tangga bitrate video dari terendah ke tertinggi. */
+private val BITRATES = listOf(
+    Tier(600, "Terendah", "Lowest"), Tier(1200, "Sangat rendah", "Very low"), Tier(1800, "Rendah", "Low"),
+    Tier(2500, "Cukup", "Fair"), Tier(3500, "Sedang", "Medium"), Tier(4500, "Baik", "Good"),
+    Tier(6000, "Tinggi", "High"), Tier(9000, "Sangat tinggi", "Very high"), Tier(12000, "Tertinggi", "Highest")
+)
+
+private fun mbps(kbps: Int) = if (kbps % 1000 == 0) "${kbps / 1000} Mbps" else "${kbps / 1000f} Mbps"
+
+/** Ukuran siaran (rumus sama dengan StreamService): sisi pendek = resolusi, sisi panjang 16:9 dibulatkan genap. */
+private fun sizeText(portrait: Boolean, short: Int): String {
+    val long = (short * 16 / 9) and 1.inv()
+    return if (portrait) "${short}×$long" else "${long}×$short"
+}
+
+/** Tanda bentuk video: kotak tegak = potret, kotak lebar = lanskap. */
+@Composable
+private fun OrientationGlyph(portrait: Boolean, color: androidx.compose.ui.graphics.Color) {
+    Box(Modifier.size(if (portrait) 14.dp else 24.dp, if (portrait) 24.dp else 14.dp)
+        .border(2.dp, color, RoundedCornerShape(3.dp)))
+}
+
+@Composable
+private fun OrientationCard(portrait: Boolean, selected: Boolean, name: String, sub: String,
+                            modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    val c = if (selected) BarsilColors.Cyan else BarsilColors.Muted
+    Row(modifier.alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(12.dp))
+        .border(if (selected) 2.dp else 1.dp, if (selected) BarsilColors.Cyan else BarsilColors.Line, RoundedCornerShape(12.dp))
+        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { OrientationGlyph(portrait, c) }
+        Column {
+            Text(name, color = c, style = MaterialTheme.typography.titleSmall)
+            Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Kolom pilihan bergaya OBS: kotak bergaris dengan panah, membuka daftar. */
+@Composable
+private fun DropdownField(text: String, modifier: Modifier, leading: @Composable () -> Unit = {},
+                          menu: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
+            .border(1.dp, BarsilColors.Line, RoundedCornerShape(10.dp))
+            .clickable { open = true }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            leading()
+            Text(text, Modifier.weight(1f))
+            Text("▾", color = BarsilColors.Muted)
+        }
+        DropdownMenu(open, { open = false }) { menu { open = false } }
     }
 }
