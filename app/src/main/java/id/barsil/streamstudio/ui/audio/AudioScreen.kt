@@ -36,6 +36,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.AudioSettings
+import id.barsil.streamstudio.data.VoiceFx
 import id.barsil.streamstudio.service.AudioLevels
 import id.barsil.streamstudio.service.MicInput
 import id.barsil.streamstudio.service.MicTest
@@ -85,6 +86,9 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
             onVolume = { s = s.copy(micVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(micMuted = !it)) })
         if (!hasMic && !busy) OutlinedButton({ askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text(tr("Aktifkan meter mikrofon", "Enable the microphone meter")) }
+        VoiceFilterCard(VoiceFx.decode(s.voiceFx), canTest = hasMic && !busy, testing = testing, testMsg = testMsg,
+            onTest = { testing = true; testMsg = ""; MicTest.run(ctx, s, { testMsg = it }, { testing = false }) },
+            onChange = { commit(s.copy(voiceFx = it.encode())) })
 
         if (!busy && hasMic && Build.VERSION.SDK_INT >= 29) OutlinedButton({
             if (monitoring) MonitorService.stop(ctx) else capture.launch(

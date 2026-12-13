@@ -13,6 +13,7 @@ import com.pedro.encoder.input.audio.CustomAudioEffect
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import id.barsil.streamstudio.data.VoiceProcessor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.LinkedBlockingQueue
@@ -35,10 +36,13 @@ object AudioLevels {
 
 /** Menerapkan volume/mute pada PCM 16-bit little-endian dan mengukur level puncak setelahnya. */
 class LevelEffect(private val onLevel: (Float) -> Unit) : CustomAudioEffect() {
+    /** Filter suara (khusus jalur mic), diterapkan sebelum volume. */
+    @Volatile var voice: VoiceProcessor? = null
     @Volatile var gain = 1f
     @Volatile var muted = false
 
     override fun process(pcmBuffer: ByteArray): ByteArray {
+        voice?.process(pcmBuffer)
         val g = if (muted) 0f else gain
         var peak = 0
         var i = 0

@@ -1,6 +1,8 @@
 package id.barsil.streamstudio.service
 
 import id.barsil.streamstudio.data.tr
+import id.barsil.streamstudio.data.VoiceFx
+import id.barsil.streamstudio.data.VoiceProcessor
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
@@ -125,6 +127,18 @@ object MicTest {
         return Take(pcm.copyOf(n), p, rate)
     }
 
+    /** Terapkan filter suara ke rekaman tes; ditambah hening 1 detik supaya ekor gema ikut terdengar. */
+    private fun filtered(t: Take, fx: VoiceFx): Take {
+        if (fx.neutral) return t
+        val tail = if (fx.echo > 0f || fx.reverb > 0f) t.rate else 0
+        val bytes = ByteArray((t.pcm.size + tail) * 2)
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(t.pcm)
+        VoiceProcessor().also { it.configure(t.rate, false); it.fx = fx }.process(bytes)
+        val out = ShortArray(bytes.size / 2)
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out)
+        return Take(out, t.peak, t.rate)
+    }
+
     fun run(ctx: Context, s: AudioSettings, onMessage: (String) -> Unit, onDone: () -> Unit) {
         if (busy) return
         busy = true
@@ -147,6 +161,7 @@ object MicTest {
                         ?.let { if (it.peak >= silent) { take = it; note = tr(" Hanya terekam tanpa peredam: matikan peredam gema dan noise.", " Only records without suppression: turn off echo and noise suppression.") } }
                 }
                 val t = take
+                if (t != null && t.peak >= silent) take = filtered(t, VoiceFx.decode(s.voiceFx))
                 if (t == null || t.peak < silent) {
                     say(tr("Mikrofon tidak mengirim suara (sinyal kosong). Coba mode rekam lain, atau cabut lalu colok lagi mic USB.", "The microphone sends no sound (empty signal). Try another recording mode, or unplug and replug the USB mic."))
                     return@Thread
@@ -155,7 +170,8 @@ object MicTest {
                 var gain = s.micVolume
                 val quiet = t.peak * gain < 3000
                 if (quiet) gain = (16000f / t.peak).coerceAtMost(40f)   // agar hasil tes tetap terdengar
-                for (i in t.pcm.indices) t.pcm[i] = (t.pcm[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
+                val pcm = take!!.pcm   // sudah melewati filter suara; level di atas tetap dari suara asli
+                for (i in pcm.indices) pcm[i] = (pcm[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
                 say(tr("Terekam (level puncak $pct%). Memutar lewat speaker HP…", "Recorded (peak level $pct%). Playing through the phone speaker…"))
                 val rate = t.rate
                 val track = AudioTrack.Builder()
@@ -163,13 +179,13 @@ object MicTest {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                    .setBufferSizeInBytes(t.pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
+                    .setBufferSizeInBytes(pcm.size * 2).setTransferMode(AudioTrack.MODE_STATIC).build()
                 // Saat mic USB terpasang, Android sering mengalihkan keluaran ke perangkat USB; paksa ke speaker HP.
                 ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
                     .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { track.setPreferredDevice(it) }
-                track.write(t.pcm, 0, t.pcm.size)
+                track.write(pcm, 0, pcm.size)
                 track.play()
-                Thread.sleep(t.pcm.size * 1000L / rate + 300)
+                Thread.sleep(pcm.size * 1000L / rate + 300)
                 track.release()
                 say(tr("Selesai. Level puncak $pct%.", "Done. Peak level $pct%.") +
                     (if (quiet) tr(" Sinyal mic pelan: naikkan slider Mikrofon (sampai 200%) atau gain pada mic USB.", " Mic signal is weak: raise the Microphone slider (up to 200%) or the gain on your USB mic.") else "") +

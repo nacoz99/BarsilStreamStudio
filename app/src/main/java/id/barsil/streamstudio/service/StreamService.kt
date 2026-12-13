@@ -83,7 +83,8 @@ class StreamService : Service(), ConnectChecker {
     private val overlayFilters = mutableListOf<com.pedro.encoder.input.gl.render.filters.BaseFilterRender>()
     /** Widget web dipertahankan saat scene diterapkan ulang supaya halaman tidak dimuat dari awal. */
     private val widgets = mutableMapOf<String, WebWidget>()
-    private val micEffect = LevelEffect { AudioLevels.mic.value = it }
+    private val micVoice = VoiceProcessor()
+    private val micEffect = LevelEffect { AudioLevels.mic.value = it }.also { it.voice = micVoice }
     private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
     private val alertEffect = LevelEffect { AudioLevels.alert.value = it }
     private var audioJob: Job? = null
@@ -139,6 +140,7 @@ class StreamService : Service(), ConnectChecker {
         ScreenSnapshotService.stop(applicationContext)   // Android hanya mengizinkan satu perekaman layar
         val audioRepo = AudioRepository(applicationContext)
         val a0 = audioRepo.settings.first()
+        micVoice.configure(a0.sampleRate, a0.stereo)
         applyAudio(a0)
 
         var h = s.height
@@ -292,6 +294,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun applyAudio(a: AudioSettings) {
         micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
+        micVoice.fx = VoiceFx.decode(a.voiceFx)
         internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn
         alertEffect.gain = a.alertVolume; alertEffect.muted = !a.alertOn
         AudioLevels.duckMic = a.duck

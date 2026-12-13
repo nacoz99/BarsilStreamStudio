@@ -21,7 +21,9 @@ data class AudioSettings(
     val micMode: Int = 1,
     /** Bawaan mati: peredam gema/noise milik HP sering membuat suara tipis dan seperti dalam air saat siaran. */
     val echoCancel: Boolean = false, val noiseSuppress: Boolean = false,
-    val sampleRate: Int = 44100, val stereo: Boolean = true
+    val sampleRate: Int = 44100, val stereo: Boolean = true,
+    /** Filter suara mic (VoiceFx.encode()); "" = suara asli. */
+    val voiceFx: String = ""
 )
 
 class AudioRepository(private val ctx: Context) {
@@ -32,19 +34,19 @@ class AudioRepository(private val ctx: Context) {
         val dk = booleanPreferencesKey("dk")
         val md = stringPreferencesKey("mic_dev"); val ms = intPreferencesKey("mic_mode")
         val ae = booleanPreferencesKey("aec"); val ns = booleanPreferencesKey("ns")
-        val sr = intPreferencesKey("rate"); val st = booleanPreferencesKey("stereo")
+        val fx = stringPreferencesKey("voice_fx"); val sr = intPreferencesKey("rate"); val st = booleanPreferencesKey("stereo")
     }
     val settings: Flow<AudioSettings> = ctx.audioStore.data.map {
         val d = AudioSettings()
         AudioSettings(it[K.mv] ?: d.micVolume, it[K.mm] ?: d.micMuted, it[K.io] ?: d.internalOn,
             it[K.iv] ?: d.internalVolume, it[K.ao] ?: d.alertOn, it[K.av] ?: d.alertVolume, it[K.dk] ?: d.duck,
             it[K.md] ?: d.micDevice, it[K.ms] ?: d.micMode, it[K.ae] ?: d.echoCancel, it[K.ns] ?: d.noiseSuppress,
-            it[K.sr] ?: d.sampleRate, it[K.st] ?: d.stereo)
+            it[K.sr] ?: d.sampleRate, it[K.st] ?: d.stereo, it[K.fx] ?: d.voiceFx)
     }
     suspend fun save(s: AudioSettings) = ctx.audioStore.edit {
         it[K.mv] = s.micVolume; it[K.mm] = s.micMuted; it[K.io] = s.internalOn
         it[K.iv] = s.internalVolume; it[K.ao] = s.alertOn; it[K.av] = s.alertVolume; it[K.dk] = s.duck
         it[K.md] = s.micDevice; it[K.ms] = s.micMode; it[K.ae] = s.echoCancel; it[K.ns] = s.noiseSuppress
-        it[K.sr] = s.sampleRate; it[K.st] = s.stereo
+        it[K.sr] = s.sampleRate; it[K.st] = s.stereo; it[K.fx] = s.voiceFx
     }
 }
