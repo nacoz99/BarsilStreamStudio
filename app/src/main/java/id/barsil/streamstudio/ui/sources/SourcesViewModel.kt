@@ -20,6 +20,10 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         remember(scene)
         return viewModelScope.launch { repo.addSource(scene, t, title, uri) }
     }
+    fun addMirror(scene: String, phonePortrait: Boolean, canvasPortrait: Boolean): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.addMirror(scene, phonePortrait, canvasPortrait) }
+    }
     fun update(scene: String, s: Source): Job {
         val old = sourcesOf(scene)?.firstOrNull { it.id == s.id }
         if (old != null && old != s) remember(scene, "upd:${s.id}")   // geser/cubit/slider beruntun = satu langkah

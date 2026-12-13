@@ -79,6 +79,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     var copyFor by remember { mutableStateOf<Source?>(null) }
     var marks by remember { mutableStateOf<Set<String>?>(null) }   // tidak null = mode pilih
     var copyMarks by remember { mutableStateOf(false) }
+    var mirrorDialog by remember { mutableStateOf(false) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
@@ -293,6 +294,10 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                 }
             }
             if (sheetTab == 1) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ sheet = false; mirrorDialog = true }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Cable, null); Spacer(Modifier.width(8.dp))
+                    Text(tr("Mirroring HP lewat kabel (OTG)", "Phone mirroring by cable (OTG)"))
+                }
                 TypeGrid(listOf(
                     SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
                     SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
@@ -396,6 +401,24 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             Toast.makeText(ctx, tr("${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", "${src.name} ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
             copyFor = null
         }
+    }
+
+    if (mirrorDialog) {
+        val hasUsb = scene.sources.any { it.type == SourceType.CAMERA_USB }
+        fun add(phonePortrait: Boolean) { vm.addMirror(scene.id, phonePortrait, portrait); mirrorDialog = false }
+        AlertDialog(onDismissRequest = { mirrorDialog = false },
+            title = { Text(tr("Mirroring HP lewat kabel", "Phone mirroring by cable")) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(tr("Yang dibutuhkan:\n1. Capture card HDMI ke USB.\n2. Adaptor HDMI untuk HP yang ditampilkan (USB-C atau Lightning ke HDMI).\n3. Kabel HDMI dan adaptor OTG.\n\nSambungan: HP sumber → adaptor HDMI → capture card → OTG → HP ini.\n\nTidak semua HP Android bisa mengeluarkan gambar lewat USB-C.",
+                    "You need:\n1. An HDMI to USB capture card.\n2. An HDMI adapter for the source phone (USB-C or Lightning to HDMI).\n3. An HDMI cable and an OTG adapter.\n\nWiring: source phone → HDMI adapter → capture card → OTG → this phone.\n\nNot every Android phone can output video over USB-C."))
+                if (hasUsb) Text(tr("\nScene ini sudah punya sumber USB. Hapus dulu atau pakai scene lain.",
+                    "\nThis scene already has a USB source. Remove it or use another scene."), color = BarsilColors.Live)
+            } },
+            confirmButton = {
+                TextButton({ add(true) }, enabled = !hasUsb) { Text(tr("HP TEGAK", "PORTRAIT PHONE")) }
+                TextButton({ add(false) }, enabled = !hasUsb) { Text(tr("HP MENDATAR", "LANDSCAPE PHONE")) }
+            },
+            dismissButton = { TextButton({ mirrorDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
     }
 
     val chosenLayers = scene.sources.filter { marks?.contains(it.id) == true }

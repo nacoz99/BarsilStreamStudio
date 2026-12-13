@@ -194,6 +194,19 @@ class SceneRepository(private val ctx: Context) {
             text = if (type == SourceType.TEXT) tr("Teks baru", "New text") else ""))
     }
     /**
+     * Layar HP lain lewat capture card HDMI (terbaca sebagai webcam USB, gambarnya 16:9).
+     * HP tegak muncul dengan bidang hitam di kiri-kanan, jadi sisi itu dipotong.
+     */
+    suspend fun addMirror(sceneId: String, phonePortrait: Boolean, canvasPortrait: Boolean) = mutateScene(sceneId) { sc ->
+        val narrow = 81f / 256f   // (9/16) dibagi (16/9)
+        val w = if (phonePortrait && !canvasPortrait) narrow else 1f
+        val h = if (!phonePortrait && canvasPortrait) narrow else 1f
+        val crop = if (phonePortrait) (1f - narrow) / 2f else 0f
+        sc.copy(sources = sc.sources + Source(newId(), SourceType.CAMERA_USB, tr("Mirroring HP", "Phone mirroring"),
+            x = (1f - w) / 2f, y = (1f - h) / 2f, w = w, h = h, cropL = crop, cropR = crop))
+    }
+
+    /**
      * Salin sebuah source ke scene lain (posisi, ukuran, dan pengaturannya ikut), di layer paling atas.
      * [move] = hapus juga dari scene asal.
      */
