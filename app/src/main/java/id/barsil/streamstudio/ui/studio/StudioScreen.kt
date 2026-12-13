@@ -238,6 +238,7 @@ fun StudioScreen() {
                 }
             }
         }
+        StudioTips()   // selalu paling bawah
     }
     if (editLayout) LayoutDialog(layout, { layout = it; it.save(ctx) }) { editLayout = false }
 }
