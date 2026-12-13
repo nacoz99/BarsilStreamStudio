@@ -390,7 +390,9 @@ class StreamService : Service(), ConnectChecker {
                     used += key
                     val filter = ImageObjectFilterRender()
                     attach(filter); place(filter, src)
-                    widgets.getOrPut(key) { WebWidget(this, url, ww, wh, pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it) }
+                    // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
+                    val small = minOf(1f, 720f / maxOf(ww, wh))
+                    widgets.getOrPut(key) { WebWidget(this, url, (ww * small).toInt().coerceAtLeast(2), (wh * small).toInt().coerceAtLeast(2), pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it) }
                 }
                 SourceType.CAMERA_USB -> if (src.id == usbId) {
                     val holder = arrayOfNulls<WebcamFilterRender>(1)

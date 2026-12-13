@@ -91,15 +91,17 @@ class WebWidget(
         }
         report()
         web?.loadUrl(url)
-        // Pratinjau digambar lebih jarang agar menu tidak berat.
-        // Widget yang diam digambar lebih jarang supaya prosesor tidak terus bekerja.
+        // Selagi gambar bergerak (alert, mediashare) digambar sampai sekitar 25x per detik; saat diam jarang.
+        // Jeda tidak pernah lebih pendek dari lama menggambar, supaya thread utama tidak penuh.
         scope.launch {
             var idle = 0
             while (isActive) {
                 val before = changes
+                val start = android.os.SystemClock.uptimeMillis()
                 capture()
+                val cost = android.os.SystemClock.uptimeMillis() - start
                 idle = if (changes != before) 0 else idle + 1
-                delay(if (!tracked) 500L else if (idle < 20) 100L else 300L)
+                delay(if (!tracked) 500L else if (idle < 25) maxOf(40L - cost, cost, 8L) else maxOf(150L, cost))
             }
         }
     }
@@ -145,7 +147,7 @@ class WebWidget(
         runCatching { w.draw(canvas) }.onFailure { page = tr("gagal digambar: ${it.javaClass.simpleName}", "draw failed: ${it.javaClass.simpleName}"); report(); return }
         if (last?.let { work.sameAs(it) } == true) return
         // Potret pertama biasanya kosong, jadi tidak dihitung sebagai perubahan.
-        if (last != null) { changes++; report() }
+        if (last != null) { changes++; if (changes % 25 == 1) report() }
         last?.recycle()
         last = work.copy(Bitmap.Config.ARGB_8888, false)
         onFrame?.invoke(work.copy(Bitmap.Config.ARGB_8888, false))
