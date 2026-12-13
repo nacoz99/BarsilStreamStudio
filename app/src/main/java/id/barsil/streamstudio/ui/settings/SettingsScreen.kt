@@ -57,20 +57,33 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Settings", "Pengaturan siaran")
 
+        // ---- mode siaran: paling atas ----
+        val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
+        var withKey by remember { mutableStateOf(modePrefs.getBoolean("withKey", true)) }
+        val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
+        ModeSelector(withKey, enabled = !overlayOn && !streaming) {
+            withKey = it; modePrefs.edit().putBoolean("withKey", it).apply()
+        }
+        if (overlayOn || streaming) Text(if (streaming) "Hentikan siaran untuk ganti mode." else "Matikan overlay untuk ganti mode.",
+            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        if (withKey) DockPanel("Server siaran") {
+            OutlinedTextField(s.rtmpUrl, { s = s.copy(rtmpUrl = it) }, Modifier.fillMaxWidth(),
+                label = { Text("RTMP Server URL") }, singleLine = true)
+            OutlinedTextField(s.streamKey, { s = s.copy(streamKey = it) }, Modifier.fillMaxWidth(),
+                label = { Text("Stream Key") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation())
+            Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth()) { Text("Simpan server") }
+            info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text("Mulai siaran lewat tombol START STREAM di Studio.", color = BarsilColors.Muted,
+                style = MaterialTheme.typography.bodySmall)
+        } else id.barsil.streamstudio.ui.studio.OverlayModeCard(streaming)
+
         DockPanel("Tema warna") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BarsilColors.palettes.forEach { pal ->
                     ThemeSwatch(pal, BarsilColors.current.id == pal.id) { BarsilColors.select(ctx, pal) }
                 }
             }
-        }
-
-        DockPanel("Server siaran") {
-            OutlinedTextField(s.rtmpUrl, { s = s.copy(rtmpUrl = it) }, Modifier.fillMaxWidth(),
-                label = { Text("RTMP Server URL") }, singleLine = true)
-            OutlinedTextField(s.streamKey, { s = s.copy(streamKey = it) }, Modifier.fillMaxWidth(),
-                label = { Text("Stream Key") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation())
         }
 
         DockPanel("Video & audio") {

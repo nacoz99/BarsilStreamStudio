@@ -126,9 +126,7 @@ fun StudioScreen() {
 
     // Dua mode dipisah supaya pengguna tidak salah tekan.
     val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
-    var withKey by remember { mutableStateOf(modePrefs.getBoolean("withKey", true)) }
-    val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
-    fun pickMode(key: Boolean) { withKey = key; localError = null; modePrefs.edit().putBoolean("withKey", key).apply() }
+    val withKey = modePrefs.getBoolean("withKey", true)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -137,12 +135,6 @@ fun StudioScreen() {
             StatusPill(when { live -> "LIVE"; busy -> "MENGHUBUNGKAN"; else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(withKey, { pickMode(true) }, { Text("Pakai stream key") }, Modifier.weight(1f), enabled = !overlayOn && !busy)
-            FilterChip(!withKey, { pickMode(false) }, { Text("Tanpa stream key") }, Modifier.weight(1f), enabled = !overlayOn && !busy)
-        }
-        if (overlayOn || busy) Text(if (busy) "Hentikan siaran untuk ganti mode." else "Matikan overlay untuk ganti mode.",
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             MiniStat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
@@ -183,7 +175,8 @@ fun StudioScreen() {
             }
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
-        } else OverlayModeCard(busy)
+        } else Text("Mode tanpa stream key aktif. Nyalakan overlay di tab Settings.",
+            color = BarsilColors.Muted)
 
         (localError ?: state.message)?.takeIf { withKey }?.let { note ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
