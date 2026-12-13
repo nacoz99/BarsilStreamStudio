@@ -308,7 +308,6 @@ private fun Stat(label: String, value: String, modifier: Modifier) =
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
 
-@Composable
 /** Durasi siaran: hanya teks ini yang diperbarui tiap detik. */
 @Composable
 private fun DurationStat(startedAtMs: Long?, modifier: Modifier) {
