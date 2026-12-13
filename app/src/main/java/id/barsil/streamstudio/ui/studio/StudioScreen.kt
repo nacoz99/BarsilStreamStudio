@@ -168,8 +168,8 @@ fun StudioScreen() {
         }
 
         if (withKey) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ soundOpen = !soundOpen }, Modifier.size(width = 76.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button({ soundOpen = !soundOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
@@ -180,14 +180,22 @@ fun StudioScreen() {
                     }
                 }
                 Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
                              else ButtonDefaults.buttonColors()) {
                     Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                Button({ dockOpen = !dockOpen }, Modifier.size(width = 76.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
+                // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP.
+                if (!busy) OutlinedButton({ startClicked(record = true) }, Modifier.size(width = 54.dp, height = 52.dp),
+                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(0.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.FiberManualRecord, tr("Rekam tanpa streaming", "Record without streaming"), tint = BarsilColors.Live)
+                        Text(tr("Rekam", "Record"), fontSize = 10.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+                Button({ dockOpen = !dockOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
@@ -197,12 +205,6 @@ fun StudioScreen() {
                         Text("Chat", fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
-            }
-            // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP: untuk memeriksa hasil sebelum live.
-            if (!busy) OutlinedButton({ startClicked(record = true) }, Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(10.dp)) {
-                Icon(Icons.Default.FiberManualRecord, null, tint = BarsilColors.Live, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(tr("REKAM (TANPA STREAMING)", "RECORD (NO STREAMING)"), fontWeight = FontWeight.SemiBold)
             }
             RecordingCard(busy)
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
