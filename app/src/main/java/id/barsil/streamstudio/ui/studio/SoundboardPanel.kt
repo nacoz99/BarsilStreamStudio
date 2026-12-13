@@ -1,6 +1,17 @@
 package id.barsil.streamstudio.ui.studio
 
 import id.barsil.streamstudio.data.tr
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PictureInPicture
+import androidx.compose.ui.platform.LocalDensity
+import id.barsil.streamstudio.service.SoundboardOverlayService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -48,6 +59,23 @@ fun SoundboardPanel(onClose: () -> Unit) {
     var editing by remember { mutableStateOf<SoundPad?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     val playing by SoundboardPlayer.playing.collectAsState()
+    // Ukuran dock diingat: tinggi bisa ditarik, atau diperkecil sampai judulnya saja.
+    val ui = remember { ctx.getSharedPreferences("soundboard_overlay", Context.MODE_PRIVATE) }
+    var dockHeight by remember { mutableFloatStateOf(ui.getFloat("dock_h", 300f)) }
+    var small by remember { mutableStateOf(ui.getBoolean("dock_small", false)) }
+    val density = LocalDensity.current.density
+    val floating by SoundboardOverlayService.running.collectAsState()
+    fun toggleFloating() {
+        when {
+            floating -> SoundboardOverlayService.stop(ctx)
+            Settings.canDrawOverlays(ctx) -> SoundboardOverlayService.start(ctx)
+            else -> {
+                Toast.makeText(ctx, tr("Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
+                    "Turn on \"Display over other apps\", then come back and tap this button again."), Toast.LENGTH_LONG).show()
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -59,13 +87,22 @@ fun SoundboardPanel(onClose: () -> Unit) {
     }
 
     Surface(shape = RoundedCornerShape(10.dp), color = BarsilColors.Panel) {
-    Column(Modifier.fillMaxWidth().height(300.dp).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().then(if (small) Modifier else Modifier.height(dockHeight.dp))
+        .padding(start = 12.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Soundboard", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = BarsilColors.Cyan)
             if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text(tr("STOP SEMUA", "STOP ALL")) }
+            IconButton({ toggleFloating() }) {
+                Icon(Icons.Default.PictureInPicture, tr("Soundboard melayang", "Floating soundboard"), Modifier.size(20.dp),
+                    tint = if (floating) BarsilColors.Cyan else BarsilColors.Muted)
+            }
+            IconButton({ small = !small; ui.edit().putBoolean("dock_small", small).apply() }) {
+                Icon(if (small) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    if (small) tr("Perbesar", "Expand") else tr("Perkecil", "Minimize"), Modifier.size(22.dp))
+            }
             IconButton(onClose) { Icon(Icons.Default.Close, tr("Tutup soundboard", "Close soundboard"), Modifier.size(20.dp)) }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(end = 8.dp),
+        if (!small) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (pads.isEmpty()) HintText(tr("Belum ada suara. Tambahkan file audio sendiri, lalu ketuk tombolnya untuk memutar.", "No sounds yet. Add your own audio files, then tap a button to play."))
         pads.chunked(3).forEachIndexed { r, row ->
@@ -85,6 +122,17 @@ fun SoundboardPanel(onClose: () -> Unit) {
         }
         msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
         if (pads.isNotEmpty()) HintText(tr("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.", "Tap to play or stop. Long press to rename, change volume, or delete."))
+        }
+        // Pegangan: tarik ke bawah untuk memperbesar, ke atas untuk memperkecil.
+        if (!small) Box(Modifier.fillMaxWidth().height(28.dp).pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragEnd = { ui.edit().putFloat("dock_h", dockHeight).apply() },
+                onDragCancel = { ui.edit().putFloat("dock_h", dockHeight).apply() }) { change, amount ->
+                change.consume()
+                dockHeight = (dockHeight + amount / density).coerceIn(160f, 700f)
+            }
+        }, Alignment.Center) {
+            Box(Modifier.size(width = 48.dp, height = 5.dp).clip(RoundedCornerShape(3.dp)).background(BarsilColors.Muted))
         }
     }
     }
