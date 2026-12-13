@@ -14,8 +14,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -148,7 +146,19 @@ private fun Channel(name: String, hint: String, level: Float, volume: Float, on:
 @Composable
 internal fun Meter(level: Float) {
     val target = if (level <= 0.001f) 0f else ((20 * log10(level) + 60) / 60).coerceIn(0f, 1f)
-    val v by animateFloatAsState(target, tween(80), label = "meter")
+    // Gerak meter dihaluskan per frame: naik cepat, turun pelan. Sumber level suara HP sering bolong
+    // sesaat (terbaca nol), dan tanpa ini meternya tampak patah-patah.
+    val latest by rememberUpdatedState(target)
+    var v by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { now ->
+            val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+            last = now
+            v = if (latest > v) v + (latest - v) * (dt / 0.04f).coerceAtMost(1f)
+                else maxOf(latest, v - dt * 0.6f)   // turun sekitar 36 dB per detik
+        }
+    }
     Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
         fun part(from: Float, to: Float, color: Color) {
             fun bar(end: Float, c: Color) = drawRect(c, Offset(size.width * from, 0f), Size(size.width * (end - from), size.height))

@@ -47,7 +47,7 @@ internal fun rememberAmbientLevel(active: Boolean): Float {
                             // mPeak dalam milibel: 0 = penuh, -9600 = hening.
                             level = if (m.mPeak <= -9000) 0f else 10f.pow(m.mPeak / 2000f)
                         }
-                        delay(50)
+                        delay(33)
                     }
                 }
             } finally {
