@@ -87,8 +87,6 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         }
 
         DockPanel("Video & audio") {
-            val prefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
-            var previewOff by remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
             Button({
                 s = s.copy(height = 720, fps = 30, videoKbps = 3500)
                 info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
@@ -111,8 +109,6 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                     info = vm.save(s) ?: "Tersimpan."
                 }) { Text("Saya pakai cooler, aktifkan") } },
                 dismissButton = { TextButton({ askUltra = false }) { Text("Batal") } })
-            SwitchRow("Tampilkan pratinjau", !previewOff, {
-                previewOff = !it; prefs.edit().putBoolean("previewOff", !it).apply() })
             Label("Resolusi")
             Chips(listOf(480, 720, 1080), s.height, { "${it}p" }) { s = s.copy(height = it) }
             Label("FPS")

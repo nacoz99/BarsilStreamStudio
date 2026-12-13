@@ -1,5 +1,8 @@
 package id.barsil.streamstudio.ui.preview
 
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.clickable
 import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import androidx.compose.ui.text.style.TextAlign
@@ -128,6 +131,8 @@ fun CanvasPreview(
         phase = 0
     }
 
+    fun hidePreview() { previewOff = true; prefs.edit().putBoolean("previewOff", true).apply() }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
     Box(Modifier.fillMaxWidth(), Alignment.Center) {
         BoxWithConstraints(
             (if (portrait) Modifier.height(portraitHeight).aspectRatio(9f / 16f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
@@ -194,8 +199,21 @@ fun CanvasPreview(
             if (solid && phase != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }
                 .background(if (transition == TransitionType.FLASH) Color.White else Color.Black))
         }
+        // Kanvas potret menyisakan ruang di kiri-kanan, jadi tombolnya ditaruh di samping pratinjau.
+        if (portrait) PreviewOffButton(Modifier.align(Alignment.TopEnd), ::hidePreview)
+    }
+    // Kanvas lanskap memenuhi lebar layar, jadi tombolnya di bawah pratinjau.
+    if (!portrait) PreviewOffButton(Modifier, ::hidePreview)
     }
 }
+
+@Composable
+private fun PreviewOffButton(modifier: Modifier, onClick: () -> Unit) =
+    Column(modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Default.VisibilityOff, "Matikan pratinjau", Modifier.size(22.dp), tint = BarsilColors.Muted)
+        Text("Matikan", color = BarsilColors.Muted, fontSize = 9.sp, maxLines = 1, softWrap = false)
+    }
 
 @Composable
 private fun Hint(text: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
