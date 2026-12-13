@@ -96,7 +96,8 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 style = MaterialTheme.typography.bodyMedium)
             Slider(scale, { scale = (it * 20).roundToInt() / 20f }, enabled = !streaming,
                 valueRange = UiPrefs.MIN_SCALE..UiPrefs.MAX_SCALE,
-                onValueChangeFinished = { if (scale != UiPrefs.scale) apply(scale) })
+                onValueChangeFinished = { if (scale != UiPrefs.scale) apply(scale) },
+                colors = SliderDefaults.colors(inactiveTrackColor = BarsilColors.Line))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ apply(UiPrefs.MIN_SCALE) }, enabled = !streaming) { Text(tr("Terkecil", "Smallest")) }
                 OutlinedButton({ apply(1f) }, enabled = !streaming) { Text(tr("Normal", "Normal")) }
@@ -169,9 +170,9 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             }
             Text(tr("Bitrate lebih tinggi membantu menjaga detail saat scene ramai, tetapi membutuhkan upload yang lebih kuat. Mulai dari preset disarankan; jangan melebihi sekitar 70% kecepatan upload stabil.", "A higher bitrate keeps detail in busy scenes but needs a stronger upload. Start with the recommended preset; stay under about 70% of your stable upload speed."),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        }
 
-        DockPanel(tr("Kanvas & kamera", "Canvas & camera")) {
+            // ---- kanvas & kamera ----
+            HorizontalDivider(color = BarsilColors.Line)
             Label(tr("Kanvas siaran", "Stream canvas"))
             val shortSide = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
             val longSide = (shortSide * 16 / 9) and 1.inv()
