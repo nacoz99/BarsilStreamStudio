@@ -10,6 +10,8 @@ uniform sampler2D uSampler;
 uniform float uAlpha;
 uniform mat4 uTexM;
 uniform vec2 uFit;
+uniform vec2 uOff;
+uniform vec2 uSize;
 uniform vec3 uKey;
 uniform float uKeyOn;
 uniform float uSim;
@@ -26,7 +28,12 @@ vec2 chromaOf(vec3 c) {
 
 void main() {
   vec4 base = texture2D(uSampler, vTextureCoord);
-  vec2 p = (vTextureObjectCoord - 0.5) / uFit + 0.5;
+  vec2 o = vTextureObjectCoord;
+  if (o.x < 0.0 || o.x > 1.0 || o.y < 0.0 || o.y > 1.0) {
+    gl_FragColor = base;
+    return;
+  }
+  vec2 p = (uOff + o * uSize - 0.5) / uFit + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) {
     gl_FragColor = base;
     return;

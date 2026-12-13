@@ -16,7 +16,9 @@ data class VideoLook(
     /** Bagian kotak yang terisi video (video tampil utuh, sisanya tembus). */
     val fitX: Float = 1f, val fitY: Float = 1f,
     val chroma: Boolean = false, val keyR: Float = 0f, val keyG: Float = 1f, val keyB: Float = 0f,
-    val similarity: Float = 0.3f, val smooth: Float = 0.08f, val spill: Float = 0.1f
+    val similarity: Float = 0.3f, val smooth: Float = 0.08f, val spill: Float = 0.1f,
+    /** Crop: awal (kiri, atas) dan ukuran bagian yang tampil dari kotak penuh. */
+    val offX: Float = 0f, val offY: Float = 0f, val sizeX: Float = 1f, val sizeY: Float = 1f
 )
 
 /** Layer video di kanvas siaran dengan chroma key. Teksturnya diisi MediaPlayer lewat SurfaceTexture. */
@@ -26,6 +28,7 @@ class VideoFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : BaseO
     private var tex: SurfaceTexture? = null
     private var prog = -1
     private var uTexM = -1; private var uFit = -1; private var uKey = -1; private var uKeyOn = -1
+    private var uOff = -1; private var uSize = -1
     private var uSim = -1; private var uSmooth = -1; private var uSpill = -1
     private val matrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     @Volatile private var frames = false
@@ -53,13 +56,15 @@ class VideoFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : BaseO
             prog = cur[0]
             fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
             uTexM = u("uTexM"); uFit = u("uFit"); uKey = u("uKey"); uKeyOn = u("uKeyOn")
-            uSim = u("uSim"); uSmooth = u("uSmooth"); uSpill = u("uSpill")
+            uOff = u("uOff"); uSize = u("uSize"); uSim = u("uSim"); uSmooth = u("uSmooth"); uSpill = u("uSpill")
         }
         val l = look
         // Sebelum gambar pertama datang, layer dibuat tembus supaya tidak muncul kotak hitam.
         GLES20.glUniform1f(uAlphaHandle, if (frames) alpha else 0f)
         GLES20.glUniformMatrix4fv(uTexM, 1, false, matrix, 0)
         GLES20.glUniform2f(uFit, l.fitX, l.fitY)
+        GLES20.glUniform2f(uOff, l.offX, l.offY)
+        GLES20.glUniform2f(uSize, l.sizeX, l.sizeY)
         GLES20.glUniform3f(uKey, l.keyR, l.keyG, l.keyB)
         GLES20.glUniform1f(uKeyOn, if (l.chroma) 1f else 0f)
         GLES20.glUniform1f(uSim, l.similarity)

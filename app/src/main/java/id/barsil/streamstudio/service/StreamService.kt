@@ -368,24 +368,25 @@ class StreamService : Service(), ConnectChecker {
             updateCameraColor(main)
         }
         // Layar HP yang digeser/diperkecil: digambar di dalam kotaknya, sisanya hitam (juga filter paling bawah).
-        scene.mainSource()?.takeIf { mainKind == 1 && (it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f) }?.let { main ->
+        scene.mainSource()?.takeIf { mainKind == 1 && (it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f || it.isCropped) }?.let { main ->
             val f = CameraColorFilterRender()
             attach(f); place(f, main.copy(opacity = 1f))
+            f.setLook(WebcamLook(trimX = main.cropL, trimY = main.cropT, trimW = main.keepW, trimH = main.keepH))
         }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
                 SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
                     val bmp = if (src.uri.isEmpty()) null else cachedBitmap(src.uri)
                     if (bmp != null) GuardedImageFilter().also {
-                        attach(it); it.setImage(bmp); place(it, src)
+                        attach(it); it.setImage(bmp.cropTo(src)); place(it, src)
                     }
                 }
                 SourceType.TEXT -> if (src.text.isNotBlank()) GuardedTextFilter().also {
                     attach(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
                 }
                 SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
-                    val ww = (src.w * outW).toInt().coerceIn(64, 1280)
-                    val wh = (src.h * outH).toInt().coerceIn(64, 1280)
+                    val ww = (src.fullW * outW).toInt().coerceIn(64, 1280)
+                    val wh = (src.fullH * outH).toInt().coerceIn(64, 1280)
                     val (pw, ph) = widgetPageSize(src, outH > outW)
                     val key = "${src.id}|$url|$ww|$wh|$pw|$ph|${src.muted}|${src.smooth}"
                     used += key
@@ -393,14 +394,14 @@ class StreamService : Service(), ConnectChecker {
                         val widget = smoothWidgets.getOrPut(key) { SmoothWidget(this, url, pw, ph, !src.muted) }
                         val f = WebcamFilterRender { st -> if (smoothWidgets[key] === widget) widget.attach(st) }
                         attach(f); place(f, src)
-                        f.setLook(WebcamLook(keyBlack = true))
+                        f.setLook(WebcamLook(keyBlack = true, trimX = src.cropL, trimY = src.cropT, trimW = src.keepW, trimH = src.keepH))
                         return@let
                     }
                     val filter = GuardedImageFilter()
                     attach(filter); place(filter, src)
                     // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
                     val small = minOf(1f, 720f / maxOf(ww, wh))
-                    widgets.getOrPut(key) { WebWidget(this, url, (ww * small).toInt().coerceAtLeast(2), (wh * small).toInt().coerceAtLeast(2), pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it) }
+                    widgets.getOrPut(key) { WebWidget(this, url, (ww * small).toInt().coerceAtLeast(2), (wh * small).toInt().coerceAtLeast(2), pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it.cropTo(src)) }
                 }
                 SourceType.CAMERA_USB -> if (src.id == usbId) {
                     val holder = arrayOfNulls<WebcamFilterRender>(1)
@@ -443,12 +444,14 @@ class StreamService : Service(), ConnectChecker {
         val player = videos[src.id] ?: return
         videoSources[src.id] = src
         place(f, src)
-        val box = (src.w.coerceIn(0.05f, 1f) * outW) / (src.h.coerceIn(0.05f, 1f) * outH)
+        // Video dipaskan ke kotak penuh, lalu yang tampil hanya bagian di dalam kotak terlihat.
+        val box = (src.fullW.coerceAtLeast(0.05f) * outW) / (src.fullH.coerceAtLeast(0.05f) * outH)
         val key = runCatching { Color.parseColor(src.chromaColor) }.getOrDefault(Color.GREEN)
         f.setLook(VideoLook(
             if (player.aspect > box) 1f else player.aspect / box, if (player.aspect > box) box / player.aspect else 1f,
             src.chroma, Color.red(key) / 255f, Color.green(key) / 255f, Color.blue(key) / 255f,
-            src.chromaSim, src.chromaSmooth, src.chromaSpill))
+            src.chromaSim, src.chromaSmooth, src.chromaSpill,
+            src.cropL, src.cropT, src.keepW, src.keepH))
         player.setOptions(src.loop, src.muted)
         AudioLevels.videoSound = videoSources.values.any { !it.muted }
     }

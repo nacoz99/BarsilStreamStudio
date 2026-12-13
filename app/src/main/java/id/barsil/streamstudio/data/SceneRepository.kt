@@ -49,8 +49,8 @@ data class Source(
  */
 fun widgetPageSize(s: Source, portrait: Boolean): Pair<Int, Int> {
     val zoom = s.zoom.coerceIn(0.5f, 2.5f)
-    var w = (if (portrait) 1080 else 1920) * s.w.coerceIn(0.05f, 1f) / zoom
-    var h = (if (portrait) 1920 else 1080) * s.h.coerceIn(0.05f, 1f) / zoom
+    var w = (if (portrait) 1080 else 1920) * s.fullW.coerceIn(0.05f, 4f) / zoom
+    var h = (if (portrait) 1920 else 1080) * s.fullH.coerceIn(0.05f, 4f) / zoom
     val fit = minOf(1f, 2560f / maxOf(w, h))
     w *= fit; h *= fit
     return w.toInt().coerceAtLeast(64) to h.toInt().coerceAtLeast(64)
@@ -250,7 +250,8 @@ val PHONE_CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 /** Tanpa semua pengaturan tampilan (webcam dan warna kamera HP): sama berarti tidak perlu memuat ulang layer. */
 fun Scene.withoutLooks(): Scene = withoutUsbLook().let { sc -> sc.copy(sources = sc.sources.map {
     if (it.type == SourceType.VIDEO) it.copy(x = 0f, y = 0f, w = 1f, h = 1f, opacity = 1f, muted = false, chroma = false,
-        chromaColor = "", chromaSim = 0f, chromaSmooth = 0f, chromaSpill = 0f, loop = true)
+        chromaColor = "", chromaSim = 0f, chromaSmooth = 0f, chromaSpill = 0f, loop = true,
+        cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
     else if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, rotation = 0, mirror = false,
         flipV = false, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f, brightness = 0f, contrast = 1f, saturation = 1f,
         warmth = 0f, lut = "", lutStrength = 1f)

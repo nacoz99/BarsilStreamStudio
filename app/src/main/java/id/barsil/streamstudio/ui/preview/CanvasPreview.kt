@@ -26,6 +26,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -79,9 +82,12 @@ fun CanvasPreview(
     transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0,
     portraitHeight: Dp = 300.dp,
     // Diisi bila tombol mata dipasang sendiri oleh layar pemanggil.
-    offState: MutableState<Boolean>? = null
+    offState: MutableState<Boolean>? = null,
+    // Elemen yang sedang dipotong (crop): sisinya bisa ditarik.
+    cropId: String? = null
 ) {
     val ctx = LocalContext.current
+    var guide by remember { mutableStateOf(false to false) }   // garis tengah: (tegak, mendatar)
     // Sakelar pratinjau: kalau mati, kamera dan gambar tidak diproses di layar, live maupun tidak.
     val prefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
     val ownOff = remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
@@ -155,7 +161,7 @@ fun CanvasPreview(
                     val mw = main.w.coerceIn(0.05f, main.maxSize); val mh = main.h.coerceIn(0.05f, main.maxSize)
                     Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                         .offset(cw * main.x.coerceIn(main.xRange(mw)), ch * main.y.coerceIn(main.yRange(mh)))
-                        .size(cw * mw, ch * mh)) { ScreenLayer(portrait, busy, interactive) }
+                        .size(cw * mw, ch * mh)) { Cropped(main, cw * mw, ch * mh) { ScreenLayer(portrait, busy, interactive) } }
                 }
                 busy -> Hint(tr("Pratinjau kamera dimatikan\nsaat siaran berjalan", "Camera preview is off\nwhile streaming"))
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -168,7 +174,8 @@ fun CanvasPreview(
             // Kotak geser/ubah ukuran untuk kamera HP dan layar HP (gambarnya sudah digambar di atas).
             if (interactive && main != null && (main.type in CAMERA_TYPES || main.type == SourceType.SCREEN)) key(main.id) {
                 OverlayBox(main.copy(opacity = 1f), cw, ch, true, selected = main.id == selectedId, onSelect,
-                    { onUpdate(it.copy(opacity = main.opacity)) }, portrait = portrait, onTap = onTap, baked = true)
+                    { onUpdate(it.copy(opacity = main.opacity)) }, portrait = portrait, onTap = onTap, baked = true,
+                    cropping = main.id == cropId, onGuide = { v, h -> guide = v to h })
             }
             // ---- overlay sesuai urutan layer ----
             val liveUsbId = scene.usbSource()?.id
@@ -179,9 +186,13 @@ fun CanvasPreview(
                     OverlayBox(s, cw, ch, interactive, selected = s.id == selectedId, onSelect, onUpdate,
                         // Saat siaran, widget sudah berjalan di layanan siaran; jangan dimuat dua kali.
                         showWidget = !busy, portrait = portrait, onTap = onTap, baked = live != null,
-                        usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) })
+                        usbMode = usbMode, onAskCam = { askCam.launch(Manifest.permission.CAMERA) },
+                        cropping = s.id == cropId, onGuide = { v, h -> guide = v to h })
                 }
             }
+            // Garis bantu saat elemen yang diseret pas di tengah.
+            if (guide.first) Box(Modifier.align(Alignment.Center).zIndex(2f).width(1.5.dp).fillMaxHeight().background(GUIDE_COLOR))
+            if (guide.second) Box(Modifier.align(Alignment.Center).zIndex(2f).height(1.5.dp).fillMaxWidth().background(GUIDE_COLOR))
             // ---- lapisan transisi ----
             if (cover != null && phase == 1) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
@@ -304,7 +315,8 @@ private fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
     showWidget: Boolean = false, portrait: Boolean = false, onTap: (String) -> Unit = {},
-    usbMode: Int = 0, onAskCam: () -> Unit = {}, baked: Boolean = false
+    usbMode: Int = 0, onAskCam: () -> Unit = {}, baked: Boolean = false,
+    cropping: Boolean = false, onGuide: (Boolean, Boolean) -> Unit = { _, _ -> }
 ) {
     val density = LocalDensity.current
     val appCtx = LocalContext.current
@@ -313,12 +325,13 @@ private fun OverlayBox(
     val cwPx = with(density) { cw.toPx() }; val chPx = with(density) { ch.toPx() }
 
     var base = Modifier
+        .zIndex(if (cropping) 1f else 0f)   // saat memotong, sisinya harus bisa disentuh walau tertutup layer lain
         .wrapContentSize(Alignment.TopStart, unbounded = true)
         .offset(cw * cur.x.coerceIn(s.xRange(w)), ch * cur.y.coerceIn(s.yRange(h)))
         .size(cw * w, ch * h)
         .alpha(cur.opacity.coerceIn(0.1f, 1f))
-        .border(2.dp, if (interactive && selected && !s.locked) BarsilColors.Cyan else Color.Transparent)
-    if (interactive && !s.locked) {
+        .border(2.dp, if (!interactive || !selected || s.locked) Color.Transparent else if (cropping) CROP_COLOR else BarsilColors.Cyan)
+    if (interactive && !s.locked && !cropping) {
         base = base
             .pointerInput(s.id) { detectTapGestures { onTap(s.id) } }
             // Kunci memakai s (bukan s.id) supaya gestur selalu mengubah nilai terbaru setelah disimpan.
@@ -328,6 +341,7 @@ private fun OverlayBox(
                     var moving = false
                     var travel = Offset.Zero
                     var pinch = 1f
+                    var free = cur      // posisi sebenarnya mengikuti jari; yang ditampilkan boleh menempel ke tengah
                     do {
                         val event = awaitPointerEvent()
                         if (event.changes.any { it.isConsumed }) break      // sedang dipakai kotak pojok
@@ -341,23 +355,34 @@ private fun OverlayBox(
                             }
                         }
                         if (moving) {
-                            cur = cur.moved(pan.x / cwPx, pan.y / chPx, zoom)
+                            free = free.moved(pan.x / cwPx, pan.y / chPx, zoom)
+                            val near = 8.dp.toPx()
+                            val fw = free.w.coerceIn(0.05f, s.maxSize); val fh = free.h.coerceIn(0.05f, s.maxSize)
+                            val xr = s.xRange(fw); val yr = s.yRange(fh)
+                            // Kotak yang tidak bisa digeser ke arah itu (selebar kanvas) tidak perlu garis bantu.
+                            val v = xr.endInclusive - xr.start > 0.001f && abs(free.x + fw / 2 - 0.5f) * cwPx < near
+                            val h2 = yr.endInclusive - yr.start > 0.001f && abs(free.y + fh / 2 - 0.5f) * chPx < near
+                            cur = free.copy(x = if (v) (1f - fw) / 2 else free.x, y = if (h2) (1f - fh) / 2 else free.y)
+                            onGuide(v, h2)
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
+                    onGuide(false, false)
                     if (moving) onUpdate(cur)
                 }
             }
     }
+    // Saat crop, ketukan di dalam kotak tidak boleh membatalkan pilihan.
+    if (cropping) base = base.pointerInput(s.id) { detectTapGestures { } }
     Box(base) {
         // baked = gambar layer sudah ada di pratinjau siaran; kotak ini hanya untuk geser/ubah ukuran.
-        if (!baked) when (s.type) {
+        if (!baked) Cropped(cur, cw * w, ch * h) { when (s.type) {
             SourceType.TEXT -> Text(s.text, color = Color.White, maxLines = 1, overflow = TextOverflow.Clip,
                 fontSize = with(density) { (ch * h * 0.6f).toSp() })
             // showWidget = tidak sedang siaran: video boleh diputar di sini.
             SourceType.VIDEO -> if (showWidget && s.uri.isNotEmpty()) VideoLive(s) else VideoThumb(s)
             SourceType.CAMERA_USB -> when (usbMode) {
-                1 -> UsbCameraLayer(s)
+                1 -> UsbCameraLayer(cur)
                 2 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Button(onAskCam) { Text(tr("Aktifkan pratinjau webcam", "Enable webcam preview"), fontSize = 11.sp) } }
                 else -> Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
                     Text(if (usbMode == 3) tr("${s.name}\n(pratinjau mati saat siaran)", "${s.name}\n(preview off while streaming)") else s.name, fontSize = 11.sp, color = Color.White)
@@ -384,19 +409,35 @@ private fun OverlayBox(
                         Text(if (s.uri.isEmpty()) tr("${s.name}\n(pilih file)", "${s.name}\n(choose file)") else s.name, fontSize = 10.sp, color = Color.White)
                     }
             }
+        } }
+        if (interactive && cropping && !s.locked) {
+            listOf(Alignment.CenterStart, Alignment.TopCenter, Alignment.CenterEnd, Alignment.BottomCenter).forEachIndexed { side, at ->
+                val across = side % 2 == 0
+                Box(Modifier.align(at).size(if (across) 28.dp else 56.dp, if (across) 56.dp else 28.dp)
+                    .pointerInput(s, cwPx, chPx) {
+                        detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
+                            change.consume()
+                            val d = if (across) drag.x / cwPx else drag.y / chPx
+                            cur = cur.cropEdge(side, if (side < 2) d else -d)
+                        }
+                    }, at) {
+                    Box(Modifier.size(if (across) 8.dp else 40.dp, if (across) 40.dp else 8.dp).background(CROP_COLOR))
+                }
+            }
         }
-        if (interactive && selected && !s.locked) {
+        if (interactive && selected && !s.locked && !cropping) {
             Box(Modifier.align(Alignment.BottomEnd).size(26.dp).background(BarsilColors.Cyan)
                 .pointerInput(s, cwPx, chPx) {
                     detectDragGestures(onDragEnd = { onUpdate(cur) }) { change, drag ->
                         change.consume()
                         if (s.type == SourceType.SCREEN) {
                             // Persen lebar dan tinggi disamakan supaya layar tidak gepeng.
-                            val old = cur.w.coerceIn(0.05f, s.maxSize)
+                            val old = cur.fullW.coerceIn(0.05f, s.maxSize)
                             val size = (old * (1f + (drag.x * cwPx + drag.y * chPx) * old / ((old * cwPx) * (old * cwPx) + (old * chPx) * (old * chPx))))
                                 .coerceIn(0.2f, s.maxSize)
-                            cur = cur.copy(w = size, h = size,
-                                x = cur.x.coerceIn(s.xRange(size)), y = cur.y.coerceIn(s.yRange(size)))
+                            val nw = size * cur.keepW; val nh = size * cur.keepH
+                            cur = cur.copy(w = nw, h = nh,
+                                x = cur.x.coerceIn(s.xRange(nw)), y = cur.y.coerceIn(s.yRange(nh)))
                         } else if (s.type in IMAGE_TYPES) {
                             // Proporsional supaya gambar tidak gepeng: tarikan diproyeksikan ke diagonal kotak.
                             val ow = cur.w.coerceIn(0.05f, 1f); val oh = cur.h.coerceIn(0.05f, 1f)
@@ -411,6 +452,20 @@ private fun OverlayBox(
                     }
                 })
         }
+    }
+}
+
+/**
+ * Menampilkan hanya bagian yang tidak dipotong: isi digambar seukuran penuh lalu digeser di balik kotak [w] x [h].
+ * Kamera memotong sendiri (lihat VideoFrame), jadi dilewati.
+ */
+@Composable
+private fun Cropped(s: Source, w: Dp, h: Dp, content: @Composable () -> Unit) {
+    if (!s.isCropped || !s.canCrop || s.type == SourceType.CAMERA_USB) { content(); return }
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
+            .offset(-(w / s.keepW) * s.cropL, -(h / s.keepH) * s.cropT)
+            .size(w / s.keepW, h / s.keepH)) { content() }
     }
 }
 
@@ -453,6 +508,8 @@ fun Source.fitRatio(image: Float, portrait: Boolean): Source {
     return copy(w = nw, h = nh, x = x.coerceIn(0f, maxOf(0f, 1f - nw)), y = y.coerceIn(0f, maxOf(0f, 1f - nh)))
 }
 
+private val GUIDE_COLOR = Color(0xFFFF2D95)
+private val CROP_COLOR = Color(0xFF35E06B)
 private class Cover(val scene: Scene, val frame: Bitmap?)
 private val CAMERA_TYPES = setOf(SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK)
 private val previewCache = LruCache<String, Bitmap>(8)

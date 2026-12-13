@@ -29,7 +29,9 @@ class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
 
     fun set(sources: List<Source>) {
         clear()
-        layers = sources.mapNotNull { s -> runCatching { view(s) }.getOrNull()?.let { s to it } }
+        // Tiap layer dibungkus kotak seukuran bagian yang terlihat; isinya digeser keluar untuk crop.
+        layers = sources.mapNotNull { s -> runCatching { view(s) }.getOrNull()?.let { v ->
+            s to FrameLayout(ctx).apply { addView(v, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT)) } } }
         layers.forEach { (s, v) -> v.alpha = s.opacity; box.addView(v, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT)) }
         place()
     }
@@ -63,7 +65,7 @@ class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
             pivotX = 0f; pivotY = 0f
             loadUrl(url)
         }
-        return FrameLayout(ctx).apply { addView(w, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.LEFT)) }
+        return w
     }
 
     /** Menaruh tiap layer sesuai posisi dan ukurannya di kanvas. */
@@ -74,10 +76,14 @@ class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
             val w = (s.w * sw).toInt().coerceAtLeast(1); val h = (s.h * sh).toInt().coerceAtLeast(1)
             v.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = (s.x * sw).toInt(); topMargin = (s.y * sh).toInt() }
-            val web = (v as? FrameLayout)?.getChildAt(0) as? WebView ?: return@forEach
-            val (pw, ph) = widgetPageSize(s, sh > sw)
-            web.layoutParams = FrameLayout.LayoutParams(pw, ph, Gravity.TOP or Gravity.LEFT)
-            web.scaleX = w.toFloat() / pw; web.scaleY = h.toFloat() / ph
+            val child = (v as FrameLayout).getChildAt(0) ?: return@forEach
+            val fw = (s.fullW * sw).toInt().coerceAtLeast(1); val fh = (s.fullH * sh).toInt().coerceAtLeast(1)
+            child.translationX = -s.cropL * fw; child.translationY = -s.cropT * fh
+            if (child is WebView) {
+                val (pw, ph) = widgetPageSize(s, sh > sw)
+                child.layoutParams = FrameLayout.LayoutParams(pw, ph, Gravity.TOP or Gravity.LEFT)
+                child.scaleX = fw.toFloat() / pw; child.scaleY = fh.toFloat() / ph
+            } else child.layoutParams = FrameLayout.LayoutParams(fw, fh, Gravity.TOP or Gravity.LEFT)
         }
     }
 

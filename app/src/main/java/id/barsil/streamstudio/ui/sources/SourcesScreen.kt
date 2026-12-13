@@ -70,6 +70,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val scene = s.scenes.first { it.id == s.activeId }
     val historyTick by SourceHistory.tick.collectAsStateWithLifecycle()   // memicu tombol Undo/Redo diperbarui
     var expanded by remember { mutableStateOf<String?>(null) }
+    var cropId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expanded) { if (cropId != expanded) cropId = null }
     var sheet by remember { mutableStateOf(false) }          // lembar "Elemen"
     var sheetTab by remember { mutableIntStateOf(0) }       // 0 = daftar, 1 = tambah
     val ecoPrefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
@@ -88,7 +90,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         val target = pickFor
         if (uri != null && target != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val chosen = target.copy(uri = uri.toString())
+            val chosen = target.uncropped().copy(uri = uri.toString())
             val portraitNow = cfg?.portrait == true
             fitScope.launch {
                 val ratio = if (chosen.type in IMAGE_TYPES)
@@ -104,7 +106,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         val target = pickFor
         if (uri != null && target != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            vm.update(scene.id, target.copy(uri = uri.toString()))
+            vm.update(scene.id, target.uncropped().copy(uri = uri.toString()))
         }
         pickFor = null
     }
@@ -220,7 +222,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                 CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
                     selectedId = expanded, onSelect = { expanded = it },
                     onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
-                    portraitHeight = canvasH, offState = previewOff)
+                    portraitHeight = canvasH, offState = previewOff,
+                    cropId = cropId)
             }
         }
         // Tombol untuk elemen yang sedang dipilih di kanvas.
@@ -228,17 +231,16 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         if (picked != null || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (needShot) ScreenShotButton(portrait)
+            picked?.takeIf { !it.locked && it.canCrop }?.let { p ->
+                if (cropId == p.id) {
+                    Button({ cropId = null }) { Text(tr("SELESAI CROP", "DONE CROPPING")) }
+                    if (p.isCropped) OutlinedButton({ vm.update(scene.id, p.uncropped()) }) { Text("RESET CROP") }
+                } else OutlinedButton({ cropId = p.id }) { Icon(Icons.Default.Crop, "Crop"); Spacer(Modifier.width(6.dp)); Text("CROP") }
+            }
             picked?.let { p ->
                 OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
                 OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
-            }
-            picked?.takeIf { !it.locked }?.let { p ->
-                val cx = (1f - p.w.coerceIn(0.05f, p.maxSize)) / 2
-                val cy = (1f - p.h.coerceIn(0.05f, p.maxSize)) / 2
-                Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text(tr("TENGAH", "CENTER")) }
-                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Icon(Icons.Default.SwapHoriz, tr("Tengah mendatar", "Center horizontally")) }
-                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, tr("Tengah tegak", "Center vertically")) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
@@ -338,7 +340,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                                     if (src.type == SourceType.VIDEO)
                                         gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                     else picker.launch(arrayOf("image/*")) },
-                                    { sheet = false; testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
+                                    { sheet = false; testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) },
+                                    { previewOff.value = false; sheet = false; cropId = src.id })
                                 HorizontalDivider(color = BarsilColors.Background)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(tr("Urutan layer", "Layer order"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
@@ -477,32 +480,37 @@ private fun SmallIcon(icon: ImageVector, desc: String, enabled: Boolean = true, 
 
 @Composable
 private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> Unit, onTest: (String) -> Unit,
-                         portrait: Boolean, onPickLut: () -> Unit) {
+                         portrait: Boolean, onPickLut: () -> Unit, onCrop: () -> Unit) {
     var o by remember(src) { mutableStateOf(src) }
     @Composable fun row(label: String, v: Float, lo: Float, hi: Float = 1f, set: (Float) -> Source) {
         Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
         Slider(v, { o = set(it) }, enabled = label == "Opacity" || !src.locked,
             valueRange = lo..hi, onValueChangeFinished = { onCommit(o) })
     }
+    @Composable fun cropButtons() = Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(onCrop, enabled = !src.locked && src.visible) { Text(tr("CROP DI LAYAR", "CROP ON CANVAS")) }
+        if (src.isCropped) TextButton({ onCommit(src.uncropped()) }, enabled = !src.locked) { Text("RESET CROP") }
+    }
     if (src.type == SourceType.SCREEN) {
         Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
             Text(if (src.locked) tr("Terkunci: tekan ikon gembok untuk menggeser lagi.", "Locked: tap the lock icon to move it again.")
                 else tr("Seret layar di pratinjau untuk memindah, cubit untuk memperbesar atau memperkecil. Bagian kosong berwarna hitam.", "Drag the screen in the preview to move it, pinch to resize. Empty areas are black."),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            val size = o.w.coerceIn(0.2f, src.maxSize)
-            val xr = src.xRange(size)
-            val px = o.x.coerceIn(xr); val py = o.y.coerceIn(xr)
+            val size = o.fullW.coerceIn(0.2f, src.maxSize)
+            val xr = src.xRange(o.w.coerceIn(0.05f, src.maxSize)); val yr = src.yRange(o.h.coerceIn(0.05f, src.maxSize))
+            val px = o.x.coerceIn(xr); val py = o.y.coerceIn(yr)
             // Lebar dan tinggi selalu sama persennya, supaya layar tidak gepeng. Titik tengah tetap di tempat.
             row(tr("Ukuran", "Size"), size, 0.2f, src.maxSize) { v ->
-                val r = src.xRange(v)
-                o.copy(w = v, h = v, x = (o.x + (o.w - v) / 2).coerceIn(r), y = (o.y + (o.h - v) / 2).coerceIn(r))
+                val nw = v * o.keepW; val nh = v * o.keepH
+                o.copy(w = nw, h = nh, x = (o.x + (o.w - nw) / 2).coerceIn(src.xRange(nw)), y = (o.y + (o.h - nh) / 2).coerceIn(src.yRange(nh)))
             }
             // Posisi 0% = paling kiri/atas, 100% = paling kanan/bawah.
-            fun part(v: Float) = (v - xr.start) / (xr.endInclusive - xr.start)
-            fun back(t: Float) = xr.start + t * (xr.endInclusive - xr.start)
-            row(tr("Geser kiri-kanan", "Move left-right"), part(px), 0f) { o.copy(x = back(it)) }
-            row(tr("Geser atas-bawah", "Move up-down"), part(py), 0f) { o.copy(y = back(it)) }
-            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text(tr("KEMBALIKAN PENUH", "RESET TO FULL")) }
+            fun part(v: Float, r: ClosedFloatingPointRange<Float>) = (v - r.start) / (r.endInclusive - r.start).coerceAtLeast(0.001f)
+            fun back(t: Float, r: ClosedFloatingPointRange<Float>) = r.start + t * (r.endInclusive - r.start)
+            row(tr("Geser kiri-kanan", "Move left-right"), part(px, xr), 0f) { o.copy(x = back(it, xr)) }
+            row(tr("Geser atas-bawah", "Move up-down"), part(py, yr), 0f) { o.copy(y = back(it, yr)) }
+            cropButtons()
+            OutlinedButton({ onCommit(src.uncropped().copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text(tr("KEMBALIKAN PENUH", "RESET TO FULL")) }
         }
         return
     }
@@ -518,6 +526,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
             row(tr("Lebar", "Width"), o.w, 0.05f) { o.copy(w = it) }
             row(tr("Tinggi", "Height"), o.h, 0.05f) { o.copy(h = it) }
         }
+        if (src.canCrop) cropButtons()
         when (src.type) {
             SourceType.TEXT -> {
                 OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text(tr("Isi teks", "Text")) })
@@ -529,7 +538,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                         val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
                         o = o.copy(h = h, y = o.y.coerceAtMost(1f - h)); onCommit(o)
                     }) { Text(tr("RASIO 16:9", "16:9 RATIO")) }
-                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }, enabled = !src.locked) { Text(tr("PENUH", "FULL")) }
+                    OutlinedButton({ o = o.uncropped().copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }, enabled = !src.locked) { Text(tr("PENUH", "FULL")) }
                 }
                 Text(tr("Rotasi (searah jarum jam)", "Rotation (clockwise)"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted,
                     modifier = Modifier.padding(top = 8.dp))
@@ -546,17 +555,6 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Text(tr("Balik atas-bawah", "Flip upside down"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
                 }
-                Text(tr("Potong gambar (crop), dihitung dari gambar asli", "Crop image, measured from the original"), style = MaterialTheme.typography.labelSmall,
-                    color = BarsilColors.Muted, modifier = Modifier.padding(top = 8.dp))
-                @Composable fun crop(label: String, v: Float, set: (Float) -> Source) {
-                    Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
-                    Slider(v, { o = set(it) }, valueRange = 0f..0.45f, onValueChangeFinished = { onCommit(o) })
-                }
-                crop(tr("Kiri", "Left"), o.cropL) { o.copy(cropL = it) }
-                crop(tr("Kanan", "Right"), o.cropR) { o.copy(cropR = it) }
-                crop(tr("Atas", "Top"), o.cropT) { o.copy(cropT = it) }
-                crop(tr("Bawah", "Bottom"), o.cropB) { o.copy(cropB = it) }
-                TextButton({ o = o.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f); onCommit(o) }) { Text("RESET CROP") }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
             SourceType.VIDEO -> VideoControls(src, o, { o = it }, onCommit, onPick)
@@ -568,7 +566,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     TextButton({
                         scope.launch {
                             val ratio = withContext(Dispatchers.IO) { imageAspect(ctx, src.uri) }
-                            if (ratio != null) onCommit(o.fitRatio(ratio, portrait))
+                            if (ratio != null) onCommit(o.fitRatio(ratio * o.keepW / o.keepH, portrait))
                         }
                     }, enabled = !src.locked) { Text(tr("RASIO ASLI (TIDAK GEPENG)", "ORIGINAL RATIO (NO STRETCH)")) }
                 }
