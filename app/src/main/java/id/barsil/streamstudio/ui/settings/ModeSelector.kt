@@ -18,8 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Mode tanpa stream key belum diuji. Ubah jadi true untuk menyalakannya lagi. */
-const val FREE_MODE_READY = false
+/** Mode tanpa stream key sudah dibuka untuk semua pengguna. Ubah jadi false untuk menguncinya lagi. */
+const val FREE_MODE_READY = true
 
 /** Bisa dipakai kalau sudah dirilis, atau dibuka untuk uji coba di HP ini (tahan tombolnya). */
 fun freeModeAllowed(ctx: Context) = FREE_MODE_READY ||
