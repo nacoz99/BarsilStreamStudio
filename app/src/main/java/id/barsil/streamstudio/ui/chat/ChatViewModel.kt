@@ -13,7 +13,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mengembalikan pesan error yang mudah dipahami, atau null jika berhasil. */
     fun set(p: ChatPlatform, raw: String): String? {
-        val ref = normalizeChatRef(p, raw) ?: return "Input tidak valid. Contoh: ${p.hint}"
+        val ref = normalizeChatRef(p, raw) ?: return tr("Input tidak valid. Contoh: ${p.hint}", "Invalid input. Example: ${p.hint}")
         viewModelScope.launch { repo.set(p, ref) }
         return null
     }

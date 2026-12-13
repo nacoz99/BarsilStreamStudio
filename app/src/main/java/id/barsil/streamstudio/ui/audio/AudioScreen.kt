@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.audio
 
+import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.LocalBarInset
 
 import android.Manifest
@@ -101,30 +102,30 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Audio Mixer", "Atur volume tiap jalur suara")
+        ScreenHeader("Audio Mixer", tr("Atur volume tiap jalur suara", "Adjust the volume of each audio track"))
 
-        Channel("Mikrofon", "Suara Anda", micShown, s.micVolume, !s.micMuted,
+        Channel(tr("Mikrofon", "Microphone"), tr("Suara Anda", "Your voice"), micShown, s.micVolume, !s.micMuted,
             onVolume = { s = s.copy(micVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(micMuted = !it)) })
-        if (!hasMic && !busy) OutlinedButton({ askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Aktifkan meter mikrofon") }
+        if (!hasMic && !busy) OutlinedButton({ askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text(tr("Aktifkan meter mikrofon", "Enable the microphone meter")) }
 
         if (!busy && hasMic && Build.VERSION.SDK_INT >= 29) OutlinedButton({
             if (monitoring) MonitorService.stop(ctx) else capture.launch(
                 ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
-        }, Modifier.fillMaxWidth()) { Text(if (monitoring) "BERHENTI PANTAU" else "PANTAU SUARA HP & ALERT") }
+        }, Modifier.fillMaxWidth()) { Text(if (monitoring) tr("BERHENTI PANTAU", "STOP MONITORING") else tr("PANTAU SUARA HP & ALERT", "MONITOR PHONE & ALERT AUDIO")) }
 
-        Channel("Suara HP", "Game, musik, dan aplikasi lain", if (busy || monitoring) liveInt else 0f, s.internalVolume, s.internalOn,
+        Channel(tr("Suara HP", "Phone audio"), tr("Game, musik, dan aplikasi lain", "Games, music, and other apps"), if (busy || monitoring) liveInt else 0f, s.internalVolume, s.internalOn,
             onVolume = { s = s.copy(internalVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(internalOn = it)) })
 
-        Channel("Alert & widget", "Donasi dan mediashare", if (busy || monitoring) liveAlert else 0f, s.alertVolume, s.alertOn,
+        Channel(tr("Alert & widget", "Alerts & widgets"), tr("Donasi dan mediashare", "Donations and mediashare"), if (busy || monitoring) liveAlert else 0f, s.alertVolume, s.alertOn,
             onVolume = { s = s.copy(alertVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(alertOn = it)) })
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Redam mic saat alert bunyi", style = MaterialTheme.typography.titleSmall)
-                Text("Mengurangi pantulan speaker di siaran; suara Anda ikut mengecil sebentar.",
+                Text(tr("Redam mic saat alert bunyi", "Duck mic while an alert plays"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("Mengurangi pantulan speaker di siaran; suara Anda ikut mengecil sebentar.", "Reduces speaker echo in the stream; your voice gets quieter for a moment."),
                     color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             }
             Switch(s.duck, { commit(s.copy(duck = it)) })
@@ -133,11 +134,11 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
             testing = true; testMsg = ""
             MicTest.run(ctx, s, { testMsg = it }, { testing = false })
         }, onChange = { commit(it) })
-        if (busy && !playback) Text("Siaran ini hanya menangkap mikrofon. Untuk Suara HP atau Alert, aktifkan dulu lalu mulai siaran lagi.",
+        if (busy && !playback) Text(tr("Siaran ini hanya menangkap mikrofon. Untuk Suara HP atau Alert, aktifkan dulu lalu mulai siaran lagi.", "This stream only captures the microphone. For Phone audio or Alerts, enable them first, then restart the stream."),
             color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
-        Text("Butuh Android 10+. Saat mulai siaran, izinkan rekam layar (pilih seluruh layar); di scene kamera izin itu hanya " +
-            "dipakai untuk suara. Sebagian aplikasi melarang suaranya direkam. Pakai headset agar suara dari speaker tidak " +
-            "masuk lagi ke mikrofon. Sebelum live, tekan Pantau untuk menggerakkan meter Suara HP dan Alert.",
+        Text(tr("Butuh Android 10+. Saat mulai siaran, izinkan rekam layar (pilih seluruh layar); di scene kamera izin itu hanya ", "Needs Android 10+. When starting the stream, allow screen recording (choose entire screen); in camera scenes that permission is only ") +
+            tr("dipakai untuk suara. Sebagian aplikasi melarang suaranya direkam. Pakai headset agar suara dari speaker tidak ", "used for audio. Some apps block audio capture. Use a headset so speaker sound does not ") +
+            tr("masuk lagi ke mikrofon. Sebelum live, tekan Pantau untuk menggerakkan meter Suara HP dan Alert.", "get back into the microphone. Before going live, tap Monitor to check the Phone audio and Alert meters."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -150,7 +151,7 @@ private fun Channel(name: String, hint: String, level: Float, volume: Float, on:
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall)
-                Text(if (on) hint else "Nonaktif", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                Text(if (on) hint else tr("Nonaktif", "Off"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
             }
             Switch(on, onToggle)
         }

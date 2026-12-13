@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.preview
 
+import id.barsil.streamstudio.data.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,12 +14,12 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 fun CanvasPicker(portrait: Boolean?, enabled: Boolean, onPick: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            FilterChip(portrait == true, { onPick(true) }, { Text("9:16 Potret") },
+            FilterChip(portrait == true, { onPick(true) }, { Text(tr("9:16 Potret", "9:16 Portrait")) },
                 Modifier.weight(1f), enabled = enabled)
-            FilterChip(portrait == false, { onPick(false) }, { Text("16:9 Lanskap") },
+            FilterChip(portrait == false, { onPick(false) }, { Text(tr("16:9 Lanskap", "16:9 Landscape")) },
                 Modifier.weight(1f), enabled = enabled)
         }
-        if (!enabled) Text("Hentikan siaran untuk mengganti arah.", color = BarsilColors.Muted,
+        if (!enabled) Text(tr("Hentikan siaran untuk mengganti arah.", "Stop the stream to change orientation."), color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall)
     }
 }

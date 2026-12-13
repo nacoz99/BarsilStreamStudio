@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.preview
 
+import id.barsil.streamstudio.data.tr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RenderEffect
@@ -126,7 +127,7 @@ fun VideoThumb(s: Source) {
     val bmp = shown
     if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
     else Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.3f)), Alignment.Center) {
-        Text(if (s.uri.isEmpty()) "${s.name}\n(pilih video)" else s.name, fontSize = 10.sp, color = Color.White)
+        Text(if (s.uri.isEmpty()) tr("${s.name}\n(pilih video)", "${s.name}\n(choose video)") else s.name, fontSize = 10.sp, color = Color.White)
     }
 }
 
@@ -179,7 +180,7 @@ fun VideoLive(s: Source) {
     }
 
     Box(Modifier.fillMaxSize(), Alignment.Center) {
-        if (failed) Text("${s.name}\nvideo tidak bisa diputar, pilih ulang", fontSize = 10.sp, color = Color.White)
+        if (failed) Text(tr("${s.name}\nvideo tidak bisa diputar, pilih ulang", "${s.name}\nvideo cannot be played, choose again"), fontSize = 10.sp, color = Color.White)
         else Box(Modifier.aspectRatio(aspect)) {
             key(s.uri) {
                 // Tanpa GPU, gambar asli disembunyikan dan yang tampil hasil potongan CPU.

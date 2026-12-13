@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.update
 
+import id.barsil.streamstudio.data.tr
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -53,16 +54,16 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
         val location = c.getHeaderField("Location").orEmpty()
         c.disconnect()
         when {
-            status == 404 -> return UpdateState.Error("Belum ada rilis, atau repo bukan public.")
-            status == 429 -> return UpdateState.Error("GitHub membatasi permintaan. Coba lagi nanti.")
-            status !in 300..399 -> return UpdateState.Error("GitHub menjawab kode $status. Coba lagi nanti.")
+            status == 404 -> return UpdateState.Error(tr("Belum ada rilis, atau repo bukan public.", "No release yet, or the repo is not public."))
+            status == 429 -> return UpdateState.Error(tr("GitHub membatasi permintaan. Coba lagi nanti.", "GitHub is limiting requests. Try again later."))
+            status !in 300..399 -> return UpdateState.Error(tr("GitHub menjawab kode $status. Coba lagi nanti.", "GitHub answered with code $status. Try again later."))
         }
         val tag = location.substringAfter("/releases/tag/", "")
         val code = tag.removePrefix("build-").toIntOrNull()
-            ?: return UpdateState.Error("Format versi rilis tidak dikenali.")
+            ?: return UpdateState.Error(tr("Format versi rilis tidak dikenali.", "Unknown release version format."))
         if (code <= currentCode) UpdateState.UpToDate
         else UpdateState.Available(code, "https://github.com/$REPO/releases/download/$tag/app-debug.apk")
-    }.getOrElse { UpdateState.Error("Gagal memeriksa pembaruan. Periksa koneksi internet.") }
+    }.getOrElse { UpdateState.Error(tr("Gagal memeriksa pembaruan. Periksa koneksi internet.", "Could not check for updates. Check your internet connection.")) }
 
     fun downloadAndInstall(a: UpdateState.Available) {
         val s = _state.value
@@ -88,7 +89,7 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
                     f
                 }.getOrNull()
             }
-            if (file == null) { _state.value = UpdateState.Error("Unduhan gagal. Coba lagi."); return@launch }
+            if (file == null) { _state.value = UpdateState.Error(tr("Unduhan gagal. Coba lagi.", "Download failed. Try again.")); return@launch }
             install(file, a)
         }
     }
@@ -97,7 +98,7 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!app.packageManager.canRequestPackageInstalls()) {
             app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            _state.value = UpdateState.Error("Aktifkan izin \"Izinkan dari sumber ini\", lalu tekan Unduh lagi.")
+            _state.value = UpdateState.Error(tr("Aktifkan izin \"Izinkan dari sumber ini\", lalu tekan Unduh lagi.", "Enable the \"Install from this source\" permission, then tap Download again."))
             return
         }
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)

@@ -101,7 +101,7 @@ class StreamService : Service(), ConnectChecker {
         scope.launch {
             val s = SettingsRepository(applicationContext).settings.first()
             try { begin(code, data, s) }
-            catch (e: Exception) { shutdown("Gagal memulai siaran: ${e.javaClass.simpleName}") }
+            catch (e: Exception) { shutdown(tr("Gagal memulai siaran: ${e.javaClass.simpleName}", "Could not start the stream: ${e.javaClass.simpleName}")) }
         }
         return START_NOT_STICKY
     }
@@ -113,16 +113,16 @@ class StreamService : Service(), ConnectChecker {
         val main = scene.mainSource()
         val usb = scene.usbSource()
         if (!scene.hasVideo()) {
-            shutdown("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources."); return
+            shutdown(tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")); return
         }
         val isScreen = main?.type == SourceType.SCREEN
         val hasPhoneCam = main != null && !isScreen
         if (usb != null && !hasUsbCamera()) {
-            shutdown("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi."); return
+            shutdown(tr("Webcam USB tidak terdeteksi. Colok webcam lewat kabel OTG, lalu mulai siaran lagi.", "USB webcam not detected. Plug it in with an OTG cable, then start the stream again.")); return
         }
         if (usb != null) {
             // Webcam hanya boleh dipakai satu pihak: tandai sibuk dulu supaya pratinjau melepasnya.
-            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menyiapkan webcam…"))
+            StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menyiapkan webcam…", "Preparing webcam…")))
             delay(1200)
         }
         ScreenSnapshotService.stop(applicationContext)   // Android hanya mengizinkan satu perekaman layar
@@ -169,31 +169,31 @@ class StreamService : Service(), ConnectChecker {
         val ok = st.prepareVideo(w, h, s.videoKbps * 1000, fps = s.fps, rotation = if (s.portrait) 90 else 0) &&
                 st.prepareAudio(a0.sampleRate, a0.stereo, s.audioKbps * 1000,
                         echoCanceler = a0.echoCancel, noiseSuppressor = a0.noiseSuppress)
-        if (!ok) { shutdown("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah."); return }
+        if (!ok) { shutdown(tr("Pengaturan video/audio ditolak perangkat. Coba resolusi atau bitrate lebih rendah.", "The device rejected the video/audio settings. Try a lower resolution or bitrate.")); return }
 
         val mp = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, it) }
         projection = mp
-        var audioNote = " · mic$micTag saja"
+        var audioNote = tr(" · mic$micTag saja", " · mic$micTag only")
         if (mp != null) {
             audioNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 try {
                     val mix = MixSource(mp, micEffect, internalEffect, alertEffect, android.os.Process.myUid(), a0.micMode, micDev)
                     st.changeAudioSource(mix)
                     AudioLevels.playback.value = mix.phoneReady || mix.alertReady
-                    " · mic$micTag" + (if (mix.phoneReady) "+HP" else " (suara HP gagal)") +
-                        (if (mix.alertReady) "+alert" else " (suara alert gagal)")
-                } catch (e: Exception) { " · suara HP gagal, mic saja" }
-            } else " · suara HP butuh Android 10+"
+                    " · mic$micTag" + (if (mix.phoneReady) "+HP" else tr(" (suara HP gagal)", " (phone audio failed)")) +
+                        (if (mix.alertReady) "+alert" else tr(" (suara alert gagal)", " (alert audio failed)"))
+                } catch (e: Exception) { tr(" · suara HP gagal, mic saja", " · phone audio failed, mic only") }
+            } else tr(" · suara HP butuh Android 10+", " · phone audio needs Android 10+")
         }
         val source: VideoSource? = if (isScreen) {
-            if (data == null) { shutdown("Izin rekam layar tidak diterima."); return }
-            ScreenSource(applicationContext, mp ?: run { shutdown("Gagal mendapat izin rekam layar."); return })
+            if (data == null) { shutdown(tr("Izin rekam layar tidak diterima.", "Screen recording permission was not granted.")); return }
+            ScreenSource(applicationContext, mp ?: run { shutdown(tr("Gagal mendapat izin rekam layar.", "Could not get screen recording permission.")); return })
         } else if (hasPhoneCam) cam!! else null   // tanpa sumber utama: latar hitam, hanya layer (mis. webcam USB)
         mainKind = if (isScreen) 1 else if (hasPhoneCam) 2 else 0
         sizeInfo += audioNote
         if (source != null) try { st.changeVideoSource(source) }   // harus setelah prepareVideo
         catch (e: IllegalArgumentException) {
-            shutdown("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain."); return
+            shutdown(tr("Sumber video ditolak perangkat (resolusi tidak didukung kamera/layar). Coba resolusi lain.", "The device rejected the video source (resolution not supported by camera/screen). Try another resolution.")); return
         }
         if (hasPhoneCam) {
             // Samakan orientasi kamera dengan kanvas supaya gambar tidak melar, lalu terapkan pilihan pengguna.
@@ -208,7 +208,7 @@ class StreamService : Service(), ConnectChecker {
         }
         applyOverlays(scene)
         st.getStreamClient().setReTries(10)
-        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
+        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
         st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
         previewStream.value = st   // layar boleh menempelkan pratinjau
 
@@ -292,7 +292,7 @@ class StreamService : Service(), ConnectChecker {
     private fun applySceneLive(scene: Scene): Long {
         val main = scene.mainSource()
         if (!canApply(scene)) {
-            note("Scene \"${scene.name}\" memakai sumber video berbeda dari siaran ini. Overlay tidak diubah. Hentikan lalu mulai siaran lagi untuk memakainya.")
+            note(tr("Scene \"${scene.name}\" memakai sumber video berbeda dari siaran ini. Overlay tidak diubah. Hentikan lalu mulai siaran lagi untuk memakainya.", "Scene \"${scene.name}\" uses a different video source from this stream. The overlay was not changed. Stop and start the stream again to use it."))
             return 0
         }
         var cameraWait = 0L
@@ -311,7 +311,7 @@ class StreamService : Service(), ConnectChecker {
 
     private fun note(msg: String?) {
         val cur = StreamStateHolder.state.value
-        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: "Terhubung$sizeInfo"))
+        if (cur.status == StreamStatus.LIVE) StreamStateHolder.update(cur.copy(message = msg ?: tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
     }
 
     /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
@@ -389,7 +389,7 @@ class StreamService : Service(), ConnectChecker {
             old?.release()
             VideoPlayer(applicationContext, src.uri,
                 onAspect = { videoSources[src.id]?.let { updateVideo(it) } },
-                onError = { note("${src.name}: video tidak bisa diputar.") }
+                onError = { note(tr("${src.name}: video tidak bisa diputar.", "${src.name}: the video cannot be played.")) }
             ).also { videos[src.id] = it }
         }
         val holder = arrayOfNulls<VideoFilterRender>(1)
@@ -463,7 +463,7 @@ class StreamService : Service(), ConnectChecker {
             if (src.lut.isEmpty()) f.setLut(null)
             else lutJob = scope.launch {
                 val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
-                if (webcamFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
+                if (webcamFilter === f) { f.setLut(bmp); if (bmp == null) note(tr("LUT tidak bisa dibaca, dilewati.", "The LUT could not be read, skipped.")) }
             }
         }
     }
@@ -478,7 +478,7 @@ class StreamService : Service(), ConnectChecker {
         if (src.lut.isEmpty()) f.setLut(null)
         else cameraLutJob = scope.launch {
             val bmp = withContext(Dispatchers.IO) { Luts.load(applicationContext, src.lut) }
-            if (cameraFilter === f) { f.setLut(bmp); if (bmp == null) note("LUT tidak bisa dibaca, dilewati.") }
+            if (cameraFilter === f) { f.setLut(bmp); if (bmp == null) note(tr("LUT tidak bisa dibaca, dilewati.", "The LUT could not be read, skipped.")) }
         }
     }
 
@@ -528,9 +528,9 @@ class StreamService : Service(), ConnectChecker {
 
     // --- ConnectChecker (bisa dipanggil dari thread lain) ---
     override fun onConnectionStarted(url: String) =
-        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
+        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
     override fun onConnectionSuccess() {
-        StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = "Terhubung$sizeInfo"))
+        StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
         scope.launch { LiveSession.start(applicationContext, TikTokChatHub.viewers.value); startChat() }
     }
     override fun onNewBitrate(bitrate: Long) {
@@ -540,11 +540,11 @@ class StreamService : Service(), ConnectChecker {
     override fun onConnectionFailed(reason: String) {
         // reason tidak ditampilkan mentah karena bisa memuat URL beserta stream key.
         val retrying = stream?.getStreamClient()?.reTry(5000, reason) ?: false
-        if (retrying) StreamStateHolder.update(StreamState(StreamStatus.RECONNECTING, message = "Terputus, mencoba menyambung ulang…"))
-        else scope.launch { shutdown("Gagal terhubung. Periksa URL, stream key, dan koneksi internet.") }
+        if (retrying) StreamStateHolder.update(StreamState(StreamStatus.RECONNECTING, message = tr("Terputus, mencoba menyambung ulang…", "Disconnected, reconnecting…")))
+        else scope.launch { shutdown(tr("Gagal terhubung. Periksa URL, stream key, dan koneksi internet.", "Connection failed. Check the URL, stream key, and internet connection.")) }
     }
     override fun onDisconnect() {}
-    override fun onAuthError() { scope.launch { shutdown("Server menolak login. Periksa stream key.") } }
+    override fun onAuthError() { scope.launch { shutdown(tr("Server menolak login. Periksa stream key.", "The server rejected the login. Check the stream key.")) } }
     override fun onAuthSuccess() {}
 
     /** Sambungkan chat TikTok yang aktif di layar Koneksi selama siaran berlangsung. */
@@ -610,7 +610,7 @@ class StreamService : Service(), ConnectChecker {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CH, "Streaming", NotificationManager.IMPORTANCE_LOW))
         return NotificationCompat.Builder(this, CH).setContentTitle("BARSIL STREAM STUDIO")
-            .setContentText("Siaran sedang berjalan").setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
+            .setContentText(tr("Siaran sedang berjalan", "A stream is running")).setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
     }
 
     companion object {

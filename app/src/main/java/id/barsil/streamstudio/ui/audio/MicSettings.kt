@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.audio
 
+import id.barsil.streamstudio.data.tr
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -36,43 +37,43 @@ internal fun MicSettingsCard(
         onDispose { am.unregisterAudioDeviceCallback(cb) }
     }
 
-    val deviceItems = listOf("" to "Otomatis (pilihan sistem)") + options.map { it.key to it.label }
+    val deviceItems = listOf("" to tr("Otomatis (pilihan sistem)", "Automatic (system choice)")) + options.map { it.key to it.label }
     val deviceLabel = if (s.micDevice.isEmpty()) deviceItems[0].second
-        else options.firstOrNull { it.key == s.micDevice }?.label ?: "Tidak terpasang, pakai otomatis"
+        else options.firstOrNull { it.key == s.micDevice }?.label ?: tr("Tidak terpasang, pakai otomatis", "Not plugged in, using automatic")
     val mode = modes.firstOrNull { it.id == s.micMode } ?: modes.first()
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Pengaturan mikrofon", style = MaterialTheme.typography.titleSmall)
+        Text(tr("Pengaturan mikrofon", "Microphone settings"), style = MaterialTheme.typography.titleSmall)
 
-        Picker("Sumber suara", deviceLabel, deviceItems) { onChange(s.copy(micDevice = it)) }
-        Text("Colok headset atau mic USB, lalu pilih di sini. Daftar ikut berubah saat dicolok atau dicabut.",
+        Picker(tr("Sumber suara", "Audio input"), deviceLabel, deviceItems) { onChange(s.copy(micDevice = it)) }
+        Text(tr("Colok headset atau mic USB, lalu pilih di sini. Daftar ikut berubah saat dicolok atau dicabut.", "Plug in a headset or USB mic, then choose it here. The list updates when you plug or unplug."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 
-        Picker("Mode rekam", mode.label, modes.map { it.id.toString() to it.label }) { onChange(s.copy(micMode = it.toInt())) }
+        Picker(tr("Mode rekam", "Recording mode"), mode.label, modes.map { it.id.toString() to it.label }) { onChange(s.copy(micMode = it.toInt())) }
         Text(mode.hint, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 
-        SwitchRow("Peredam gema", "Nyalakan hanya jika suara dari speaker ikut masuk. Sering membuat suara tipis.",
+        SwitchRow(tr("Peredam gema", "Echo suppression"), tr("Nyalakan hanya jika suara dari speaker ikut masuk. Sering membuat suara tipis.", "Turn on only if speaker sound is getting in. It often makes audio sound thin."),
             s.echoCancel) { onChange(s.copy(echoCancel = it)) }
-        SwitchRow("Peredam noise", "Mengurangi desis, tetapi bisa membuat suara seperti dalam air.",
+        SwitchRow(tr("Peredam noise", "Noise suppression"), tr("Mengurangi desis, tetapi bisa membuat suara seperti dalam air.", "Reduces hiss, but can make audio sound underwater."),
             s.noiseSuppress) { onChange(s.copy(noiseSuppress = it)) }
 
-        Text("Kualitas", style = MaterialTheme.typography.labelLarge)
+        Text(tr("Kualitas", "Quality"), style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(s.sampleRate == 44100, { onChange(s.copy(sampleRate = 44100)) }, { Text("44,1 kHz") })
+            FilterChip(s.sampleRate == 44100, { onChange(s.copy(sampleRate = 44100)) }, { Text(tr("44,1 kHz", "44.1 kHz")) })
             FilterChip(s.sampleRate == 48000, { onChange(s.copy(sampleRate = 48000)) }, { Text("48 kHz") })
             FilterChip(s.stereo, { onChange(s.copy(stereo = true)) }, { Text("Stereo") })
             FilterChip(!s.stereo, { onChange(s.copy(stereo = false)) }, { Text("Mono") })
         }
-        Text("Mic USB biasanya paling nyaman di 48 kHz. Bitrate audio diatur di Settings (disarankan 128 kbps atau lebih).",
+        Text(tr("Mic USB biasanya paling nyaman di 48 kHz. Bitrate audio diatur di Settings (disarankan 128 kbps atau lebih).", "USB mics usually work best at 48 kHz. Set the audio bitrate in Settings (128 kbps or higher recommended)."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 
         OutlinedButton(onTest, Modifier.fillMaxWidth(), enabled = hasMic && !busy && !testing) {
-            Text(if (testing) testMsg.ifEmpty { "Menguji…" } else "TES SUARA (REKAM 4 DETIK, LALU PUTAR)")
+            Text(if (testing) testMsg.ifEmpty { tr("Menguji…", "Testing…") } else tr("TES SUARA (REKAM 4 DETIK, LALU PUTAR)", "SOUND TEST (RECORD 4 SECONDS, THEN PLAY)"))
         }
         if (!testing && testMsg.isNotEmpty()) Text(testMsg, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        Text(if (busy) "Siaran sedang berjalan: perubahan di atas berlaku di siaran berikutnya."
-             else "Perubahan berlaku mulai siaran berikutnya. Tes suara memakai pengaturan di atas.",
+        Text(if (busy) tr("Siaran sedang berjalan: perubahan di atas berlaku di siaran berikutnya.", "A stream is running: changes above apply to the next stream.")
+             else tr("Perubahan berlaku mulai siaran berikutnya. Tes suara memakai pengaturan di atas.", "Changes apply from the next stream. The sound test uses the settings above."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }

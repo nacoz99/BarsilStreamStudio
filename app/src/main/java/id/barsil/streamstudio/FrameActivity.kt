@@ -57,7 +57,7 @@ class FrameActivity : ComponentActivity() {
             scenes.map { it.mainSource() }.distinctUntilChanged().collect { showCamera(cameraHolder, it) }
         }
         lifecycleScope.launch { keepTikTokConnected(applicationContext) }
-        Toast.makeText(this, "Tekan Kembali untuk keluar dari Frame", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, tr("Tekan Kembali untuk keluar dari Frame", "Press Back to exit Frame"), Toast.LENGTH_LONG).show()
     }
 
     private var preview: Preview? = null

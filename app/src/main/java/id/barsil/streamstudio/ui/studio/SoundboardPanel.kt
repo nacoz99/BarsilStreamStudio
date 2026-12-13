@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.studio
 
+import id.barsil.streamstudio.data.tr
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,7 +52,7 @@ fun SoundboardPanel(onClose: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             val added = withContext(Dispatchers.IO) { uris.mapNotNull { repo.import(it) } }
-            msg = if (added.size < uris.size) "Ada file yang gagal ditambahkan (maksimal 30 MB per file)." else null
+            msg = if (added.size < uris.size) tr("Ada file yang gagal ditambahkan (maksimal 30 MB per file).", "Some files could not be added (maximum 30 MB per file).") else null
             pads = pads + added
             repo.save(pads)
         }
@@ -61,12 +62,12 @@ fun SoundboardPanel(onClose: () -> Unit) {
     Column(Modifier.fillMaxWidth().height(300.dp).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Soundboard", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = BarsilColors.Cyan)
-            if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text("STOP SEMUA") }
-            IconButton(onClose) { Icon(Icons.Default.Close, "Tutup soundboard", Modifier.size(20.dp)) }
+            if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text(tr("STOP SEMUA", "STOP ALL")) }
+            IconButton(onClose) { Icon(Icons.Default.Close, tr("Tutup soundboard", "Close soundboard"), Modifier.size(20.dp)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(end = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (pads.isEmpty()) HintText("Belum ada suara. Tambahkan file audio sendiri, lalu ketuk tombolnya untuk memutar.")
+        if (pads.isEmpty()) HintText(tr("Belum ada suara. Tambahkan file audio sendiri, lalu ketuk tombolnya untuk memutar.", "No sounds yet. Add your own audio files, then tap a button to play."))
         pads.chunked(3).forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEachIndexed { c, pad ->
@@ -80,10 +81,10 @@ fun SoundboardPanel(onClose: () -> Unit) {
         OutlinedButton({ picker.launch(arrayOf("audio/*")) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
             Icon(Icons.Default.Add, null)
             Spacer(Modifier.width(8.dp))
-            Text("Tambah suara")
+            Text(tr("Tambah suara", "Add sound"))
         }
         msg?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
-        if (pads.isNotEmpty()) HintText("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.")
+        if (pads.isNotEmpty()) HintText(tr("Ketuk untuk memutar atau menghentikan. Tahan lama untuk ubah nama, volume, atau hapus.", "Tap to play or stop. Long press to rename, change volume, or delete."))
         }
     }
     }
@@ -123,18 +124,18 @@ private fun EditPadDialog(pad: SoundPad, onSave: (SoundPad) -> Unit, onDelete: (
     var vol by remember(pad.id) { mutableFloatStateOf(pad.volume) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Ubah suara") },
+        title = { Text(tr("Ubah suara", "Edit sound")) },
         text = {
             Column {
-                OutlinedTextField(name, { name = it.take(24) }, singleLine = true, label = { Text("Nama tombol") })
+                OutlinedTextField(name, { name = it.take(24) }, singleLine = true, label = { Text(tr("Nama tombol", "Button name")) })
                 Spacer(Modifier.height(12.dp))
                 Text("Volume ${(vol * 100).toInt()}%")
                 Slider(vol, { vol = it }, valueRange = 0.1f..1f)
             }
         },
-        confirmButton = { TextButton({ onSave(pad.copy(name = name.ifBlank { pad.name }, volume = vol)) }) { Text("Simpan") } },
+        confirmButton = { TextButton({ onSave(pad.copy(name = name.ifBlank { pad.name }, volume = vol)) }) { Text(tr("Simpan", "Save")) } },
         dismissButton = {
-            TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = BarsilColors.Live)) { Text("Hapus") }
+            TextButton(onDelete, colors = ButtonDefaults.textButtonColors(contentColor = BarsilColors.Live)) { Text(tr("Hapus", "Delete")) }
         }
     )
 }

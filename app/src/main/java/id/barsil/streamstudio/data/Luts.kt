@@ -52,10 +52,21 @@ object Luts {
 
     val presetNames: List<String> get() = presets.map { it.name }
     fun presetRef(name: String) = "preset:$name"
+    fun display(name: String): String = tr(name, when (name) {
+        "Sinematik" -> "Cinematic"
+        "Hangat" -> "Warm"
+        "Dingin" -> "Cool"
+        "Hitam putih" -> "Black & white"
+        "Pudar" -> "Faded"
+        "Cerah" -> "Vivid"
+        "Kontras tajam" -> "High contrast"
+        "Kulit halus" -> "Smooth skin"
+        else -> name
+    })
     fun labelOf(ref: String): String = when {
-        ref.isEmpty() -> "Tanpa LUT"
-        ref.startsWith("preset:") -> ref.removePrefix("preset:")
-        else -> "File LUT"
+        ref.isEmpty() -> tr("Tanpa LUT", "No LUT")
+        ref.startsWith("preset:") -> display(ref.removePrefix("preset:"))
+        else -> tr("File LUT", "LUT file")
     }
 
     private val cache = HashMap<String, Bitmap>()

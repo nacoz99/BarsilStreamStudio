@@ -54,9 +54,11 @@ fun widgetPageSize(s: Source, portrait: Boolean): Pair<Int, Int> {
     return w.toInt().coerceAtLeast(64) to h.toInt().coerceAtLeast(64)
 }
 data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
-enum class TransitionType(val label: String) {
-    CUT("Cut"), FADE("Fade"), FADE_BLACK("Fade hitam"), FLASH("Kilat"),
-    SLIDE_LEFT("Geser kiri"), SLIDE_UP("Geser atas"), ZOOM("Zoom")
+enum class TransitionType(private val id: String, private val en: String) {
+    CUT("Cut", "Cut"), FADE("Fade", "Fade"), FADE_BLACK("Fade hitam", "Fade to black"), FLASH("Kilat", "Flash"),
+    SLIDE_LEFT("Geser kiri", "Slide left"), SLIDE_UP("Geser atas", "Slide up"), ZOOM("Zoom", "Zoom");
+
+    val label: String get() = tr(id, en)
 }
 val TRANSITION_DURATIONS = listOf(200, 400, 700, 1000)
 data class SceneState(
@@ -150,7 +152,7 @@ class SceneRepository(private val ctx: Context) {
         val i = s.scenes.indexOfFirst { it.id == id }
         if (i < 0) s else {
             val o = s.scenes[i]
-            val copy = Scene(newId(), clean(o.name + " (salinan)"), o.sources.map { it.copy(id = newId()) })
+            val copy = Scene(newId(), clean(o.name + tr(" (salinan)", " (copy)")), o.sources.map { it.copy(id = newId()) })
             s.copy(scenes = s.scenes.toMutableList().apply { add(i + 1, copy) })
         } }
     suspend fun setActive(id: String) = mutate { it.copy(activeId = id) }
@@ -174,7 +176,7 @@ class SceneRepository(private val ctx: Context) {
             cand
         } else if (n == 0) base else "$base ${n + 1}"
         sc.copy(sources = sc.sources + Source(newId(), type, name, uri = uri, x = d[0], y = d[1], w = d[2], h = d[3],
-            text = if (type == SourceType.TEXT) "Teks baru" else ""))
+            text = if (type == SourceType.TEXT) tr("Teks baru", "New text") else ""))
     }
     /**
      * Salin sebuah source ke scene lain (posisi, ukuran, dan pengaturannya ikut), di layer paling atas.

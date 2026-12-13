@@ -51,11 +51,11 @@ class SoundboardRepository(private val ctx: Context) {
 
     /** Salin file pilihan pengguna ke penyimpanan aplikasi. Mengembalikan null bila gagal atau terlalu besar. */
     fun import(uri: Uri): SoundPad? = runCatching {
-        var display = "Suara"
+        var display = tr("Suara", "Sound")
         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) display = c.getString(0) ?: display
         }
-        val base = display.substringBeforeLast('.', display).take(24).ifBlank { "Suara" }
+        val base = display.substringBeforeLast('.', display).take(24).ifBlank { tr("Suara", "Sound") }
         val ext = display.substringAfterLast('.', "mp3").take(5).filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
         val id = UUID.randomUUID().toString().take(8)
         val out = File(dir, "$id.$ext")

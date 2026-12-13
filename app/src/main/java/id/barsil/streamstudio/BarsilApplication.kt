@@ -1,0 +1,12 @@
+package id.barsil.streamstudio
+
+import android.app.Application
+import id.barsil.streamstudio.data.UiPrefs
+
+/** Bahasa dimuat di sini supaya layanan (notifikasi, overlay) juga memakainya. */
+class BarsilApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        UiPrefs.load(this)
+    }
+}

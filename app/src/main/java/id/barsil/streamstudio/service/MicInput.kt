@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.service
 
+import id.barsil.streamstudio.data.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
@@ -22,9 +23,9 @@ object MicInput {
     class Mode(val id: Int, val label: String, val hint: String)
 
     private fun kind(t: Int): String? = when (t) {
-        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Mic bawaan HP"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Headset kabel"
-        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "Mic USB"
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> tr("Mic bawaan HP", "Built-in phone mic")
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> tr("Headset kabel", "Wired headset")
+        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> tr("Mic USB", "USB mic")
         else -> null   // Bluetooth sengaja tidak ada: kualitasnya kualitas telepon, tidak cocok untuk siaran.
     }
 
@@ -54,15 +55,15 @@ object MicInput {
         val unprocessed = ctx.getSystemService(AudioManager::class.java)
             .getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
         return buildList {
-            add(Mode(MediaRecorder.AudioSource.MIC, "Normal (disarankan)", "Mode standar mikrofon."))
-            add(Mode(MediaRecorder.AudioSource.VOICE_RECOGNITION, "Suara jernih",
-                "Pengolahan suara HP dikurangi; sering lebih jernih untuk bicara."))
-            add(Mode(MediaRecorder.AudioSource.CAMCORDER, "Mikrofon kamera",
-                "Mic diarahkan seperti merekam video; cocok bila jarak ke HP agak jauh."))
-            if (unprocessed) add(Mode(MediaRecorder.AudioSource.UNPROCESSED, "Mentah",
-                "Tanpa pengolahan sama sekali; suara bisa lebih pelan, naikkan volume mic."))
-            add(Mode(MediaRecorder.AudioSource.VOICE_COMMUNICATION, "Panggilan",
-                "Peredam gema dan noise HP selalu aktif; suara bisa tipis."))
+            add(Mode(MediaRecorder.AudioSource.MIC, tr("Normal (disarankan)", "Normal (recommended)"), tr("Mode standar mikrofon.", "Standard microphone mode.")))
+            add(Mode(MediaRecorder.AudioSource.VOICE_RECOGNITION, tr("Suara jernih", "Clear voice"),
+                tr("Pengolahan suara HP dikurangi; sering lebih jernih untuk bicara.", "Less phone audio processing; often clearer for speech.")))
+            add(Mode(MediaRecorder.AudioSource.CAMCORDER, tr("Mikrofon kamera", "Camera mic"),
+                tr("Mic diarahkan seperti merekam video; cocok bila jarak ke HP agak jauh.", "Mic aimed like when recording video; good if you are a bit far from the phone.")))
+            if (unprocessed) add(Mode(MediaRecorder.AudioSource.UNPROCESSED, tr("Mentah", "Raw"),
+                tr("Tanpa pengolahan sama sekali; suara bisa lebih pelan, naikkan volume mic.", "No processing at all; audio may be quieter, raise the mic volume.")))
+            add(Mode(MediaRecorder.AudioSource.VOICE_COMMUNICATION, tr("Panggilan", "Call"),
+                tr("Peredam gema dan noise HP selalu aktif; suara bisa tipis.", "Phone echo and noise suppression always on; audio may sound thin.")))
         }
     }
 
@@ -134,20 +135,20 @@ object MicTest {
                 val silent = 50
                 var take: Take? = null
                 var note = ""
-                say("Merekam… bicaralah")
+                say(tr("Merekam… bicaralah", "Recording… speak now"))
                 take = capture(ctx, s, s.sampleRate, 4)
                 if ((take?.peak ?: 0) < silent && s.sampleRate != 44100) {
-                    say("Tidak ada sinyal di ${s.sampleRate / 1000} kHz. Mencoba 44,1 kHz… bicaralah")
-                    capture(ctx, s, 44100, 3)?.let { if (it.peak >= silent) { take = it; note = " Hanya terekam di 44,1 kHz: pilih 44,1 kHz." } }
+                    say(tr("Tidak ada sinyal di ${s.sampleRate / 1000} kHz. Mencoba 44,1 kHz… bicaralah", "No signal at ${s.sampleRate / 1000} kHz. Trying 44.1 kHz… speak now"))
+                    capture(ctx, s, 44100, 3)?.let { if (it.peak >= silent) { take = it; note = tr(" Hanya terekam di 44,1 kHz: pilih 44,1 kHz.", " Only records at 44.1 kHz: choose 44.1 kHz.") } }
                 }
                 if ((take?.peak ?: 0) < silent && (s.echoCancel || s.noiseSuppress)) {
-                    say("Mencoba tanpa peredam… bicaralah")
+                    say(tr("Mencoba tanpa peredam… bicaralah", "Trying without suppression… speak now"))
                     capture(ctx, s.copy(echoCancel = false, noiseSuppress = false), 44100, 3)
-                        ?.let { if (it.peak >= silent) { take = it; note = " Hanya terekam tanpa peredam: matikan peredam gema dan noise." } }
+                        ?.let { if (it.peak >= silent) { take = it; note = tr(" Hanya terekam tanpa peredam: matikan peredam gema dan noise.", " Only records without suppression: turn off echo and noise suppression.") } }
                 }
                 val t = take
                 if (t == null || t.peak < silent) {
-                    say("Mikrofon tidak mengirim suara (sinyal kosong). Coba mode rekam lain, atau cabut lalu colok lagi mic USB.")
+                    say(tr("Mikrofon tidak mengirim suara (sinyal kosong). Coba mode rekam lain, atau cabut lalu colok lagi mic USB.", "The microphone sends no sound (empty signal). Try another recording mode, or unplug and replug the USB mic."))
                     return@Thread
                 }
                 val pct = t.peak * 100 / 32768
@@ -155,7 +156,7 @@ object MicTest {
                 val quiet = t.peak * gain < 3000
                 if (quiet) gain = (16000f / t.peak).coerceAtMost(40f)   // agar hasil tes tetap terdengar
                 for (i in t.pcm.indices) t.pcm[i] = (t.pcm[i] * gain).toInt().coerceIn(-32768, 32767).toShort()
-                say("Terekam (level puncak $pct%). Memutar lewat speaker HP…")
+                say(tr("Terekam (level puncak $pct%). Memutar lewat speaker HP…", "Recorded (peak level $pct%). Playing through the phone speaker…"))
                 val rate = t.rate
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -170,11 +171,11 @@ object MicTest {
                 track.play()
                 Thread.sleep(t.pcm.size * 1000L / rate + 300)
                 track.release()
-                say("Selesai. Level puncak $pct%." +
-                    (if (quiet) " Sinyal mic pelan: naikkan slider Mikrofon (sampai 200%) atau gain pada mic USB." else "") +
-                    note + " Kalau tetap tidak terdengar, cek volume media HP.")
+                say(tr("Selesai. Level puncak $pct%.", "Done. Peak level $pct%.") +
+                    (if (quiet) tr(" Sinyal mic pelan: naikkan slider Mikrofon (sampai 200%) atau gain pada mic USB.", " Mic signal is weak: raise the Microphone slider (up to 200%) or the gain on your USB mic.") else "") +
+                    note + tr(" Kalau tetap tidak terdengar, cek volume media HP.", " If you still hear nothing, check the phone media volume."))
             } catch (e: Exception) {
-                say("Tes gagal: ${e.javaClass.simpleName}")
+                say(tr("Tes gagal: ${e.javaClass.simpleName}", "Test failed: ${e.javaClass.simpleName}"))
             } finally {
                 busy = false
                 main.post { onDone() }

@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.scenes
 
+import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.LocalBarInset
 
 import androidx.compose.foundation.background
@@ -36,12 +37,12 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Scenes", "${s.scenes.size} scene") {
+        ScreenHeader("Scenes", tr("${s.scenes.size} scene", "${s.scenes.size} scenes")) {
             Button({ nameDialog = null to "Scene ${s.scenes.size + 1}" }, shape = RoundedCornerShape(10.dp)) {
-                Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah")
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
             }
         }
-        DockPanel("Daftar scene") {
+        DockPanel(tr("Daftar scene", "Scene list")) {
             s.scenes.forEach { sc ->
                 key(sc.id) {
                     val active = sc.id == s.activeId
@@ -53,48 +54,48 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
                         Box(Modifier.width(3.dp).height(32.dp).background(if (active) BarsilColors.Cyan else Color.Transparent))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(sc.name, style = MaterialTheme.typography.titleSmall)
-                            if (active) Text("AKTIF", color = BarsilColors.Cyan, style = MaterialTheme.typography.labelSmall)
+                            if (active) Text(tr("AKTIF", "ACTIVE"), color = BarsilColors.Cyan, style = MaterialTheme.typography.labelSmall)
                         }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = BarsilColors.Muted) }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text("Ubah nama") }, { menu = false; nameDialog = sc.id to sc.name })
-                                DropdownMenuItem({ Text("Gandakan") }, { menu = false; vm.duplicate(sc.id) })
-                                if (s.scenes.size > 1) DropdownMenuItem({ Text("Hapus") }, { menu = false; deleting = sc })
+                                DropdownMenuItem({ Text(tr("Ubah nama", "Rename")) }, { menu = false; nameDialog = sc.id to sc.name })
+                                DropdownMenuItem({ Text(tr("Gandakan", "Duplicate")) }, { menu = false; vm.duplicate(sc.id) })
+                                if (s.scenes.size > 1) DropdownMenuItem({ Text(tr("Hapus", "Delete")) }, { menu = false; deleting = sc })
                             }
                         }
                     }
                 }
             }
-            HintText("Ketuk scene untuk memilihnya.")
+            HintText(tr("Ketuk scene untuk memilihnya.", "Tap a scene to select it."))
         }
-        DockPanel("Transisi") {
+        DockPanel(tr("Transisi", "Transition")) {
             TransitionPicker(s.transition) { vm.transition(it) }
             if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Durasi", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                Text(tr("Durasi", "Duration"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                 TRANSITION_DURATIONS.forEach { ms ->
-                    FilterChip(s.transitionMs == ms, { vm.transitionMs(ms) }, { Text("${ms / 1000f} dtk") })
+                    FilterChip(s.transitionMs == ms, { vm.transitionMs(ms) }, { Text(tr("${ms / 1000f} dtk", "${ms / 1000f} s")) })
                 }
             }
-            HintText("Saat siaran, pergantian scene memakai transisi ini.")
+            HintText(tr("Saat siaran, pergantian scene memakai transisi ini.", "While streaming, scene changes use this transition."))
         }
     }
 
     nameDialog?.let { (id, initial) ->
         var text by remember(id) { mutableStateOf(initial) }
         AlertDialog(onDismissRequest = { nameDialog = null },
-            title = { Text(if (id == null) "Scene baru" else "Ubah nama") },
+            title = { Text(if (id == null) tr("Scene baru", "New scene") else tr("Ubah nama", "Rename")) },
             text = { OutlinedTextField(text, { text = it }, singleLine = true) },
             confirmButton = { TextButton({
                 if (text.isNotBlank()) { if (id == null) vm.add(text) else vm.rename(id, text); nameDialog = null }
-            }) { Text("SIMPAN") } },
-            dismissButton = { TextButton({ nameDialog = null }) { Text("BATAL") } })
+            }) { Text(tr("SIMPAN", "SAVE")) } },
+            dismissButton = { TextButton({ nameDialog = null }) { Text(tr("BATAL", "CANCEL")) } })
     }
     deleting?.let { sc ->
         AlertDialog(onDismissRequest = { deleting = null },
-            title = { Text("Hapus scene?") }, text = { Text("\"${sc.name}\" akan dihapus.") },
-            confirmButton = { TextButton({ vm.delete(sc.id); deleting = null }) { Text("HAPUS") } },
-            dismissButton = { TextButton({ deleting = null }) { Text("BATAL") } })
+            title = { Text(tr("Hapus scene?", "Delete scene?")) }, text = { Text(tr("\"${sc.name}\" akan dihapus.", "\"${sc.name}\" will be deleted.")) },
+            confirmButton = { TextButton({ vm.delete(sc.id); deleting = null }) { Text(tr("HAPUS", "DELETE")) } },
+            dismissButton = { TextButton({ deleting = null }) { Text(tr("BATAL", "CANCEL")) } })
     }
 }

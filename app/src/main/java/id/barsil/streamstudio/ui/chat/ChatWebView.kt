@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.data.tr
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.webkit.CookieManager
@@ -71,7 +72,7 @@ internal fun ChatWebView(url: String, reloadTick: Int, desktop: Boolean, nested:
                                 // Google menolak login di WebView ("Browser atau aplikasi ini mungkin tidak aman").
                                 // Jangan buka halaman buntu itu; beri tahu pengguna dan tetap di halaman sebelumnya.
                                 if (r.url.host?.lowercase() == "accounts.google.com") {
-                                    Toast.makeText(ctx, "Login Google tidak didukung di dalam aplikasi. Pakai login nomor HP, email, atau username.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(ctx, tr("Login Google tidak didukung di dalam aplikasi. Pakai login nomor HP, email, atau username.", "Google login is not supported inside the app. Use phone number, email, or username login."), Toast.LENGTH_LONG).show()
                                     return true
                                 }
                                 if (isAllowedChatUrl(u)) return false

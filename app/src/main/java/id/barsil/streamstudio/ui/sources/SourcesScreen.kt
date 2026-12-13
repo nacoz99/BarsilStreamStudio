@@ -219,7 +219,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         ScreenHeader("Sources", "Scene: ${scene.name}") {
             IconButton({ vm.undo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canUndo(scene.id)) { Icon(Icons.Default.Undo, "Undo") }
             IconButton({ vm.redo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canRedo(scene.id)) { Icon(Icons.Default.Redo, "Redo") }
-            Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
+            Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add")) }
         }
         val portrait = cfg?.portrait == true
         // Sisakan ruang untuk judul, tombol, dan minimal satu kartu source.
@@ -242,21 +242,21 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!streamBusy && scene.mainSource()?.type == SourceType.SCREEN) ScreenShotButton(portrait)
             picked?.let { p ->
-                OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) "BUKA KUNCI" else "KUNCI") }
-                OutlinedButton({ copyFor = p }) { Text("SALIN") }
+                OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
+                OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
             }
             picked?.takeIf { !it.locked }?.let { p ->
                 val cx = (1f - p.w.coerceIn(0.05f, p.maxSize)) / 2
                 val cy = (1f - p.h.coerceIn(0.05f, p.maxSize)) / 2
-                Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text("TENGAH") }
-                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Icon(Icons.Default.SwapHoriz, "Tengah mendatar") }
-                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, "Tengah tegak") }
+                Button({ vm.update(scene.id, p.copy(x = cx, y = cy)) }) { Text(tr("TENGAH", "CENTER")) }
+                OutlinedButton({ vm.update(scene.id, p.copy(x = cx)) }) { Icon(Icons.Default.SwapHoriz, tr("Tengah mendatar", "Center horizontally")) }
+                OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, tr("Tengah tegak", "Center vertically")) }
             }
         }
-        Text("Gulir daftar ke atas/bawah untuk mengecilkan/membesarkan pratinjau. Seret kotak untuk memindah, tahan ≡ untuk urutan layer.",
+        Text(tr("Gulir daftar ke atas/bawah untuk mengecilkan/membesarkan pratinjau. Seret kotak untuk memindah, tahan ≡ untuk urutan layer.", "Scroll the list up/down to shrink/enlarge the preview. Drag a box to move it, hold ≡ to reorder layers."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        if (scene.sources.isEmpty()) Text("Belum ada source di scene ini. Tekan Tambah.", color = BarsilColors.Muted)
+        if (scene.sources.isEmpty()) Text(tr("Belum ada source di scene ini. Tekan Tambah.", "No sources in this scene yet. Tap Add."), color = BarsilColors.Muted)
         LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = LocalBarInset.current),
             modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(resizer)) {
@@ -278,19 +278,19 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                     onDrag = { change, amount -> change.consume(); drag(amount.y) },
                                     onDragEnd = { endDrag() },
                                     onDragCancel = { endDrag() })
-                            }, Alignment.Center) { Icon(Icons.Default.DragHandle, "Tarik untuk mengurutkan", tint = BarsilColors.Muted) }
+                            }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
                             IconTile(src.type)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
                                 Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (src.visible) src.type.label else "${src.type.label} · disembunyikan",
+                                Text(if (src.visible) src.type.label else tr("${src.type.label} · disembunyikan", "${src.type.label} · hidden"),
                                     color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                             }
                             SmallIcon(
-                                if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, "Kunci/Buka kunci") {
+                                if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, tr("Kunci/Buka kunci", "Lock/Unlock")) {
                                 vm.update(scene.id, src.copy(locked = !src.locked)) }
-                            SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Tampil/Sembunyi") {
+                            SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, tr("Tampil/Sembunyi", "Show/Hide")) {
                                 vm.update(scene.id, src.copy(visible = !src.visible)) }
-                            SmallIcon(Icons.Default.Delete, "Hapus", tint = BarsilColors.Live) { vm.delete(scene.id, src.id) }
+                            SmallIcon(Icons.Default.Delete, tr("Hapus", "Delete"), tint = BarsilColors.Live) { vm.delete(scene.id, src.id) }
                             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
                                 Modifier.padding(horizontal = 6.dp), tint = BarsilColors.Muted)
                         }
@@ -302,11 +302,11 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                                 { testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
                             HorizontalDivider(color = BarsilColors.Background)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Urutan layer", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-                                SmallIcon(Icons.Default.ArrowUpward, "Naik", idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
-                                SmallIcon(Icons.Default.ArrowDownward, "Turun", idx > 0) { vm.move(scene.id, src.id, -1) }
+                                Text(tr("Urutan layer", "Layer order"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                                SmallIcon(Icons.Default.ArrowUpward, tr("Naik", "Up"), idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
+                                SmallIcon(Icons.Default.ArrowDownward, tr("Turun", "Down"), idx > 0) { vm.move(scene.id, src.id, -1) }
                                 Spacer(Modifier.weight(1f))
-                                TextButton({ copyFor = src }) { Text("SALIN KE SCENE LAIN") }
+                                TextButton({ copyFor = src }) { Text(tr("SALIN KE SCENE LAIN", "COPY TO ANOTHER SCENE")) }
                             }
                         }
                     }
@@ -320,12 +320,12 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         CopySourceDialog(src, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
             vm.copy(scene.id, src.id, targets, move)
             val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
-            Toast.makeText(ctx, "${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, tr("${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", "${src.name} ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
             copyFor = null
         }
     }
 
-    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Elemen Dasar") },
+    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text(tr("Elemen Dasar", "Basic elements")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TypeGrid(listOf(
@@ -343,7 +343,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 }
             }
         },
-        confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text("BATAL") } })
+        confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
 
     if (widgetDialog) {
         var name by remember { mutableStateOf("") }
@@ -353,35 +353,35 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Nama (bebas)") }, placeholder = { Text("Contoh: Widget TikTok") })
+                        label = { Text(tr("Nama (bebas)", "Name (any)")) }, placeholder = { Text(tr("Contoh: Widget TikTok", "Example: TikTok Widget")) })
                     OutlinedTextField(link, { link = it; error = null }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("URL halaman / widget (https://…)") })
-                    Text("Masukkan URL halaman web atau widget seperti alert donasi, mediashare, target, running text, dan lainnya. " +
-                        "Tempel link overlay dari dashboard layanan Anda (yang biasa dipakai di OBS), bukan link halaman untuk berdonasi. " +
-                        "Link ini rahasia, jangan dibagikan.",
+                        label = { Text(tr("URL halaman / widget (https://…)", "Page / widget URL (https://…)")) })
+                    Text(tr("Masukkan URL halaman web atau widget seperti alert donasi, mediashare, target, running text, dan lainnya. ", "Enter the URL of a web page or widget such as donation alerts, mediashare, goal, running text, and more. ") +
+                        tr("Tempel link overlay dari dashboard layanan Anda (yang biasa dipakai di OBS), bukan link halaman untuk berdonasi. ", "Paste the overlay link from your service dashboard (the one normally used in OBS), not the donation page link. ") +
+                        tr("Link ini rahasia, jangan dibagikan.", "This link is secret, do not share it."),
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = { TextButton({
                 val url = normalizeWidgetUrl(link)
-                if (url == null) error = "Link tidak valid. Harus link https."
+                if (url == null) error = tr("Link tidak valid. Harus link https.", "Invalid link. It must be an https link.")
                 else { vm.add(scene.id, SourceType.BROWSER, name.trim().ifBlank { "Widget" }, url); widgetDialog = false }
-            }) { Text("TAMBAH") } },
-            dismissButton = { TextButton({ widgetDialog = false }) { Text("BATAL") } })
+            }) { Text(tr("TAMBAH", "ADD")) } },
+            dismissButton = { TextButton({ widgetDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
     }
 
     testUrl?.let { url ->
-        AlertDialog(onDismissRequest = { testUrl = null }, title = { Text("Pratinjau widget") },
+        AlertDialog(onDismissRequest = { testUrl = null }, title = { Text(tr("Pratinjau widget", "Widget preview")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WidgetTest(url, sound = !streamBusy &&
                         scene.sources.none { it.visible && it.type == SourceType.BROWSER && it.uri == url })
-                    Text("Kosong itu normal sampai ada donasi. Kirim alert percobaan dari dashboard layanannya.",
+                    Text(tr("Kosong itu normal sampai ada donasi. Kirim alert percobaan dari dashboard layanannya.", "It is normal to be empty until there is a donation. Send a test alert from the service dashboard."),
                         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton({ testUrl = null }) { Text("TUTUP") } })
+            confirmButton = { TextButton({ testUrl = null }) { Text(tr("TUTUP", "CLOSE")) } })
     }
 }
 
@@ -465,52 +465,52 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
     }
     if (src.type == SourceType.SCREEN) {
         Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
-            Text(if (src.locked) "Terkunci: tekan ikon gembok untuk menggeser lagi."
-                else "Seret layar di pratinjau untuk memindah, cubit untuk memperbesar atau memperkecil. Bagian kosong berwarna hitam.",
+            Text(if (src.locked) tr("Terkunci: tekan ikon gembok untuk menggeser lagi.", "Locked: tap the lock icon to move it again.")
+                else tr("Seret layar di pratinjau untuk memindah, cubit untuk memperbesar atau memperkecil. Bagian kosong berwarna hitam.", "Drag the screen in the preview to move it, pinch to resize. Empty areas are black."),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             val size = o.w.coerceIn(0.2f, src.maxSize)
             val xr = src.xRange(size)
             val px = o.x.coerceIn(xr); val py = o.y.coerceIn(xr)
             // Lebar dan tinggi selalu sama persennya, supaya layar tidak gepeng. Titik tengah tetap di tempat.
-            row("Ukuran", size, 0.2f, src.maxSize) { v ->
+            row(tr("Ukuran", "Size"), size, 0.2f, src.maxSize) { v ->
                 val r = src.xRange(v)
                 o.copy(w = v, h = v, x = (o.x + (o.w - v) / 2).coerceIn(r), y = (o.y + (o.h - v) / 2).coerceIn(r))
             }
             // Posisi 0% = paling kiri/atas, 100% = paling kanan/bawah.
             fun part(v: Float) = (v - xr.start) / (xr.endInclusive - xr.start)
             fun back(t: Float) = xr.start + t * (xr.endInclusive - xr.start)
-            row("Geser kiri-kanan", part(px), 0f) { o.copy(x = back(it)) }
-            row("Geser atas-bawah", part(py), 0f) { o.copy(y = back(it)) }
-            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text("KEMBALIKAN PENUH") }
+            row(tr("Geser kiri-kanan", "Move left-right"), part(px), 0f) { o.copy(x = back(it)) }
+            row(tr("Geser atas-bawah", "Move up-down"), part(py), 0f) { o.copy(y = back(it)) }
+            OutlinedButton({ onCommit(src.copy(x = 0f, y = 0f, w = 1f, h = 1f)) }, enabled = !src.locked) { Text(tr("KEMBALIKAN PENUH", "RESET TO FULL")) }
         }
         return
     }
     Column(Modifier.padding(bottom = 8.dp, end = 8.dp)) {
-        if (src.locked) Text("Terkunci: posisi dan ukuran tidak bisa diubah.", color = BarsilColors.Muted,
+        if (src.locked) Text(tr("Terkunci: posisi dan ukuran tidak bisa diubah.", "Locked: position and size cannot be changed."), color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall)
         if (src.type !in PHONE_CAMERA_TYPES) row("Opacity", o.opacity, 0f) { o.copy(opacity = it) }
         var manual by remember { mutableStateOf(false) }
-        TextButton({ manual = !manual }) { Text(if (manual) "SEMBUNYIKAN ANGKA" else "ATUR DENGAN ANGKA") }
+        TextButton({ manual = !manual }) { Text(if (manual) tr("SEMBUNYIKAN ANGKA", "HIDE NUMBERS") else tr("ATUR DENGAN ANGKA", "ADJUST WITH NUMBERS")) }
         if (manual) {
-            row("Posisi X", o.x, 0f) { o.copy(x = it) }
-            row("Posisi Y", o.y, 0f) { o.copy(y = it) }
-            row("Lebar", o.w, 0.05f) { o.copy(w = it) }
-            row("Tinggi", o.h, 0.05f) { o.copy(h = it) }
+            row(tr("Posisi X", "Position X"), o.x, 0f) { o.copy(x = it) }
+            row(tr("Posisi Y", "Position Y"), o.y, 0f) { o.copy(y = it) }
+            row(tr("Lebar", "Width"), o.w, 0.05f) { o.copy(w = it) }
+            row(tr("Tinggi", "Height"), o.h, 0.05f) { o.copy(h = it) }
         }
         when (src.type) {
             SourceType.TEXT -> {
-                OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text("Isi teks") })
-                TextButton({ onCommit(o) }) { Text("TERAPKAN TEKS") }
+                OutlinedTextField(o.text, { o = o.copy(text = it) }, Modifier.fillMaxWidth(), label = { Text(tr("Isi teks", "Text")) })
+                TextButton({ onCommit(o) }) { Text(tr("TERAPKAN TEKS", "APPLY TEXT")) }
             }
             SourceType.CAMERA_USB, SourceType.CAMERA_FRONT, SourceType.CAMERA_BACK -> {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(enabled = !src.locked, onClick = {
                         val h = (o.w * (if (portrait) 81f / 256f else 1f)).coerceIn(0.05f, 1f)   // rasio 16:9 di kanvas ini
                         o = o.copy(h = h, y = o.y.coerceAtMost(1f - h)); onCommit(o)
-                    }) { Text("RASIO 16:9") }
-                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }, enabled = !src.locked) { Text("PENUH") }
+                    }) { Text(tr("RASIO 16:9", "16:9 RATIO")) }
+                    OutlinedButton({ o = o.copy(x = 0f, y = 0f, w = 1f, h = 1f); onCommit(o) }, enabled = !src.locked) { Text(tr("PENUH", "FULL")) }
                 }
-                Text("Rotasi (searah jarum jam)", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted,
+                Text(tr("Rotasi (searah jarum jam)", "Rotation (clockwise)"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted,
                     modifier = Modifier.padding(top = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 90, 180, 270).forEach { d ->
@@ -518,29 +518,29 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mirror (balik kiri-kanan)", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Mirror (balik kiri-kanan)", "Mirror (flip left-right)"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.mirror, { o = o.copy(mirror = it); onCommit(o) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Balik atas-bawah", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Balik atas-bawah", "Flip upside down"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
                 }
-                Text("Potong gambar (crop), dihitung dari gambar asli", style = MaterialTheme.typography.labelSmall,
+                Text(tr("Potong gambar (crop), dihitung dari gambar asli", "Crop image, measured from the original"), style = MaterialTheme.typography.labelSmall,
                     color = BarsilColors.Muted, modifier = Modifier.padding(top = 8.dp))
                 @Composable fun crop(label: String, v: Float, set: (Float) -> Source) {
                     Text("$label: ${(v * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                     Slider(v, { o = set(it) }, valueRange = 0f..0.45f, onValueChangeFinished = { onCommit(o) })
                 }
-                crop("Kiri", o.cropL) { o.copy(cropL = it) }
-                crop("Kanan", o.cropR) { o.copy(cropR = it) }
-                crop("Atas", o.cropT) { o.copy(cropT = it) }
-                crop("Bawah", o.cropB) { o.copy(cropB = it) }
+                crop(tr("Kiri", "Left"), o.cropL) { o.copy(cropL = it) }
+                crop(tr("Kanan", "Right"), o.cropR) { o.copy(cropR = it) }
+                crop(tr("Atas", "Top"), o.cropT) { o.copy(cropT = it) }
+                crop(tr("Bawah", "Bottom"), o.cropB) { o.copy(cropB = it) }
                 TextButton({ o = o.copy(cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f); onCommit(o) }) { Text("RESET CROP") }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
             SourceType.VIDEO -> VideoControls(src, o, { o = it }, onCommit, onPick)
             SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
-                TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH FILE" else "FILE DIPILIH ✓  (GANTI)") }
+                TextButton(onPick) { Text(if (src.uri.isEmpty()) tr("PILIH FILE", "CHOOSE FILE") else tr("FILE DIPILIH ✓  (GANTI)", "FILE CHOSEN ✓  (CHANGE)")) }
                 if (src.type in IMAGE_TYPES && src.uri.isNotEmpty()) {
                     val ctx = LocalContext.current
                     val scope = rememberCoroutineScope()
@@ -549,30 +549,30 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                             val ratio = withContext(Dispatchers.IO) { imageAspect(ctx, src.uri) }
                             if (ratio != null) onCommit(o.fitRatio(ratio, portrait))
                         }
-                    }, enabled = !src.locked) { Text("RASIO ASLI (TIDAK GEPENG)") }
+                    }, enabled = !src.locked) { Text(tr("RASIO ASLI (TIDAK GEPENG)", "ORIGINAL RATIO (NO STRETCH)")) }
                 }
             }
             SourceType.BROWSER -> {
-                Text("Ukuran isi: ${(o.zoom * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                Text(tr("Ukuran isi: ${(o.zoom * 100).toInt()}%", "Content size: ${(o.zoom * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                 Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Suara", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Suara", "Sound"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(!o.muted, { o = o.copy(muted = !it); onCommit(o) })
                 }
                 var nm by remember(src.id, src.name) { mutableStateOf(src.name) }
-                OutlinedTextField(nm, { nm = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Nama") })
+                OutlinedTextField(nm, { nm = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Nama", "Name")) })
                 var link by remember(src.uri) { mutableStateOf(src.uri) }
                 var bad by remember(src.uri) { mutableStateOf(false) }
                 // Disamarkan karena link overlay memuat token rahasia (dan layar bisa sedang disiarkan).
                 OutlinedTextField(link, { link = it; bad = false }, Modifier.fillMaxWidth(), singleLine = true,
-                    isError = bad, label = { Text(if (bad) "Link harus https" else "Link overlay") },
+                    isError = bad, label = { Text(if (bad) tr("Link harus https", "Link must be https") else tr("Link overlay", "Overlay link")) },
                     visualTransformation = PasswordVisualTransformation())
                 Row {
                     TextButton({
                         val url = normalizeWidgetUrl(link)
                         if (url == null) bad = true else onCommit(o.copy(uri = url, name = nm.trim().ifBlank { src.name }))
-                    }) { Text("SIMPAN") }
-                    TextButton({ onTest(src.uri) }) { Text("PRATINJAU") }
+                    }) { Text(tr("SIMPAN", "SAVE")) }
+                    TextButton({ onTest(src.uri) }) { Text(tr("PRATINJAU", "PREVIEW")) }
                 }
             }
             else -> {}
@@ -597,13 +597,13 @@ private fun VideoControls(src: Source, o: Source, set: (Source) -> Unit, onCommi
         Text("$label: ${(v / max * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
         Slider(v, { v = it }, valueRange = 0f..max, onValueChangeFinished = { pick(change(v)) })
     }
-    TextButton(onPick) { Text(if (src.uri.isEmpty()) "PILIH VIDEO DARI GALERI" else "VIDEO DIPILIH ✓  (GANTI)") }
-    toggle("Suara video", !o.muted) { o.copy(muted = !it) }
-    toggle("Ulangi terus", o.loop) { o.copy(loop = it) }
-    toggle("Chroma key (hapus latar)", o.chroma) { o.copy(chroma = it) }
+    TextButton(onPick) { Text(if (src.uri.isEmpty()) tr("PILIH VIDEO DARI GALERI", "CHOOSE VIDEO FROM GALLERY") else tr("VIDEO DIPILIH ✓  (GANTI)", "VIDEO CHOSEN ✓  (CHANGE)")) }
+    toggle(tr("Suara video", "Video sound"), !o.muted) { o.copy(muted = !it) }
+    toggle(tr("Ulangi terus", "Loop"), o.loop) { o.copy(loop = it) }
+    toggle(tr("Chroma key (hapus latar)", "Chroma key (remove background)"), o.chroma) { o.copy(chroma = it) }
     if (o.chroma) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Hijau" to "#00FF00", "Biru" to "#0000FF", "Magenta" to "#FF00FF").forEach { (name, hex) ->
+            listOf(tr("Hijau", "Green") to "#00FF00", tr("Biru", "Blue") to "#0000FF", "Magenta" to "#FF00FF").forEach { (name, hex) ->
                 FilterChip(o.chromaColor == hex, { pick(o.copy(chromaColor = hex)) }, { Text(name) })
             }
         }
@@ -613,12 +613,12 @@ private fun VideoControls(src: Source, o: Source, set: (Source) -> Unit, onCommi
                 val c = withContext(Dispatchers.IO) { videoStill(ctx, src.uri)?.let { it.getPixel(it.width / 20, it.height / 20) } }
                 if (c != null) pick(o.copy(chromaColor = "#%06X".format(c and 0xFFFFFF)))
             }
-        }) { Text("AMBIL WARNA DARI POJOK VIDEO") }
-        level("Kemiripan warna", o.chromaSim, 0.5f) { o.copy(chromaSim = it) }
-        level("Kehalusan tepi", o.chromaSmooth, 0.3f) { o.copy(chromaSmooth = it) }
-        level("Buang pantulan warna", o.chromaSpill, 0.4f) { o.copy(chromaSpill = it) }
+        }) { Text(tr("AMBIL WARNA DARI POJOK VIDEO", "PICK COLOR FROM VIDEO CORNER")) }
+        level(tr("Kemiripan warna", "Color similarity"), o.chromaSim, 0.5f) { o.copy(chromaSim = it) }
+        level(tr("Kehalusan tepi", "Edge softness"), o.chromaSmooth, 0.3f) { o.copy(chromaSmooth = it) }
+        level(tr("Buang pantulan warna", "Remove color spill"), o.chromaSpill, 0.4f) { o.copy(chromaSpill = it) }
     }
-    Text("Video diputar di pratinjau, termasuk chroma key.",
+    Text(tr("Video diputar di pratinjau, termasuk chroma key.", "The video plays in the preview, including chroma key."),
         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 }
 
@@ -631,24 +631,24 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
         Slider(v, { set(change(it)) }, valueRange = r, onValueChangeFinished = { onCommit(get()) })
     }
     fun pick(n: Source) { set(n); onCommit(n) }
-    Text("Warna", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
-    fs("Kecerahan", o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
-    fs("Kontras", o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
-    fs("Saturasi", o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
-    fs("Suhu (dingin ↔ hangat)", o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
-    TextButton({ pick(o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f)) }) { Text("RESET WARNA") }
+    Text(tr("Warna", "Color"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
+    fs(tr("Kecerahan", "Brightness"), o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
+    fs(tr("Kontras", "Contrast"), o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
+    fs(tr("Saturasi", "Saturation"), o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
+    fs(tr("Suhu (dingin ↔ hangat)", "Temperature (cool ↔ warm)"), o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
+    TextButton({ pick(o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f)) }) { Text(tr("RESET WARNA", "RESET COLOR")) }
     Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan,
         modifier = Modifier.padding(top = 4.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(o.lut.isEmpty(), { pick(o.copy(lut = "")) }, { Text("Tanpa") })
+        FilterChip(o.lut.isEmpty(), { pick(o.copy(lut = "")) }, { Text(tr("Tanpa", "None")) })
         Luts.presetNames.forEach { n ->
             val ref = Luts.presetRef(n)
-            FilterChip(o.lut == ref, { pick(o.copy(lut = ref)) }, { Text(n) })
+            FilterChip(o.lut == ref, { pick(o.copy(lut = ref)) }, { Text(Luts.display(n)) })
         }
     }
-    TextButton(onPickLut) { Text("PILIH FILE LUT (.cube / PNG 512×512)") }
-    if (o.lut.isNotEmpty()) fs("Kekuatan LUT", o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
-    Text("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.",
+    TextButton(onPickLut) { Text(tr("PILIH FILE LUT (.cube / PNG 512×512)", "CHOOSE LUT FILE (.cube / PNG 512×512)")) }
+    if (o.lut.isNotEmpty()) fs(tr("Kekuatan LUT", "LUT strength"), o.lutStrength, 0f..1f, "${(o.lutStrength * 100).toInt()}%") { o.copy(lutStrength = it) }
+    Text(tr("Pratinjau LUT di HP hanya perkiraan; hasil sebenarnya terlihat di siaran.", "The LUT preview on the phone is approximate; the real result shows in the stream."),
         color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
 }
 
@@ -657,12 +657,12 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
 private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     var move by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Salin ${src.name}") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Salin ${src.name}", "Copy ${src.name}")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (others.isEmpty()) Text("Belum ada scene lain. Buat dulu di tab Scenes.")
+                if (others.isEmpty()) Text(tr("Belum ada scene lain. Buat dulu di tab Scenes.", "No other scene yet. Create one in the Scenes tab."))
                 else {
-                    Text("Pilih scene tujuan:", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Pilih scene tujuan:", "Choose target scenes:"), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     others.forEach { sc ->
                         val on = sc.id in chosen
                         Row(Modifier.fillMaxWidth().clickable { chosen = if (on) chosen - sc.id else chosen + sc.id },
@@ -674,17 +674,17 @@ private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> 
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().clickable { move = !move }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(move, { move = it })
-                        Text("Pindahkan (hapus dari scene ini)")
+                        Text(tr("Pindahkan (hapus dari scene ini)", "Move (remove from this scene)"))
                     }
                     if (src.type in MAIN_VIDEO_TYPES)
-                        Text("Ini sumber video utama. Di scene tujuan, sumber ini yang akan dipakai sebagai latar.",
+                        Text(tr("Ini sumber video utama. Di scene tujuan, sumber ini yang akan dipakai sebagai latar.", "This is the main video source. In the target scene it will be used as the background."),
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
             if (others.isNotEmpty()) TextButton({ onDone(chosen, move) }, enabled = chosen.isNotEmpty()) {
-                Text(if (move) "PINDAHKAN" else "SALIN") }
+                Text(if (move) tr("PINDAHKAN", "MOVE") else tr("SALIN", "COPY")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("BATAL") } })
+        dismissButton = { TextButton(onDismiss) { Text(tr("BATAL", "CANCEL")) } })
 }

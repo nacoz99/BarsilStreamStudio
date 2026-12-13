@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.LocalBarInset
 
 import androidx.compose.foundation.background
@@ -62,24 +63,24 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Koneksi", "Chat dari semua platform live") {
-            StatusPill("$active aktif", if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)
+        ScreenHeader(tr("Koneksi", "Connect"), tr("Chat dari semua platform live", "Chat from all live platforms")) {
+            StatusPill(tr("$active aktif", "$active active"), if (active > 0) BarsilColors.Cyan else BarsilColors.Muted)
         }
 
-        DockPanel("Dock Chat") {
+        DockPanel(tr("Dock Chat", "Chat Dock")) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1E2440)), Alignment.Center) {
                     Icon(Icons.Default.Forum, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Semua chat di satu layar", style = MaterialTheme.typography.titleSmall)
-                    Text("Koneksi yang aktif tampil di sini", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Semua chat di satu layar", "All chats on one screen"), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Koneksi yang aktif tampil di sini", "Active connections show up here"), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }
-                Button(onOpenDock, shape = RoundedCornerShape(10.dp)) { Text("Buka") }
+                Button(onOpenDock, shape = RoundedCornerShape(10.dp)) { Text(tr("Buka", "Open")) }
             }
         }
 
-        DockPanel("Akun platform") {
+        DockPanel(tr("Akun platform", "Platform accounts")) {
             ROWS.forEachIndexed { i, r ->
                 val src = s.sources.firstOrNull { it.platform == r.p }
                 Row(Modifier.fillMaxWidth().clickable { editing = r.p },
@@ -90,21 +91,21 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text(r.title, style = MaterialTheme.typography.titleSmall)
                         val sub = when {
-                            src == null -> "Belum diatur"
-                            r.p == ChatPlatform.TIKTOK && BuildConfig.EULER_API_KEY.isBlank() -> "@${src.ref} · API key belum dipasang di build"
-                            r.p == ChatPlatform.TIKTOK && hubOn && viewers != null -> "@${src.ref} · %,d penonton".format(viewers)
-                            r.p == ChatPlatform.YOUTUBE -> "video ${src.ref} · siap"
-                            r.p == ChatPlatform.FACEBOOK -> "link live · siap"
-                            else -> "@${src.ref} · siap · akun terkunci"
+                            src == null -> tr("Belum diatur", "Not set")
+                            r.p == ChatPlatform.TIKTOK && BuildConfig.EULER_API_KEY.isBlank() -> tr("@${src.ref} · API key belum dipasang di build", "@${src.ref} · API key not set in this build")
+                            r.p == ChatPlatform.TIKTOK && hubOn && viewers != null -> tr("@${src.ref} · %,d penonton", "@${src.ref} · %,d viewers").format(viewers)
+                            r.p == ChatPlatform.YOUTUBE -> tr("video ${src.ref} · siap", "video ${src.ref} · ready")
+                            r.p == ChatPlatform.FACEBOOK -> tr("link live · siap", "live link · ready")
+                            else -> tr("@${src.ref} · siap · akun terkunci", "@${src.ref} · ready · account locked")
                         }
                         Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                     if (src != null) Switch(src.enabled, { vm.toggle(r.p, it) })
-                    else OutlinedButton({ editing = r.p }, shape = RoundedCornerShape(10.dp)) { Text("Atur") }
+                    else OutlinedButton({ editing = r.p }, shape = RoundedCornerShape(10.dp)) { Text(tr("Atur", "Set up")) }
                 }
                 if (i < ROWS.lastIndex) HorizontalDivider(color = BarsilColors.Line)
             }
-            HintText("Ketuk baris untuk mengatur akun.")
+            HintText(tr("Ketuk baris untuk mengatur akun.", "Tap a row to set up an account."))
         }
     }
 
@@ -113,18 +114,18 @@ fun KoneksiScreen(onOpenDock: () -> Unit, vm: ChatViewModel = viewModel()) {
         var text by remember(p) { mutableStateOf(cur?.ref ?: "") }
         var error by remember(p) { mutableStateOf<String?>(null) }
         AlertDialog(onDismissRequest = { editing = null },
-            title = { Text("Atur ${p.label.substringBefore(" (")}") },
+            title = { Text(tr("Atur ${p.label.substringBefore(" (")}", "Set up ${p.label.substringBefore(" (")}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(text, { text = it; error = null }, singleLine = true, label = { Text(p.hint) })
                     if (p == ChatPlatform.TIKTOK)
-                        Text("Akun harus sedang live agar chat tampil. Chat TikTok memakai layanan tidak resmi.",
+                        Text(tr("Akun harus sedang live agar chat tampil. Chat TikTok memakai layanan tidak resmi.", "The account must be live for chat to appear. TikTok chat uses an unofficial service."),
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
-                    if (cur != null) TextButton({ vm.remove(p); editing = null }) { Text("Hapus akun ini", color = BarsilColors.Live) }
+                    if (cur != null) TextButton({ vm.remove(p); editing = null }) { Text(tr("Hapus akun ini", "Delete this account"), color = BarsilColors.Live) }
                 }
             },
-            confirmButton = { TextButton({ error = vm.set(p, text); if (error == null) editing = null }) { Text("SIMPAN") } },
-            dismissButton = { TextButton({ editing = null }) { Text("BATAL") } })
+            confirmButton = { TextButton({ error = vm.set(p, text); if (error == null) editing = null }) { Text(tr("SIMPAN", "SAVE")) } },
+            dismissButton = { TextButton({ editing = null }) { Text(tr("BATAL", "CANCEL")) } })
     }
 }

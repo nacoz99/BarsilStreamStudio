@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.data.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -49,14 +50,14 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
 
     Column(Modifier.fillMaxSize()) {
         if (!compact) OutlinedButton({ toggleFloatingChat(ctx, floating) }, Modifier.fillMaxWidth()) {
-            Text(if (floating) "Tutup chat melayang" else "Tampilkan chat melayang")
+            Text(if (floating) tr("Tutup chat melayang", "Close floating chat") else tr("Tampilkan chat melayang", "Show floating chat"))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         }
         if (lines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                Text("Chat akan muncul di sini saat akun @$uniqueId sedang live.", color = BarsilColors.Muted,
+                Text(tr("Chat akan muncul di sini saat akun @$uniqueId sedang live.", "Chat will appear here when @$uniqueId is live."), color = BarsilColors.Muted,
                     modifier = Modifier.padding(24.dp))
             }
         } else {
@@ -79,7 +80,7 @@ internal fun toggleFloatingChat(ctx: Context, floating: Boolean) {
         floating -> ChatOverlayService.stop(ctx)
         Settings.canDrawOverlays(ctx) -> ChatOverlayService.start(ctx)
         else -> {
-            Toast.makeText(ctx, "Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
+            Toast.makeText(ctx, tr("Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.", "Enable \"Display over other apps\", then come back and tap this button again."),
                 Toast.LENGTH_LONG).show()
             ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
         }

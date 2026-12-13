@@ -11,14 +11,26 @@ import org.json.JSONObject
 
 private val Context.chatStore by preferencesDataStore("barsil_koneksi")
 
-enum class ChatPlatform(val label: String, val hint: String) {
-    YOUTUBE("YouTube", "Link siaran atau ID video (11 huruf)"),
-    TWITCH("Twitch", "Nama channel"),
-    KICK("Kick", "Nama channel"),
-    TROVO("Trovo", "Nama channel"),
-    TIKTOK("TikTok (eksperimental)", "Username akun yang sedang live, contoh @namaakun"),
-    FACEBOOK("Facebook", "Link video live (https://…)"),
-    CUSTOM("Lainnya", "Link https:// dari situs yang diizinkan")
+enum class ChatPlatform {
+    YOUTUBE, TWITCH, KICK, TROVO, TIKTOK, FACEBOOK, CUSTOM;
+
+    val label: String get() = when (this) {
+        YOUTUBE -> "YouTube"
+        TWITCH -> "Twitch"
+        KICK -> "Kick"
+        TROVO -> "Trovo"
+        TIKTOK -> tr("TikTok (eksperimental)", "TikTok (experimental)")
+        FACEBOOK -> "Facebook"
+        CUSTOM -> tr("Lainnya", "Other")
+    }
+
+    val hint: String get() = when (this) {
+        YOUTUBE -> tr("Link siaran atau ID video (11 huruf)", "Stream link or video ID (11 characters)")
+        TWITCH, KICK, TROVO -> tr("Nama channel", "Channel name")
+        TIKTOK -> tr("Username akun yang sedang live, contoh @namaakun", "Username of the account that is live, e.g. @accountname")
+        FACEBOOK -> tr("Link video live (https://…)", "Live video link (https://…)")
+        CUSTOM -> tr("Link https:// dari situs yang diizinkan", "https:// link from an allowed site")
+    }
 }
 
 /** Satu platform = satu koneksi. ref sudah dibersihkan oleh normalizeChatRef. */

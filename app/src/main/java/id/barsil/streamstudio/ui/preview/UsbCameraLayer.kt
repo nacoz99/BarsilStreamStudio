@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.preview
 
+import id.barsil.streamstudio.data.tr
 import android.graphics.Bitmap
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -45,7 +46,7 @@ import kotlinx.coroutines.withContext
 fun UsbCameraLayer(src: Source) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
-    var status by remember { mutableStateOf("Menunggu webcam USB…\nColok webcam lewat kabel OTG.") }
+    var status by remember { mutableStateOf(tr("Menunggu webcam USB…\nColok webcam lewat kabel OTG.", "Waiting for USB webcam…\nPlug it in with an OTG cable.")) }
     var connected by remember { mutableStateOf(false) }
     var camAspect by remember { mutableFloatStateOf(16f / 9f) }
     val view = remember { TextureView(ctx) }

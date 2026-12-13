@@ -62,7 +62,7 @@ class ChatOverlayService : Service() {
         val wm = getSystemService(WindowManager::class.java)
         val prefs = getSharedPreferences("chat_overlay", Context.MODE_PRIVATE)
         val scr = resources.displayMetrics
-        val title = label("Chat TikTok", 12f, 0xFF22D3EE.toInt()).apply { setTypeface(typeface, Typeface.BOLD) }
+        val title = label(tr("Chat TikTok", "TikTok Chat"), 12f, 0xFF22D3EE.toInt()).apply { setTypeface(typeface, Typeface.BOLD) }
         val viewerTv = label("👁 —", 12f, 0xFF22D3EE.toInt()).apply { setTypeface(typeface, Typeface.BOLD); setPadding(dp(6), 0, 0, 0) }
         val min = label("—", 16f, Color.WHITE).apply { setPadding(dp(12), 0, dp(12), 0) }
         val close = label("✕", 16f, Color.WHITE).apply { setPadding(dp(8), 0, dp(4), 0) }
@@ -171,7 +171,7 @@ class ChatOverlayService : Service() {
             if (small) { bigW = lp.width; bigH = lp.height }
             status.visibility = if (small) View.GONE else View.VISIBLE
             scroll.visibility = status.visibility
-            title.text = if (small) "Chat" else "Chat TikTok"
+            title.text = if (small) "Chat" else tr("Chat TikTok", "TikTok Chat")
             min.text = if (small) "+" else "—"
             lp.width = if (small) dp(170) else bigW
             lp.height = if (small) WindowManager.LayoutParams.WRAP_CONTENT else bigH
@@ -221,12 +221,12 @@ class ChatOverlayService : Service() {
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CH, "Chat melayang", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CH, tr("Chat melayang", "Floating chat"), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0,
             Intent(this, ChatOverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CH).setContentTitle("Chat melayang aktif")
+        return NotificationCompat.Builder(this, CH).setContentTitle(tr("Chat melayang aktif", "Floating chat is on"))
             .setSmallIcon(android.R.drawable.ic_dialog_email).setOngoing(true)
-            .addAction(0, "Tutup", stop).build()
+            .addAction(0, tr("Tutup", "Close"), stop).build()
     }
 
     companion object {

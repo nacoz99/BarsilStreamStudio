@@ -1,5 +1,9 @@
 package id.barsil.streamstudio.ui.settings
 
+import android.app.Activity
+import id.barsil.streamstudio.data.UiPrefs
+import kotlin.math.roundToInt
+import id.barsil.streamstudio.data.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +59,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Settings", "Pengaturan siaran")
+        ScreenHeader("Settings", tr("Pengaturan siaran", "Stream settings"))
 
         // ---- mode siaran: paling atas ----
         val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
@@ -64,21 +68,44 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         ModeSelector(withKey, enabled = !overlayOn && !streaming) {
             withKey = it; modePrefs.edit().putBoolean("withKey", it).apply()
         }
-        if (overlayOn || streaming) Text(if (streaming) "Hentikan siaran untuk ganti mode." else "Matikan overlay untuk ganti mode.",
+        if (overlayOn || streaming) Text(if (streaming) tr("Hentikan siaran untuk ganti mode.", "Stop the stream to change mode.") else tr("Matikan overlay untuk ganti mode.", "Turn off the overlay to change mode."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        if (withKey) DockPanel("Server siaran") {
+        if (withKey) DockPanel(tr("Server siaran", "Stream server")) {
             OutlinedTextField(s.rtmpUrl, { s = s.copy(rtmpUrl = it) }, Modifier.fillMaxWidth(),
                 label = { Text("RTMP Server URL") }, singleLine = true)
             OutlinedTextField(s.streamKey, { s = s.copy(streamKey = it) }, Modifier.fillMaxWidth(),
                 label = { Text("Stream Key") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation())
-            Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth()) { Text("Simpan server") }
+            Button({ info = vm.save(s) ?: tr("Tersimpan.", "Saved.") }, Modifier.fillMaxWidth()) { Text(tr("Simpan server", "Save server")) }
             info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text("Mulai siaran lewat tombol START STREAM di Studio.", color = BarsilColors.Muted,
+            Text(tr("Mulai siaran lewat tombol START STREAM di Studio.", "Start streaming with the START STREAM button in Studio."), color = BarsilColors.Muted,
                 style = MaterialTheme.typography.bodySmall)
         } else id.barsil.streamstudio.ui.studio.OverlayModeCard(streaming)
 
-        DockPanel("Tema warna") {
+        DockPanel(tr("Bahasa & ukuran tampilan", "Language & display size")) {
+            val activity = LocalContext.current as? Activity
+            var scale by remember { mutableFloatStateOf(UiPrefs.scale) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(UiPrefs.english, { if (!UiPrefs.english) { UiPrefs.setEnglish(ctx, true); activity?.recreate() } },
+                    { Text("English") }, enabled = !streaming)
+                FilterChip(!UiPrefs.english, { if (UiPrefs.english) { UiPrefs.setEnglish(ctx, false); activity?.recreate() } },
+                    { Text("Indonesia") }, enabled = !streaming)
+            }
+            fun apply(value: Float) { UiPrefs.setScale(ctx, value); activity?.recreate() }
+            Text(tr("Ukuran huruf & tampilan", "Font & display size") + ": ${(scale * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodyMedium)
+            Slider(scale, { scale = (it * 20).roundToInt() / 20f }, enabled = !streaming,
+                valueRange = UiPrefs.MIN_SCALE..UiPrefs.MAX_SCALE,
+                onValueChangeFinished = { if (scale != UiPrefs.scale) apply(scale) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ apply(UiPrefs.MIN_SCALE) }, enabled = !streaming) { Text(tr("Terkecil", "Smallest")) }
+                OutlinedButton({ apply(1f) }, enabled = !streaming) { Text(tr("Normal", "Normal")) }
+            }
+            if (streaming) Text(tr("Hentikan siaran untuk mengubahnya.", "Stop the stream to change these."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+
+        DockPanel(tr("Tema warna", "Color theme")) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BarsilColors.palettes.forEach { pal ->
                     ThemeSwatch(pal, BarsilColors.current.id == pal.id) { BarsilColors.select(ctx, pal) }
@@ -86,14 +113,14 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             }
         }
 
-        DockPanel("Video & audio") {
+        DockPanel(tr("Video & audio", "Video & audio")) {
             var askUltra by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({
                     s = s.copy(height = 720, fps = 30, videoKbps = 3500)
-                    info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
+                    info = tr("Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku.", "Cool mode selected (720p, 30 FPS, 3500 kbps). Tap save to apply.")
                 }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("Mode adem\n(anti panas)", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(tr("Mode adem\n(anti panas)", "Cool mode\n(anti heat)"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 Button({ askUltra = true }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = androidx.compose.ui.graphics.Color.White)) {
@@ -102,18 +129,18 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             }
             if (askUltra) AlertDialog(
                 onDismissRequest = { askUltra = false },
-                title = { Text("Wajib pakai cooler HP") },
-                text = { Text("Mode ini sangat berat: 1080p, 60 FPS, 9000 kbps.\n\n" +
-                    "Tanpa cooler, HP cepat panas dan siaran bisa patah-patah (frame drop) atau berhenti.\n\n" +
-                    "Pastikan juga kecepatan upload internet stabil di atas 13 Mbps.") },
+                title = { Text(tr("Wajib pakai cooler HP", "A phone cooler is required")) },
+                text = { Text(tr("Mode ini sangat berat: 1080p, 60 FPS, 9000 kbps.\n\n", "This mode is very heavy: 1080p, 60 FPS, 9000 kbps.\n\n") +
+                    tr("Tanpa cooler, HP cepat panas dan siaran bisa patah-patah (frame drop) atau berhenti.\n\n", "Without a cooler the phone heats up fast and the stream may stutter (frame drops) or stop.\n\n") +
+                    tr("Pastikan juga kecepatan upload internet stabil di atas 13 Mbps.", "Also make sure your upload speed is stable above 13 Mbps.")) },
                 confirmButton = { TextButton({
                     askUltra = false
                     // Ukuran canvas khusus dikosongkan supaya hasilnya pasti Full HD.
                     s = s.copy(height = 1080, fps = 60, videoKbps = 9000, canvasWidth = 0, canvasHeight = 0)
-                    info = vm.save(s) ?: "Tersimpan."
-                }) { Text("Saya pakai cooler, aktifkan") } },
-                dismissButton = { TextButton({ askUltra = false }) { Text("Batal") } })
-            Label("Resolusi")
+                    info = vm.save(s) ?: tr("Tersimpan.", "Saved.")
+                }) { Text(tr("Saya pakai cooler, aktifkan", "I use a cooler, enable")) } },
+                dismissButton = { TextButton({ askUltra = false }) { Text(tr("Batal", "Cancel")) } })
+            Label(tr("Resolusi", "Resolution"))
             Chips(listOf(480, 720, 1080), s.height, { "${it}p" }) { s = s.copy(height = it) }
             Label("FPS")
             Chips(listOf(24, 30, 60), s.fps, { "$it" }) { s = s.copy(fps = it) }
@@ -125,7 +152,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                     Modifier.weight(1f), label = { Text("Audio kbps") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
-            Label("Preset bitrate video")
+            Label(tr("Preset bitrate video", "Video bitrate presets"))
             val suggested = when {
                 s.height >= 1080 && s.fps >= 60 -> 9000
                 s.height >= 1080 -> 6000
@@ -136,34 +163,34 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(s.videoKbps == suggested, { s = s.copy(videoKbps = suggested) },
-                    { Text("Disarankan ${suggested / 1000f} Mbps") })
+                    { Text(tr("Disarankan ${suggested / 1000f} Mbps", "Recommended ${suggested / 1000f} Mbps")) })
                 FilterChip(s.videoKbps == 6000, { s = s.copy(videoKbps = 6000) }, { Text("6 Mbps") })
                 FilterChip(s.videoKbps == 8000, { s = s.copy(videoKbps = 8000) }, { Text("8 Mbps") })
             }
-            Text("Bitrate lebih tinggi membantu menjaga detail saat scene ramai, tetapi membutuhkan upload yang lebih kuat. Mulai dari preset disarankan; jangan melebihi sekitar 70% kecepatan upload stabil.",
+            Text(tr("Bitrate lebih tinggi membantu menjaga detail saat scene ramai, tetapi membutuhkan upload yang lebih kuat. Mulai dari preset disarankan; jangan melebihi sekitar 70% kecepatan upload stabil.", "A higher bitrate keeps detail in busy scenes but needs a stronger upload. Start with the recommended preset; stay under about 70% of your stable upload speed."),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
-        DockPanel("Kanvas & kamera") {
-            Label("Kanvas siaran")
+        DockPanel(tr("Kanvas & kamera", "Canvas & camera")) {
+            Label(tr("Kanvas siaran", "Stream canvas"))
             val shortSide = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
             val longSide = (shortSide * 16 / 9) and 1.inv()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 FilterChip(!s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(false) } },
-                    { Text("16:9 Lanskap") }, Modifier.weight(1f), enabled = !streaming)
+                    { Text(tr("16:9 Lanskap", "16:9 Landscape")) }, Modifier.weight(1f), enabled = !streaming)
                 FilterChip(s.portrait, { scope.launch { SettingsRepository(ctx).setOrientation(true) } },
-                    { Text("9:16 Potret") }, Modifier.weight(1f), enabled = !streaming)
+                    { Text(tr("9:16 Potret", "9:16 Portrait")) }, Modifier.weight(1f), enabled = !streaming)
             }
-            Text("Ukuran siaran: " + (if (s.portrait) "${shortSide}×$longSide" else "${longSide}×$shortSide") +
-                    ". Pilihan ini hanya mengubah kanvas siaran; layar HP tidak ikut berputar. Resolusi diatur di pilihan Resolusi di atas." +
-                    (if (streaming) " Hentikan siaran untuk mengganti kanvas." else ""),
+            Text(tr("Ukuran siaran: ", "Stream size: ") + (if (s.portrait) "${shortSide}×$longSide" else "${longSide}×$shortSide") +
+                    tr(". Pilihan ini hanya mengubah kanvas siaran; layar HP tidak ikut berputar. Resolusi diatur di pilihan Resolusi di atas.", ". This only changes the stream canvas; the phone screen does not rotate. Set the resolution in the Resolution option above.") +
+                    (if (streaming) tr(" Hentikan siaran untuk mengganti kanvas.", " Stop the stream to change the canvas.") else ""),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            SwitchRow("Putar gambar 180° (kamera)", s.rotate180, { s = s.copy(rotate180 = it) })
-            SwitchRow("Cermin kiri-kanan (kamera)", s.mirror, { s = s.copy(mirror = it) })
+            SwitchRow(tr("Putar gambar 180° (kamera)", "Rotate image 180° (camera)"), s.rotate180, { s = s.copy(rotate180 = it) })
+            SwitchRow(tr("Cermin kiri-kanan (kamera)", "Mirror left-right (camera)"), s.mirror, { s = s.copy(mirror = it) })
         }
 
-        Button({ info = vm.save(s) ?: "Tersimpan." }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text("SIMPAN") }
-        info?.let { Text(it, color = if (it == "Tersimpan.") BarsilColors.Cyan else BarsilColors.Live) }
+        Button({ info = vm.save(s) ?: tr("Tersimpan.", "Saved.") }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text(tr("SIMPAN", "SAVE")) }
+        info?.let { Text(it, color = if (it == tr("Tersimpan.", "Saved.")) BarsilColors.Cyan else BarsilColors.Live) }
 
         UpdateCard(updater)
     }

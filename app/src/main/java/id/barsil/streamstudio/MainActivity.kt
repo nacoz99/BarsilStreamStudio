@@ -1,16 +1,28 @@
 package id.barsil.streamstudio
 
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import id.barsil.streamstudio.data.UiPrefs
 import id.barsil.streamstudio.service.ScreenSnapshot
 import id.barsil.streamstudio.ui.BarsilApp
 import id.barsil.streamstudio.ui.theme.BarsilTheme
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(base: Context) {
+        UiPrefs.load(base)
+        if (UiPrefs.scale == 1f) return super.attachBaseContext(base)
+        // Kerapatan layar diperkecil/diperbesar, jadi huruf, tombol, dan jarak ikut semua (termasuk dialog).
+        val cfg = Configuration(base.resources.configuration)
+        cfg.densityDpi = (cfg.densityDpi * UiPrefs.scale).toInt()
+        super.attachBaseContext(base.createConfigurationContext(cfg))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         id.barsil.streamstudio.ui.theme.BarsilColors.load(this)

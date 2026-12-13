@@ -65,21 +65,21 @@ fun StudioScreen() {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
     fun start(code: Int, data: android.content.Intent?) {
-        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = "Menghubungkan…"))
+        StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
         ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera))
     }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
         when {
             r.resultCode == Activity.RESULT_OK && d != null -> start(r.resultCode, d)
-            wantScreen -> localError = "Izin rekam layar dibatalkan."
+            wantScreen -> localError = tr("Izin rekam layar dibatalkan.", "Screen recording permission cancelled.")
             else -> start(0, null)   // scene kamera tetap bisa live, hanya tanpa suara HP/alert
         }
     }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         when {
-            res[Manifest.permission.RECORD_AUDIO] != true -> localError = "Izin mikrofon diperlukan untuk siaran."
-            wantCamera && res[Manifest.permission.CAMERA] != true -> localError = "Izin kamera diperlukan untuk scene ini."
+            res[Manifest.permission.RECORD_AUDIO] != true -> localError = tr("Izin mikrofon diperlukan untuk siaran.", "Microphone permission is required to stream.")
+            wantCamera && res[Manifest.permission.CAMERA] != true -> localError = tr("Izin kamera diperlukan untuk scene ini.", "Camera permission is required for this scene.")
             wantScreen || wantPlayback ->
                 capture.launch((ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent())
             else -> start(0, null)
@@ -101,9 +101,9 @@ fun StudioScreen() {
             val usb = sc.usbSource()
             when {
                 s.rtmpUrl.isBlank() || s.streamKey.isBlank() ->
-                    localError = "Isi URL server dan Stream Key di tab Settings dulu."
+                    localError = tr("Isi URL server dan Stream Key di tab Settings dulu.", "Fill in the server URL and Stream Key in the Settings tab first.")
                 !sc.hasVideo() ->
-                    localError = "Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources."
+                    localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")
                 else -> {
                     wantScreen = main?.type == SourceType.SCREEN
                     wantCamera = (main != null && !wantScreen) || usb != null
@@ -132,13 +132,13 @@ fun StudioScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Studio") {
-            IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, "Atur tampilan", tint = BarsilColors.Muted) }
-            StatusPill(when { live -> "LIVE"; busy -> "MENGHUBUNGKAN"; else -> "OFFLINE" },
+            IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, tr("Atur tampilan", "Customize layout"), tint = BarsilColors.Muted) }
+            StatusPill(when { live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
         if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-            MiniStat("Durasi", dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
+            MiniStat(tr("Durasi", "Duration"), dur?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", Modifier.weight(1f))
         }
         active?.let { scene ->
             Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
@@ -157,7 +157,7 @@ fun StudioScreen() {
                         containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
                         contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, if (soundOpen) "Tutup soundboard" else "Buka soundboard")
+                        Icon(Icons.Default.LibraryMusic, if (soundOpen) tr("Tutup soundboard", "Close soundboard") else tr("Buka soundboard", "Open soundboard"))
                         Text("Soundboard", fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
@@ -175,7 +175,7 @@ fun StudioScreen() {
                         containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
                         contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Forum, if (dockOpen) "Tutup dock chat" else "Buka dock chat")
+                        Icon(Icons.Default.Forum, if (dockOpen) tr("Tutup dock chat", "Close chat dock") else tr("Buka dock chat", "Open chat dock"))
                         Text("Chat", fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
@@ -210,7 +210,7 @@ fun StudioScreen() {
                     }
                     StudioPart.TRANSITION -> {
                     scenes?.let { s ->
-                        DockPanel("Transisi") {
+                        DockPanel(tr("Transisi", "Transition")) {
                             ChipRow { TransitionType.values().forEach { t ->
                                 FilterChip(t == s.transition, {
                                     if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
@@ -227,9 +227,9 @@ fun StudioScreen() {
                         DockPanel("Audio Mixer") {
                             MixerRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true, levelMic) {
                                 scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
-                            MixerRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), "Suara HP", a.internalOn, canPlayback, levelInt) {
+                            MixerRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), tr("Suara HP", "Phone audio"), a.internalOn, canPlayback, levelInt) {
                                 scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
-                            MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), "Alert & Soundboard", a.alertOn, canPlayback, levelAlert) {
+                            MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), tr("Alert & Soundboard", "Alerts & Soundboard"), a.alertOn, canPlayback, levelAlert) {
                                 scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
                         }
                     }
@@ -254,7 +254,7 @@ private fun MixerRow(icon: ImageVector, color: Color, title: String, on: Boolean
             IconBadge(icon, color)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(if (on) "Aktif" else "Mati", color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                Text(if (on) tr("Aktif", "On") else tr("Mati", "Off"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
             }
             Switch(on, onChange, enabled = enabled)
         }

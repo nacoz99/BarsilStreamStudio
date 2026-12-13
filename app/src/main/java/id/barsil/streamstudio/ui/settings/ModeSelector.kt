@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.settings
 
+import id.barsil.streamstudio.data.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,9 +35,9 @@ fun ModeSelector(withKey: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) 
     val ctx = LocalContext.current
     var ready by remember { mutableStateOf(freeModeAllowed(ctx)) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        ModeButton("PAKAI\nSTREAM KEY", KeyColor, withKey, enabled, Modifier.weight(1f)) { onPick(true) }
+        ModeButton(tr("PAKAI\nSTREAM KEY", "USE\nSTREAM KEY"), KeyColor, withKey, enabled, Modifier.weight(1f)) { onPick(true) }
         ModeButton(
-            if (FREE_MODE_READY) "TANPA\nSTREAM KEY" else if (ready) "TANPA STREAM KEY\nUji coba" else "TANPA\nSTREAM KEY\nSegera hadir",
+            if (FREE_MODE_READY) tr("TANPA\nSTREAM KEY", "NO\nSTREAM KEY") else if (ready) tr("TANPA STREAM KEY\nUji coba", "NO STREAM KEY\nTrial") else tr("TANPA\nSTREAM KEY\nSegera hadir", "NO\nSTREAM KEY\nComing soon"),
             if (ready) FreeColor else Color.Gray, !withKey, enabled, Modifier.weight(1f),
             longClick = {
                 ctx.getSharedPreferences("studio_mode", Context.MODE_PRIVATE).edit().putBoolean("testFree", true).apply()

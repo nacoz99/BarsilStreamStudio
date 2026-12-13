@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.studio
 
+import id.barsil.streamstudio.data.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import id.barsil.streamstudio.data.LiveSession
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import id.barsil.streamstudio.ui.theme.DockPanel
 import id.barsil.streamstudio.ui.theme.HintText
+import id.barsil.streamstudio.data.UiPrefs
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,23 +27,23 @@ fun SessionPanel(now: Long) {
     val stats by LiveSession.stats.collectAsState()
     val s = stats
 
-    DockPanel(if (s?.running == true) "Sesi live ini" else "Sesi terakhir live") {
+    DockPanel(if (s?.running == true) tr("Sesi live ini", "This live session") else tr("Sesi terakhir live", "Last live session")) {
         if (s == null) {
-            HintText("Belum ada sesi. Rangkumannya muncul setelah Anda siaran.")
+            HintText(tr("Belum ada sesi. Rangkumannya muncul setelah Anda siaran.", "No session yet. The summary appears after you stream."))
             return@DockPanel
         }
         val sec = if (s.running) ((now - s.startMs) / 1000).coerceAtLeast(0) else s.durationSec
         fun tt(value: String) = if (s.tiktok) value else "—"
-        HintText("Mulai " + SimpleDateFormat("d MMM yyyy, HH:mm", Locale("id")).format(Date(s.startMs)))
+        HintText(tr("Mulai ", "Started ") + SimpleDateFormat("d MMM yyyy, HH:mm", Locale(if (UiPrefs.english) "en" else "id")).format(Date(s.startMs)))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box1("Durasi", "%02d:%02d:%02d".format(sec / 3600, sec % 3600 / 60, sec % 60), "", Modifier.weight(1f))
-            Box1("Peak penonton", tt("%,d".format(s.peak)), "", Modifier.weight(1f))
+            Box1(tr("Durasi", "Duration"), "%02d:%02d:%02d".format(sec / 3600, sec % 3600 / 60, sec % 60), "", Modifier.weight(1f))
+            Box1(tr("Peak penonton", "Peak viewers"), tt("%,d".format(s.peak)), "", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box1("Gift masuk", tt("%,d".format(s.gifts)), if (s.tiktok) "%,d koin".format(s.diamonds) else "", Modifier.weight(1f))
-            Box1("Follower baru", tt("+%,d".format(s.followers)), "", Modifier.weight(1f))
+            Box1(tr("Gift masuk", "Gifts received"), tt("%,d".format(s.gifts)), if (s.tiktok) tr("%,d koin", "%,d coins").format(s.diamonds) else "", Modifier.weight(1f))
+            Box1(tr("Follower baru", "New followers"), tt("+%,d".format(s.followers)), "", Modifier.weight(1f))
         }
-        if (!s.tiktok) HintText("Peak, gift, dan follower hanya dari TikTok. Aktifkan akun TikTok di Koneksi sebelum siaran.")
+        if (!s.tiktok) HintText(tr("Peak, gift, dan follower hanya dari TikTok. Aktifkan akun TikTok di Koneksi sebelum siaran.", "Peak, gifts, and followers are from TikTok only. Enable your TikTok account in Connect before streaming."))
     }
 }
 

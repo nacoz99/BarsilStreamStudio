@@ -49,10 +49,10 @@ class TikTokLiveClient(
         val url = HttpUrl.Builder().scheme("https").host("ws.eulerstream.com")
             .addQueryParameter("uniqueId", uniqueId.removePrefix("@"))
             .addQueryParameter("apiKey", apiKey).build()
-        status(gen, "Menyambung ke @${uniqueId.removePrefix("@")}…")
+        status(gen, tr("Menyambung ke @${uniqueId.removePrefix("@")}…", "Connecting to @${uniqueId.removePrefix("@")}…"))
         ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) =
-                status(gen, "Tersambung. Menunggu chat dari @${uniqueId.removePrefix("@")}…")
+                status(gen, tr("Tersambung. Menunggu chat dari @${uniqueId.removePrefix("@")}…", "Connected. Waiting for chat from @${uniqueId.removePrefix("@")}…"))
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (gen != generation) return
@@ -86,10 +86,10 @@ class TikTokLiveClient(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val code = response?.code
                 val msg = when (code) {
-                    401, 403 -> "API key ditolak (kode $code). Cek API key Euler Stream."
-                    429 -> "Terlalu banyak permintaan (429). Tunggu sebentar lalu muat ulang."
-                    null -> "Gagal tersambung: ${t.message ?: "tidak ada koneksi internet"}"
-                    else -> "Gagal tersambung (kode $code)."
+                    401, 403 -> tr("API key ditolak (kode $code). Cek API key Euler Stream.", "API key rejected (code $code). Check your Euler Stream API key.")
+                    429 -> tr("Terlalu banyak permintaan (429). Tunggu sebentar lalu muat ulang.", "Too many requests (429). Wait a moment, then reload.")
+                    null -> tr("Gagal tersambung: ${t.message ?: "tidak ada koneksi internet"}", "Connection failed: ${t.message ?: "no internet connection"}")
+                    else -> tr("Gagal tersambung (kode $code).", "Connection failed (code $code).")
                 }
                 status(gen, msg); ended(gen)
             }
@@ -107,23 +107,23 @@ class TikTokLiveClient(
     private fun ended(gen: Int) { main.post { if (gen == generation) onEnd() } }
     private fun emit(gen: Int, u: String, t: String) { chats++; main.post { if (gen == generation) onChat(u, t) } }
     private fun report(gen: Int) {
-        val extra = if (chats == 0 && frames >= 1) " · frame pertama: ${firstHex ?: "-"}" else ""
-        status(gen, "Tersambung · $frames frame · $chats chat$extra")
+        val extra = if (chats == 0 && frames >= 1) tr(" · frame pertama: ${firstHex ?: "-"}", " · first frame: ${firstHex ?: "-"}") else ""
+        status(gen, tr("Tersambung · $frames frame · $chats chat$extra", "Connected · $frames frames · $chats chats$extra"))
     }
 
     private fun closeText(code: Int, reason: String): String = when (code) {
-        1000 -> "Koneksi ditutup."
-        4404 -> "Akun ini sedang tidak live. Mulai live dulu, lalu tekan muat ulang."
-        4401 -> "API key tidak valid. Periksa API key Euler Stream."
-        4403 -> "API key tidak punya izin untuk akun ini."
-        4400 -> "Username atau pengaturan tidak valid."
-        4429 -> "Terlalu banyak koneksi atau terlalu cepat menyambung. Tunggu sebentar, lalu muat ulang."
-        4005 -> "Live sudah berakhir."
-        4006 -> "Tidak ada pesan terlalu lama, koneksi ditutup. Tekan muat ulang."
-        4500 -> "TikTok menutup koneksi. Tekan muat ulang."
-        4555 -> "Batas waktu koneksi 8 jam tercapai. Tekan muat ulang."
-        4556, 4557 -> "Server tidak bisa mengambil data live dari TikTok (kode $code). Coba lagi nanti."
-        else -> "Koneksi putus (kode $code${if (reason.isNotBlank()) ", $reason" else ""})."
+        1000 -> tr("Koneksi ditutup.", "Connection closed.")
+        4404 -> tr("Akun ini sedang tidak live. Mulai live dulu, lalu tekan muat ulang.", "This account is not live. Go live first, then tap reload.")
+        4401 -> tr("API key tidak valid. Periksa API key Euler Stream.", "Invalid API key. Check your Euler Stream API key.")
+        4403 -> tr("API key tidak punya izin untuk akun ini.", "The API key has no permission for this account.")
+        4400 -> tr("Username atau pengaturan tidak valid.", "Invalid username or settings.")
+        4429 -> tr("Terlalu banyak koneksi atau terlalu cepat menyambung. Tunggu sebentar, lalu muat ulang.", "Too many connections or reconnecting too fast. Wait a moment, then reload.")
+        4005 -> tr("Live sudah berakhir.", "The live has ended.")
+        4006 -> tr("Tidak ada pesan terlalu lama, koneksi ditutup. Tekan muat ulang.", "No messages for too long, connection closed. Tap reload.")
+        4500 -> tr("TikTok menutup koneksi. Tekan muat ulang.", "TikTok closed the connection. Tap reload.")
+        4555 -> tr("Batas waktu koneksi 8 jam tercapai. Tekan muat ulang.", "The 8-hour connection limit was reached. Tap reload.")
+        4556, 4557 -> tr("Server tidak bisa mengambil data live dari TikTok (kode $code). Coba lagi nanti.", "The server could not get live data from TikTok (code $code). Try again later.")
+        else -> tr("Koneksi putus (kode $code${if (reason.isNotBlank()) ", $reason" else ""}).", "Connection lost (code $code${if (reason.isNotBlank()) ", $reason" else ""}).")
     }
 
     /** Jumlah penonton saat ini: field 3 (varint) pada WebcastRoomUserSeqMessage. */
@@ -138,7 +138,7 @@ class TikTokLiveClient(
         val comment = Pb.str(f, 3)?.trim().orEmpty()
         if (comment.isEmpty()) return null
         val u = f.firstOrNull { it.num == 2 && it.data != null }?.data?.let { Pb.parse(it) }
-        val name = u?.let { Pb.str(it, 3) ?: Pb.str(it, 38) ?: Pb.anyShortString(it) }?.takeIf { it.isNotBlank() } ?: "penonton"
+        val name = u?.let { Pb.str(it, 3) ?: Pb.str(it, 38) ?: Pb.anyShortString(it) }?.takeIf { it.isNotBlank() } ?: tr("penonton", "viewer")
         return name to comment
     }
 
@@ -199,7 +199,7 @@ class TikTokLiveClient(
                 if (c.isNotBlank()) {
                     val u = n.optJSONObject("user")
                     val name = u?.optString("nickname")?.takeIf { it.isNotBlank() }
-                        ?: u?.optString("uniqueId")?.takeIf { it.isNotBlank() } ?: "penonton"
+                        ?: u?.optString("uniqueId")?.takeIf { it.isNotBlank() } ?: tr("penonton", "viewer")
                     found(name, c)
                 } else n.keys().forEach { walkJson(n.opt(it), found) }
             }

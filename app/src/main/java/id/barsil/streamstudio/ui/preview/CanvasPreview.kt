@@ -88,7 +88,7 @@ fun CanvasPreview(
         // Tombol mata tetap di tempat yang sama seperti saat pratinjau menyala.
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                Text("Pratinjau dimatikan", Modifier.fillMaxWidth().padding(end = 48.dp).clip(RoundedCornerShape(10.dp))
+                Text(tr("Pratinjau dimatikan", "Preview off"), Modifier.fillMaxWidth().padding(end = 48.dp).clip(RoundedCornerShape(10.dp))
                     .background(BarsilColors.Panel).padding(vertical = 28.dp),
                     color = BarsilColors.Muted, textAlign = TextAlign.Center)
                 if (portrait) PreviewToggle(false, Modifier.align(Alignment.TopEnd)) { setPreviewOff(false) }
@@ -147,16 +147,16 @@ fun CanvasPreview(
             // ---- video utama: selalu memenuhi kanvas ----
             when {
                 live != null -> LivePreview(live)
-                main == null -> if (scene.usbSource() == null) Hint("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.")
+                main == null -> if (scene.usbSource() == null) Hint(tr("Belum ada sumber video.\nTambahkan Screen, Kamera, atau Webcam USB.", "No video source yet.\nAdd Screen, Camera, or USB Webcam."))
                 main.type == SourceType.SCREEN -> {
                     val mw = main.w.coerceIn(0.05f, main.maxSize); val mh = main.h.coerceIn(0.05f, main.maxSize)
                     Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)
                         .offset(cw * main.x.coerceIn(main.xRange(mw)), ch * main.y.coerceIn(main.yRange(mh)))
                         .size(cw * mw, ch * mh)) { ScreenLayer(portrait, busy, interactive) }
                 }
-                busy -> Hint("Pratinjau kamera dimatikan\nsaat siaran berjalan")
+                busy -> Hint(tr("Pratinjau kamera dimatikan\nsaat siaran berjalan", "Camera preview is off\nwhile streaming"))
                 !hasCam -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text("Aktifkan pratinjau kamera") } }
+                    Button({ askCam.launch(Manifest.permission.CAMERA) }) { Text(tr("Aktifkan pratinjau kamera", "Enable camera preview")) } }
                 else -> Box(Modifier.offset(cw * main.x.coerceIn(0f, 0.95f), ch * main.y.coerceIn(0f, 0.95f))
                     .size(cw * main.w.coerceIn(0.05f, 1f), ch * main.h.coerceIn(0.05f, 1f))) {
                     VideoFrame(main, if (portrait) 9f / 16f else 16f / 9f) { CameraLayer(cameraView, main) }
@@ -195,7 +195,7 @@ fun CanvasPreview(
                     val old = cover.scene
                     val frame = cover.frame
                     if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Hint(if (old.mainSource()?.type == SourceType.SCREEN) "Layar HP" else old.name)
+                    else Hint(if (old.mainSource()?.type == SourceType.SCREEN) tr("Layar HP", "Phone screen") else old.name)
                     old.sources.filter { it.visible && it.type !in MAIN_VIDEO_TYPES }.forEach { s ->
                         key(s.id) { OverlayBox(s, cw, ch, false, false, {}, {}) }
                     }
@@ -217,7 +217,7 @@ fun CanvasPreview(
 private fun PreviewToggle(on: Boolean, modifier: Modifier, onClick: () -> Unit) =
     IconButton(onClick, modifier.size(40.dp)) {
         Icon(if (on) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-            if (on) "Matikan pratinjau" else "Tampilkan pratinjau", Modifier.size(24.dp),
+            if (on) tr("Matikan pratinjau", "Turn off preview") else tr("Tampilkan pratinjau", "Show preview"), Modifier.size(24.dp),
             tint = if (on) BarsilColors.Cyan else BarsilColors.Muted)
     }
 
@@ -235,16 +235,16 @@ private fun ScreenLayer(portrait: Boolean, busy: Boolean, interactive: Boolean) 
     Box(Modifier.fillMaxSize()) {
         frame?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         when {
-            busy -> if (frame == null) Hint("Layar HP sedang disiarkan")
+            busy -> if (frame == null) Hint(tr("Layar HP sedang disiarkan", "Phone screen is being streamed"))
             capturing -> Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f)).padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Sekarang buka game atau aplikasi lain, tunggu 3 detik, lalu kembali.", color = Color.White,
+                Text(tr("Sekarang buka game atau aplikasi lain, tunggu 3 detik, lalu kembali.", "Now open a game or another app, wait 3 seconds, then come back."), color = Color.White,
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
                 // Saat bisa digeser, tombolnya ada di luar kotak supaya tidak tertutup area geser.
-                if (!interactive) TextButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL") }
+                if (!interactive) TextButton({ ScreenSnapshotService.stop(ctx) }) { Text(tr("BATAL", "CANCEL")) }
             }
             frame == null -> if (interactive) Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.2f))) {
-                Hint("Layar HP")
+                Hint(tr("Layar HP", "Phone screen"))
             } else Box(Modifier.align(Alignment.Center)) { ScreenShotButton(portrait) }
         }
     }
@@ -260,10 +260,10 @@ fun ScreenShotButton(portrait: Boolean) {
         val d = r.data
         if (r.resultCode == Activity.RESULT_OK && d != null) ScreenSnapshotService.start(ctx, r.resultCode, d, portrait)
     }
-    if (capturing) OutlinedButton({ ScreenSnapshotService.stop(ctx) }) { Text("BATAL AMBIL GAMBAR") }
+    if (capturing) OutlinedButton({ ScreenSnapshotService.stop(ctx) }) { Text(tr("BATAL AMBIL GAMBAR", "CANCEL SCREENSHOT")) }
     else OutlinedButton({
         ask.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
-    }) { Text(if (frame == null) "Ambil gambar layar" else "Ambil ulang") }
+    }) { Text(if (frame == null) tr("Ambil gambar layar", "Take screenshot") else tr("Ambil ulang", "Retake")) }
 }
 
 @Composable
@@ -353,9 +353,9 @@ private fun OverlayBox(
             SourceType.VIDEO -> if (showWidget && s.uri.isNotEmpty()) VideoLive(s) else VideoThumb(s)
             SourceType.CAMERA_USB -> when (usbMode) {
                 1 -> UsbCameraLayer(s)
-                2 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Button(onAskCam) { Text("Aktifkan pratinjau webcam", fontSize = 11.sp) } }
+                2 -> Box(Modifier.fillMaxSize(), Alignment.Center) { Button(onAskCam) { Text(tr("Aktifkan pratinjau webcam", "Enable webcam preview"), fontSize = 11.sp) } }
                 else -> Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
-                    Text(if (usbMode == 3) "${s.name}\n(pratinjau mati saat siaran)" else s.name, fontSize = 11.sp, color = Color.White)
+                    Text(if (usbMode == 3) tr("${s.name}\n(pratinjau mati saat siaran)", "${s.name}\n(preview off while streaming)") else s.name, fontSize = 11.sp, color = Color.White)
                 }
             }
             SourceType.BROWSER -> {
@@ -374,7 +374,7 @@ private fun OverlayBox(
                 }
                 bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                     ?: Box(Modifier.fillMaxSize().background(BarsilColors.Accent.copy(alpha = 0.3f)), Alignment.Center) {
-                        Text(if (s.uri.isEmpty()) "${s.name}\n(pilih file)" else s.name, fontSize = 10.sp, color = Color.White)
+                        Text(if (s.uri.isEmpty()) tr("${s.name}\n(pilih file)", "${s.name}\n(choose file)") else s.name, fontSize = 10.sp, color = Color.White)
                     }
             }
         }

@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.service
 
+import id.barsil.streamstudio.data.tr
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -56,12 +57,12 @@ class ScreenSnapshotService : Service() {
         val data = intent?.let { IntentCompat.getParcelableExtra(it, "data", Intent::class.java) }
         if (data == null || projection != null) { if (projection == null) stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CH, "Gambar layar", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel(CH, tr("Gambar layar", "Screenshot"), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0,
             Intent(this, ScreenSnapshotService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-        val note = NotificationCompat.Builder(this, CH).setContentTitle("Mengambil gambar layar")
-            .setContentText("Buka game atau aplikasi lain, lalu kembali ke sini")
-            .setSmallIcon(android.R.drawable.ic_menu_camera).addAction(0, "Selesai", stop).build()
+        val note = NotificationCompat.Builder(this, CH).setContentTitle(tr("Mengambil gambar layar", "Taking a screenshot"))
+            .setContentText(tr("Buka game atau aplikasi lain, lalu kembali ke sini", "Open a game or another app, then come back here"))
+            .setSmallIcon(android.R.drawable.ic_menu_camera).addAction(0, tr("Selesai", "Done"), stop).build()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
         ServiceCompat.startForeground(this, 3, note, type)
         runCatching { begin(intent.getIntExtra("code", 0), data, intent.getBooleanExtra("portrait", true)) }

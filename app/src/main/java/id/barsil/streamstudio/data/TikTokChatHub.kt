@@ -52,7 +52,7 @@ object TikTokChatHub {
         if (active && user == uniqueId) return
         if (user != uniqueId) { _lines.value = emptyList(); _viewers.value = null; _peak.value = 0; user = uniqueId }
         if (apiKey.isBlank()) {
-            _status.value = "API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY)."
+            _status.value = tr("API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY).", "The TikTok chat API key is not set in this build (GitHub Secret EULER_API_KEY).")
             return
         }
         active = true
@@ -81,6 +81,6 @@ object TikTokChatHub {
         if (!active) return
         client.close()
         active = false
-        _status.value = "Chat diputus."
+        _status.value = tr("Chat diputus.", "Chat disconnected.")
     }
 }

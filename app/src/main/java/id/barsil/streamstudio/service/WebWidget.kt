@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.service
 
+import id.barsil.streamstudio.data.tr
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
@@ -47,7 +48,7 @@ class WebWidget(
     private val sound: Boolean = true,
     private val tracked: Boolean = true                   // false untuk pratinjau: tidak ditulis ke status siaran
 ) {
-    private var page = "memuat halaman…"
+    private var page = tr("memuat halaman…", "loading page…")
     private var changes = 0
     private var virtualScreen = true
 
@@ -118,13 +119,13 @@ class WebWidget(
             // Widget hanya boleh berpindah ke halaman https; skema lain diabaikan.
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.scheme != "https"
             override fun onPageFinished(v: WebView, u: String) {
-                if (page.startsWith("memuat")) { page = "halaman termuat"; report() }
+                if (page.startsWith(tr("memuat", "loading"))) { page = tr("halaman termuat", "page loaded"); report() }
             }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame) { page = "gagal memuat: ${e.description}"; report() }
+                if (r.isForMainFrame) { page = tr("gagal memuat: ${e.description}", "failed to load: ${e.description}"); report() }
             }
             override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
-                if (r.isForMainFrame) { page = "link ditolak server (kode ${e.statusCode})"; report() }
+                if (r.isForMainFrame) { page = tr("link ditolak server (kode ${e.statusCode})", "link rejected by server (code ${e.statusCode})"); report() }
             }
         }
         measure(View.MeasureSpec.makeMeasureSpec(pageW, View.MeasureSpec.EXACTLY),
@@ -135,13 +136,13 @@ class WebWidget(
     // Link tidak pernah dimasukkan ke status karena memuat token rahasia.
     private fun report() {
         if (tracked) WidgetStatus.set(name,
-            "$page · gambar berubah ${changes}x" + if (virtualScreen) "" else " · tanpa layar virtual")
+            tr("$page · gambar berubah ${changes}x", "$page · image changed ${changes}x") + if (virtualScreen) "" else tr(" · tanpa layar virtual", " · no virtual display"))
     }
 
     private fun capture() {
         val w = web ?: return
         work.eraseColor(Color.TRANSPARENT)
-        runCatching { w.draw(canvas) }.onFailure { page = "gagal digambar: ${it.javaClass.simpleName}"; report(); return }
+        runCatching { w.draw(canvas) }.onFailure { page = tr("gagal digambar: ${it.javaClass.simpleName}", "draw failed: ${it.javaClass.simpleName}"); report(); return }
         if (last?.let { work.sameAs(it) } == true) return
         // Potret pertama biasanya kosong, jadi tidak dihitung sebagai perubahan.
         if (last != null) { changes++; report() }

@@ -82,11 +82,11 @@ class OverlayModeService : Service() {
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("overlay_mode", "Overlay game", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel("overlay_mode", tr("Overlay game", "Game overlay"), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 3,
             Intent(this, OverlayModeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, "overlay_mode").setContentTitle("Overlay game aktif")
-            .setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).addAction(0, "Matikan", stop).build()
+        return NotificationCompat.Builder(this, "overlay_mode").setContentTitle(tr("Overlay game aktif", "Game overlay is on"))
+            .setSmallIcon(android.R.drawable.ic_menu_view).setOngoing(true).addAction(0, tr("Matikan", "Turn off"), stop).build()
     }
 
     companion object {

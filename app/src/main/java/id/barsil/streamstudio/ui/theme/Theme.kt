@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.theme
 
+import id.barsil.streamstudio.data.tr
 import android.app.Activity
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
@@ -12,10 +13,19 @@ import androidx.core.view.WindowCompat
 
 /** Satu set warna aplikasi. */
 class Palette(
-    val id: String, val label: String, val isLight: Boolean,
+    val id: String, private val name: String, val isLight: Boolean,
     val background: Color, val panel: Color, val panelHigh: Color, val line: Color,
     val muted: Color, val text: Color, val accent: Color, val cyan: Color, val live: Color
-)
+) {
+    val label: String get() = tr(name, when (id) {
+        "malam" -> "Midnight blue"
+        "hitam" -> "Black"
+        "abu" -> "Gray"
+        "abu_terang" -> "Light gray"
+        "putih" -> "White"
+        else -> name
+    })
+}
 
 object BarsilColors {
     val palettes = listOf(

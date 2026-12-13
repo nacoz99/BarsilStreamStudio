@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.service
 
+import id.barsil.streamstudio.data.tr
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -41,12 +42,12 @@ class UsbWebcamLink(private val ctx: Context) {
             }
             when {
                 cam != null -> {
-                    onStatus("Webcam terdeteksi: ${nameOf(cam)}\nIzinkan akses USB bila diminta.")
+                    onStatus(tr("Webcam terdeteksi: ${nameOf(cam)}\nIzinkan akses USB bila diminta.", "Webcam detected: ${nameOf(cam)}\nAllow USB access if asked."))
                     seen = true; h.selectDevice(cam); return
                 }
-                all.isEmpty() -> onStatus("HP tidak melihat perangkat USB apa pun.\nPeriksa kabel OTG, aktifkan OTG di pengaturan HP, lalu cabut dan colok lagi.")
-                else -> onStatus("Perangkat USB terbaca tapi bukan webcam UVC:\n" +
-                    all.joinToString("\n") { "${nameOf(it)} (kelas ${it.deviceClass})" })
+                all.isEmpty() -> onStatus(tr("HP tidak melihat perangkat USB apa pun.\nPeriksa kabel OTG, aktifkan OTG di pengaturan HP, lalu cabut dan colok lagi.", "The phone sees no USB device.\nCheck the OTG cable, enable OTG in phone settings, then unplug and replug."))
+                else -> onStatus(tr("Perangkat USB terbaca tapi bukan webcam UVC:\n", "A USB device was found but it is not a UVC webcam:\n") +
+                    all.joinToString("\n") { tr("${nameOf(it)} (kelas ${it.deviceClass})", "${nameOf(it)} (class ${it.deviceClass})") })
             }
             main.postDelayed(this, 2000)   // coba lagi, siapa tahu webcam baru dicolok
         }
@@ -85,11 +86,11 @@ class UsbWebcamLink(private val ctx: Context) {
     private val callback = object : ICameraHelper.StateCallback {
         override fun onAttach(device: UsbDevice) {
             seen = true
-            onStatus("Webcam terdeteksi: ${nameOf(device)}\nIzinkan akses USB bila diminta.")
+            onStatus(tr("Webcam terdeteksi: ${nameOf(device)}\nIzinkan akses USB bila diminta.", "Webcam detected: ${nameOf(device)}\nAllow USB access if asked."))
             helper?.selectDevice(device)
         }
         override fun onDeviceOpen(device: UsbDevice, isFirstOpen: Boolean) {
-            onStatus("Membuka ${nameOf(device)}…")
+            onStatus(tr("Membuka ${nameOf(device)}…", "Opening ${nameOf(device)}…"))
             helper?.openCamera()
         }
         override fun onCameraOpen(device: UsbDevice) {
@@ -99,7 +100,7 @@ class UsbWebcamLink(private val ctx: Context) {
             opened = true
             surface?.let { runCatching { h.addSurface(it, false) } }
             onConnected(true)
-            onStatus("Webcam terhubung: ${nameOf(device)}")
+            onStatus(tr("Webcam terhubung: ${nameOf(device)}", "Webcam connected: ${nameOf(device)}"))
         }
         override fun onCameraClose(device: UsbDevice) {
             surface?.let { s -> runCatching { helper?.removeSurface(s) } }
@@ -110,11 +111,11 @@ class UsbWebcamLink(private val ctx: Context) {
         override fun onDetach(device: UsbDevice) {
             opened = false
             onConnected(false)
-            onStatus("Webcam dicabut.\nColok lagi lewat kabel OTG.")
+            onStatus(tr("Webcam dicabut.\nColok lagi lewat kabel OTG.", "Webcam unplugged.\nPlug it back in with the OTG cable."))
         }
         override fun onCancel(device: UsbDevice) {
             onConnected(false)
-            onStatus("Izin USB ditolak.\nCabut dan colok lagi webcam, lalu pilih Izinkan.")
+            onStatus(tr("Izin USB ditolak.\nCabut dan colok lagi webcam, lalu pilih Izinkan.", "USB permission denied.\nUnplug and replug the webcam, then tap Allow."))
         }
     }
 }

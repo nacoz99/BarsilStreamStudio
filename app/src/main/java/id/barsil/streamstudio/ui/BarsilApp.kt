@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui
 
+import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.preview.PreviewWidgetHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,13 +38,15 @@ import id.barsil.streamstudio.ui.sources.SourcesScreen
 import id.barsil.streamstudio.ui.studio.StudioScreen
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    Studio("studio", "Studio", Icons.Default.Videocam),
-    Koneksi("koneksi", "Koneksi", Icons.Default.Sensors),
-    Scenes("scenes", "Scenes", Icons.Default.Layers),
-    Sources("sources", "Sources", Icons.Default.AddPhotoAlternate),
-    Audio("audio", "Audio", Icons.Default.GraphicEq),
-    Settings("settings", "Settings", Icons.Default.Settings)
+private enum class Tab(val route: String, val icon: ImageVector) {
+    Studio("studio", Icons.Default.Videocam),
+    Koneksi("koneksi", Icons.Default.Sensors),
+    Scenes("scenes", Icons.Default.Layers),
+    Sources("sources", Icons.Default.AddPhotoAlternate),
+    Audio("audio", Icons.Default.GraphicEq),
+    Settings("settings", Icons.Default.Settings);
+
+    val label: String get() = if (this == Koneksi) tr("Koneksi", "Connect") else name
 }
 
 /** Tinggi ruang yang dipakai bar menu melayang di bawah layar. Dipakai tiap layar sebagai padding bawah. */
@@ -59,10 +62,10 @@ fun BarsilApp() {
     PreviewWidgetHost()
     (upState as? UpdateState.Available)?.let { a ->
         if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true },
-            title = { Text("Pembaruan tersedia") },
-            text = { Text("Build ${a.code} sudah siap. Android akan menampilkan tombol Install setelah unduhan selesai.") },
-            confirmButton = { TextButton({ updater.downloadAndInstall(a); dismissed = true }) { Text("UNDUH & PASANG") } },
-            dismissButton = { TextButton({ dismissed = true }) { Text("NANTI") } })
+            title = { Text(tr("Pembaruan tersedia", "Update available")) },
+            text = { Text(tr("Build ${a.code} sudah siap. Android akan menampilkan tombol Install setelah unduhan selesai.", "Build ${a.code} is ready. Android will show an Install button after the download finishes.")) },
+            confirmButton = { TextButton({ updater.downloadAndInstall(a); dismissed = true }) { Text(tr("UNDUH & PASANG", "DOWNLOAD & INSTALL")) } },
+            dismissButton = { TextButton({ dismissed = true }) { Text(tr("NANTI", "LATER")) } })
     }
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
     Scaffold(containerColor = BarsilColors.Background) { pad ->
@@ -92,5 +95,5 @@ fun BarsilApp() {
 
 @Composable
 private fun Pending(name: String) = Box(Modifier.fillMaxSize(), Alignment.Center) {
-    Text("$name — belum diimplementasikan (tahap berikutnya)", color = BarsilColors.Muted)
+    Text(tr("$name — belum diimplementasikan (tahap berikutnya)", "$name — not implemented yet (next stage)"), color = BarsilColors.Muted)
 }

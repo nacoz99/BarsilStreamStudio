@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.chat
 
+import id.barsil.streamstudio.data.tr
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,17 +42,17 @@ fun StudioDock(onClose: () -> Unit, vm: ChatViewModel = viewModel()) {
         Column(Modifier.fillMaxWidth().height(300.dp).padding(start = 12.dp, end = 4.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val count = if (current?.platform == ChatPlatform.TIKTOK) " · 👁 " + (viewers?.let { "%,d".format(it) } ?: "—") else ""
-                Text("Dock Chat$count", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                Text(tr("Dock Chat$count", "Chat Dock$count"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     color = BarsilColors.Cyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (current != null) IconButton({
                     if (current.platform == ChatPlatform.TIKTOK) TikTokChatHub.reconnect(current.ref, BuildConfig.EULER_API_KEY)
                     else reload++
-                }) { Icon(Icons.Default.Refresh, "Muat ulang", Modifier.size(20.dp)) }
+                }) { Icon(Icons.Default.Refresh, tr("Muat ulang", "Reload"), Modifier.size(20.dp)) }
                 if (current?.platform == ChatPlatform.TIKTOK) IconButton({ toggleFloatingChat(ctx, floating) }) {
-                    Icon(Icons.Default.PictureInPicture, "Chat melayang", Modifier.size(20.dp),
+                    Icon(Icons.Default.PictureInPicture, tr("Chat melayang", "Floating chat"), Modifier.size(20.dp),
                         tint = if (floating) BarsilColors.Cyan else BarsilColors.Muted)
                 }
-                IconButton(onClose) { Icon(Icons.Default.Close, "Tutup dock chat", Modifier.size(20.dp)) }
+                IconButton(onClose) { Icon(Icons.Default.Close, tr("Tutup dock chat", "Close chat dock"), Modifier.size(20.dp)) }
             }
             if (enabled.size > 1) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -66,7 +67,7 @@ fun StudioDock(onClose: () -> Unit, vm: ChatViewModel = viewModel()) {
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(end = 8.dp)) {
                 when {
-                    current == null -> Text("Belum ada koneksi aktif. Atur dan aktifkan akun di layar Koneksi.",
+                    current == null -> Text(tr("Belum ada koneksi aktif. Atur dan aktifkan akun di layar Koneksi.", "No active connection. Set up and enable an account on the Connect screen."),
                         color = BarsilColors.Muted, modifier = Modifier.align(Alignment.Center).padding(16.dp))
                     current.platform == ChatPlatform.TIKTOK -> TikTokChatPanel(current.ref, compact = true)
                     else -> ChatWebView(chatUrl(current.platform, current.ref), reload, desktop = false, nested = true)

@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.service
 
+import id.barsil.streamstudio.data.tr
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -33,9 +34,9 @@ class MonitorService : Service() {
         val data = intent?.let { IntentCompat.getParcelableExtra(it, "data", Intent::class.java) }
         if (data == null || monitor != null) { if (monitor == null) stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel("monitor", "Pantau audio", NotificationManager.IMPORTANCE_LOW))
+            .createNotificationChannel(NotificationChannel("monitor", tr("Pantau audio", "Audio monitor"), NotificationManager.IMPORTANCE_LOW))
         val note = NotificationCompat.Builder(this, "monitor").setContentTitle("BARSIL STREAM STUDIO")
-            .setContentText("Memantau suara (tidak sedang siaran)").setSmallIcon(android.R.drawable.ic_media_play).build()
+            .setContentText(tr("Memantau suara (tidak sedang siaran)", "Monitoring audio (not streaming)")).setSmallIcon(android.R.drawable.ic_media_play).build()
         ServiceCompat.startForeground(this, 2, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         runCatching {
             val mp = getSystemService(MediaProjectionManager::class.java)

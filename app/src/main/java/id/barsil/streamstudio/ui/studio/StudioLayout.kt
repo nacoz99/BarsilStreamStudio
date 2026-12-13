@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.studio
 
+import id.barsil.streamstudio.data.tr
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,12 +15,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /** Bagian layar Studio yang boleh dipindah atau disembunyikan. Pratinjau, START, dan status selalu tampil. */
-enum class StudioPart(val label: String) {
-    SESSION("Sesi terakhir live"), WIDGETS("Status widget"), SCENE("Pilih scene"), TRANSITION("Transisi"), AUDIO("Saklar audio")
+enum class StudioPart(private val id: String, private val en: String) {
+    SESSION("Sesi terakhir live", "Last live session"), WIDGETS("Status widget", "Widget status"),
+    SCENE("Pilih scene", "Scene picker"), TRANSITION("Transisi", "Transition"), AUDIO("Saklar audio", "Audio switches");
+
+    val label: String get() = tr(id, en)
 }
 
-enum class PreviewSize(val label: String, val height: Int, val width: Int) {
-    SMALL("Kecil", 220, 280), MEDIUM("Sedang", 300, 360), LARGE("Besar", 420, 420)
+enum class PreviewSize(private val id: String, private val en: String, val height: Int, val width: Int) {
+    SMALL("Kecil", "Small", 220, 280), MEDIUM("Sedang", "Medium", 300, 360), LARGE("Besar", "Large", 420, 420);
+
+    val label: String get() = tr(id, en)
 }
 
 data class StudioLayout(
@@ -60,12 +66,12 @@ data class StudioLayout(
 fun LayoutDialog(layout: StudioLayout, onChange: (StudioLayout) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Atur tampilan") },
-        confirmButton = { TextButton(onClose) { Text("Selesai") } },
-        dismissButton = { TextButton({ onChange(StudioLayout()) }) { Text("Kembalikan awal") } },
+        title = { Text(tr("Atur tampilan", "Customize layout")) },
+        confirmButton = { TextButton(onClose) { Text(tr("Selesai", "Done")) } },
+        dismissButton = { TextButton({ onChange(StudioLayout()) }) { Text(tr("Kembalikan awal", "Reset to default")) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Ukuran pratinjau")
+                Text(tr("Ukuran pratinjau", "Preview size"))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PreviewSize.values().forEach { s ->
                         FilterChip(layout.size == s, { onChange(layout.copy(size = s)) }, { Text(s.label) })
@@ -77,9 +83,9 @@ fun LayoutDialog(layout: StudioLayout, onChange: (StudioLayout) -> Unit, onClose
                             onChange(layout.copy(hidden = if (show) layout.hidden - part else layout.hidden + part)) })
                         Text(part.label, Modifier.weight(1f).padding(start = 8.dp))
                         IconButton({ onChange(layout.move(part, -1)) }, enabled = i > 0) {
-                            Icon(Icons.Default.KeyboardArrowUp, "Naikkan") }
+                            Icon(Icons.Default.KeyboardArrowUp, tr("Naikkan", "Move up")) }
                         IconButton({ onChange(layout.move(part, 1)) }, enabled = i < layout.order.lastIndex) {
-                            Icon(Icons.Default.KeyboardArrowDown, "Turunkan") }
+                            Icon(Icons.Default.KeyboardArrowDown, tr("Turunkan", "Move down")) }
                     }
                 }
             }
