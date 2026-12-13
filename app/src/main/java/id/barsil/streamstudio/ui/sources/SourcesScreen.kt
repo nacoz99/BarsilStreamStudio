@@ -1,7 +1,6 @@
 package id.barsil.streamstudio.ui.sources
 
 import android.widget.Toast
-import id.barsil.streamstudio.ui.LocalBarInset
 
 import android.content.Intent
 import androidx.activity.result.PickVisualMediaRequest
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,20 +68,20 @@ import id.barsil.streamstudio.ui.preview.fitRatio
 import id.barsil.streamstudio.ui.preview.videoStill
 import id.barsil.streamstudio.ui.preview.imageAspect
 import id.barsil.streamstudio.ui.theme.BarsilColors
-import id.barsil.streamstudio.ui.theme.ScreenHeader
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
+fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val ctx = LocalContext.current
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     val scene = s.scenes.first { it.id == s.activeId }
     val historyTick by SourceHistory.tick.collectAsStateWithLifecycle()   // memicu tombol Undo/Redo diperbarui
     var expanded by remember { mutableStateOf<String?>(null) }
-    // Tinggi pratinjau (dp), berubah mengikuti gulir daftar source.
-    var previewDp by rememberSaveable { mutableFloatStateOf(300f) }
-    var addDialog by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf(false) }          // lembar "Elemen"
+    var sheetTab by remember { mutableIntStateOf(0) }       // 0 = daftar, 1 = tambah
+    val ecoPrefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
+    val previewOff = remember { mutableStateOf(ecoPrefs.getBoolean("previewOff", false)) }
     var copyFor by remember { mutableStateOf<Source?>(null) }
     var widgetDialog by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
@@ -191,57 +191,50 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    // ---- pratinjau membesar/mengecil dengan gulir, seperti toolbar yang melipat ----
-    val density = LocalDensity.current.density
-    val limits = remember { floatArrayOf(170f, 420f) }   // [terkecil, terbesar], diisi saat layout
-    fun resizeBy(px: Float): Float {
-        val old = previewDp.coerceIn(limits[0], limits[1])
-        val new = (old + px / density).coerceIn(limits[0], limits[1])
-        previewDp = new
-        return (new - old) * density
+    // Elemen yang baru ditambahkan langsung dipilih.
+    var idsBefore by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(savedIds) {
+        val before = idsBefore ?: return@LaunchedEffect
+        savedIds.firstOrNull { it !in before }?.let { expanded = it; idsBefore = null }
     }
-    val resizer = remember(density) {
-        object : NestedScrollConnection {
-            // Gulir ke atas: kecilkan pratinjau dulu, baru daftarnya bergerak.
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                if (available.y < 0f) Offset(0f, resizeBy(available.y)) else Offset.Zero
-            // Tarik ke bawah saat daftar sudah di paling atas: besarkan pratinjau.
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                if (available.y > 0f) Offset(0f, resizeBy(available.y)) else Offset.Zero
-        }
-    }
+    val portrait = cfg?.portrait == true
+    val picked = scene.sources.firstOrNull { it.id == expanded && it.visible }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val screenHeight = maxHeight.value
-    val screenWidth = maxWidth.value - 32f
-    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { expanded = null } }.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Sources", "Scene: ${scene.name}") {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.Default.ArrowBack, tr("Kembali", "Back")) }
             IconButton({ vm.undo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canUndo(scene.id)) { Icon(Icons.Default.Undo, "Undo") }
             IconButton({ vm.redo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canRedo(scene.id)) { Icon(Icons.Default.Redo, "Redo") }
-            Button({ addDialog = true }, shape = RoundedCornerShape(10.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add")) }
+            Text(scene.name, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.titleSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            IconButton({
+                previewOff.value = !previewOff.value
+                ecoPrefs.edit().putBoolean("previewOff", previewOff.value).apply()
+            }) {
+                Icon(if (previewOff.value) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    if (previewOff.value) tr("Tampilkan pratinjau", "Show preview") else tr("Matikan pratinjau", "Turn off preview"),
+                    tint = if (previewOff.value) BarsilColors.Muted else BarsilColors.Cyan)
+            }
         }
-        val portrait = cfg?.portrait == true
-        // Sisakan ruang untuk judul, tombol, dan minimal satu kartu source.
-        limits[1] = if (portrait) (screenHeight - 270f).coerceAtLeast(220f) else screenWidth * 9f / 16f
-        limits[0] = minOf(if (portrait) 170f else 120f, limits[1])
-        val previewHeight = previewDp.coerceIn(limits[0], limits[1]).dp
-        Box(Modifier.fillMaxWidth(), Alignment.Center) {
-            Box(if (portrait) Modifier.fillMaxWidth() else Modifier.width(previewHeight * (16f / 9f))) {
+        // Kanvas memakai seluruh ruang yang tersisa.
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) { detectTapGestures { expanded = null } },
+            Alignment.Center) {
+            val canvasH = minOf(maxHeight, maxWidth * (16f / 9f))
+            val canvasW = minOf(maxWidth, maxHeight * (16f / 9f))
+            Box(if (portrait) Modifier.fillMaxWidth() else Modifier.width(canvasW)) {
                 CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
                     selectedId = expanded, onSelect = { expanded = it },
                     onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
-                    portraitHeight = previewHeight)
+                    portraitHeight = canvasH, offState = previewOff)
             }
         }
-        // Area di bawah pratinjau juga bisa digeser atas/bawah untuk mengubah ukurannya.
-        Column(Modifier.draggable(rememberDraggableState { resizeBy(it) }, Orientation.Vertical),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val picked = scene.sources.firstOrNull { it.id == expanded && it.visible }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!streamBusy && scene.mainSource()?.type == SourceType.SCREEN) ScreenShotButton(portrait)
+        // Tombol untuk elemen yang sedang dipilih di kanvas.
+        val needShot = !streamBusy && scene.mainSource()?.type == SourceType.SCREEN
+        if (picked != null || needShot) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (needShot) ScreenShotButton(portrait)
             picked?.let { p ->
+                OutlinedButton({ sheetTab = 0; sheet = true }) { Icon(Icons.Default.Tune, tr("Pengaturan", "Settings")) }
                 OutlinedButton({ vm.update(scene.id, p.copy(locked = !p.locked)) }) { Text(if (p.locked) tr("BUKA KUNCI", "UNLOCK") else tr("KUNCI", "LOCK")) }
                 OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
             }
@@ -253,67 +246,104 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
                 OutlinedButton({ vm.update(scene.id, p.copy(y = cy)) }) { Icon(Icons.Default.SwapVert, tr("Tengah tegak", "Center vertically")) }
             }
         }
-        Text(tr("Gulir daftar ke atas/bawah untuk mengecilkan/membesarkan pratinjau. Seret kotak untuk memindah, tahan ≡ untuk urutan layer.", "Scroll the list up/down to shrink/enlarge the preview. Drag a box to move it, hold ≡ to reorder layers."),
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+            Button({ sheetTab = if (scene.sources.isEmpty()) 1 else 0; sheet = true }, Modifier.height(52.dp).widthIn(min = 180.dp),
+                shape = RoundedCornerShape(50)) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(tr("Elemen", "Elements"))
+            }
         }
-        if (scene.sources.isEmpty()) Text(tr("Belum ada source di scene ini. Tekan Tambah.", "No sources in this scene yet. Tap Add."), color = BarsilColors.Muted)
-        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = LocalBarInset.current),
-            modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(resizer)) {
-            items(shown, key = { it.id }) { src ->
-                val idx = scene.sources.indexOf(src)
-                val open = expanded == src.id
-                val dragging = dragId == src.id
-                Card((if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY }
-                      else Modifier.animateItemPlacement()).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
-                    border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
-                    Column {
-                        Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
-                            Box(Modifier.size(width = 40.dp, height = 44.dp).pointerInput(src.id, scene.id) {
-                                detectDragGestures(
-                                    onDragStart = { startDrag(src.id) },
-                                    onDrag = { change, amount -> change.consume(); drag(amount.y) },
-                                    onDragEnd = { endDrag() },
-                                    onDragCancel = { endDrag() })
-                            }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
-                            IconTile(src.type)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
-                                Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(if (src.visible) src.type.label else tr("${src.type.label} · disembunyikan", "${src.type.label} · hidden"),
-                                    color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+    }
+
+    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = BarsilColors.Background) {
+        LaunchedEffect(Unit) {
+            val i = shown.indexOfFirst { it.id == expanded }
+            if (i > 0) listState.scrollToItem(i)
+        }
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f).navigationBarsPadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Elemen di scene (${scene.sources.size})", "In this scene (${scene.sources.size})")) })
+                FilterChip(sheetTab == 1, { sheetTab = 1 }, { Text(tr("+ Tambah", "+ Add")) })
+            }
+            if (sheetTab == 1) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TypeGrid(listOf(
+                    SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
+                    SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
+                    SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO
+                )) { type ->
+                    if (type == SourceType.BROWSER) {
+                        sheet = false
+                        widgetDialog = true
+                    } else {
+                        idsBefore = savedIds.toSet()
+                        vm.add(scene.id, type)
+                        // Gambar, video, dan teks masih perlu diisi, jadi lembarnya tetap terbuka.
+                        if (type in IMAGE_TYPES || type == SourceType.VIDEO || type == SourceType.TEXT) sheetTab = 0 else sheet = false
+                    }
+                }
+            } else {
+                if (scene.sources.isEmpty()) Text(tr("Belum ada elemen di scene ini.", "No elements in this scene yet."), color = BarsilColors.Muted)
+                else Text(tr("Ketuk untuk mengatur, tahan ≡ untuk urutan layer.", "Tap to adjust, hold ≡ to reorder layers."),
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f)) {
+                items(shown, key = { it.id }) { src ->
+                    val idx = scene.sources.indexOf(src)
+                    val open = expanded == src.id
+                    val dragging = dragId == src.id
+                    Card((if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY }
+                          else Modifier.animateItemPlacement()).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
+                        border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
+                        Column {
+                            Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
+                                Box(Modifier.size(width = 40.dp, height = 44.dp).pointerInput(src.id, scene.id) {
+                                    detectDragGestures(
+                                        onDragStart = { startDrag(src.id) },
+                                        onDrag = { change, amount -> change.consume(); drag(amount.y) },
+                                        onDragEnd = { endDrag() },
+                                        onDragCancel = { endDrag() })
+                                }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
+                                IconTile(src.type)
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
+                                    Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (src.visible) src.type.label else tr("${src.type.label} · disembunyikan", "${src.type.label} · hidden"),
+                                        color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                SmallIcon(
+                                    if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, tr("Kunci/Buka kunci", "Lock/Unlock")) {
+                                    vm.update(scene.id, src.copy(locked = !src.locked)) }
+                                SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, tr("Tampil/Sembunyi", "Show/Hide")) {
+                                    vm.update(scene.id, src.copy(visible = !src.visible)) }
+                                SmallIcon(Icons.Default.Delete, tr("Hapus", "Delete"), tint = BarsilColors.Live) { vm.delete(scene.id, src.id) }
+                                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
+                                    Modifier.padding(horizontal = 6.dp), tint = BarsilColors.Muted)
                             }
-                            SmallIcon(
-                                if (src.locked) Icons.Default.Lock else Icons.Default.LockOpen, tr("Kunci/Buka kunci", "Lock/Unlock")) {
-                                vm.update(scene.id, src.copy(locked = !src.locked)) }
-                            SmallIcon(if (src.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff, tr("Tampil/Sembunyi", "Show/Hide")) {
-                                vm.update(scene.id, src.copy(visible = !src.visible)) }
-                            SmallIcon(Icons.Default.Delete, tr("Hapus", "Delete"), tint = BarsilColors.Live) { vm.delete(scene.id, src.id) }
-                            Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null,
-                                Modifier.padding(horizontal = 6.dp), tint = BarsilColors.Muted)
-                        }
-                        if (open) Column(Modifier.padding(horizontal = 12.dp)) {
-                            SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
-                                if (src.type == SourceType.VIDEO)
-                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                else picker.launch(arrayOf("image/*")) },
-                                { testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
-                            HorizontalDivider(color = BarsilColors.Background)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr("Urutan layer", "Layer order"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-                                SmallIcon(Icons.Default.ArrowUpward, tr("Naik", "Up"), idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
-                                SmallIcon(Icons.Default.ArrowDownward, tr("Turun", "Down"), idx > 0) { vm.move(scene.id, src.id, -1) }
-                                Spacer(Modifier.weight(1f))
-                                TextButton({ copyFor = src }) { Text(tr("SALIN KE SCENE LAIN", "COPY TO ANOTHER SCENE")) }
+                            if (open) Column(Modifier.padding(horizontal = 12.dp)) {
+                                SourceEditor(src, { vm.update(scene.id, it) }, { pickFor = src
+                                    if (src.type == SourceType.VIDEO)
+                                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                    else picker.launch(arrayOf("image/*")) },
+                                    { sheet = false; testUrl = it }, portrait, { lutFor = src; lutPicker.launch(arrayOf("*/*")) })
+                                HorizontalDivider(color = BarsilColors.Background)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Urutan layer", "Layer order"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                                    SmallIcon(Icons.Default.ArrowUpward, tr("Naik", "Up"), idx < scene.sources.lastIndex) { vm.move(scene.id, src.id, +1) }
+                                    SmallIcon(Icons.Default.ArrowDownward, tr("Turun", "Down"), idx > 0) { vm.move(scene.id, src.id, -1) }
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton({ sheet = false; copyFor = src }) { Text(tr("SALIN KE SCENE LAIN", "COPY TO ANOTHER SCENE")) }
+                                }
                             }
                         }
                     }
                 }
             }
+            }
         }
-    }
     }
 
     copyFor?.let { src ->
@@ -324,26 +354,6 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             copyFor = null
         }
     }
-
-    if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text(tr("Elemen Dasar", "Basic elements")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TypeGrid(listOf(
-                    SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
-                    SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
-                    SourceType.TEXT, SourceType.LOGO, SourceType.OVERLAY, SourceType.VIDEO
-                )) { type ->
-                    if (type == SourceType.BROWSER) {
-                        addDialog = false
-                        widgetDialog = true
-                    } else {
-                        vm.add(scene.id, type)
-                        addDialog = false
-                    }
-                }
-            }
-        },
-        confirmButton = {}, dismissButton = { TextButton({ addDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
 
     if (widgetDialog) {
         var name by remember { mutableStateOf("") }
@@ -366,7 +376,7 @@ fun SourcesScreen(vm: SourcesViewModel = viewModel()) {
             confirmButton = { TextButton({
                 val url = normalizeWidgetUrl(link)
                 if (url == null) error = tr("Link tidak valid. Harus link https.", "Invalid link. It must be an https link.")
-                else { vm.add(scene.id, SourceType.BROWSER, name.trim().ifBlank { "Widget" }, url); widgetDialog = false }
+                else { idsBefore = savedIds.toSet(); vm.add(scene.id, SourceType.BROWSER, name.trim().ifBlank { "Widget" }, url); widgetDialog = false }
             }) { Text(tr("TAMBAH", "ADD")) } },
             dismissButton = { TextButton({ widgetDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
     }

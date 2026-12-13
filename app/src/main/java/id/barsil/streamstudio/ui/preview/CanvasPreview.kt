@@ -77,12 +77,15 @@ fun CanvasPreview(
     onSelect: (String) -> Unit = {}, onUpdate: (Source) -> Unit = {},
     onTap: (String) -> Unit = onSelect,
     transition: TransitionType = TransitionType.CUT, transitionMs: Int = 400, replay: Int = 0,
-    portraitHeight: Dp = 300.dp
+    portraitHeight: Dp = 300.dp,
+    // Diisi bila tombol mata dipasang sendiri oleh layar pemanggil.
+    offState: MutableState<Boolean>? = null
 ) {
     val ctx = LocalContext.current
     // Sakelar pratinjau: kalau mati, kamera dan gambar tidak diproses di layar, live maupun tidak.
     val prefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
-    var previewOff by remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
+    val ownOff = remember { mutableStateOf(prefs.getBoolean("previewOff", false)) }
+    var previewOff by offState ?: ownOff
     fun setPreviewOff(off: Boolean) { previewOff = off; prefs.edit().putBoolean("previewOff", off).apply() }
     if (previewOff) {
         // Tombol mata tetap di tempat yang sama seperti saat pratinjau menyala.
@@ -91,9 +94,9 @@ fun CanvasPreview(
                 Text(tr("Pratinjau dimatikan", "Preview off"), Modifier.fillMaxWidth().padding(end = 48.dp).clip(RoundedCornerShape(10.dp))
                     .background(BarsilColors.Panel).padding(vertical = 28.dp),
                     color = BarsilColors.Muted, textAlign = TextAlign.Center)
-                if (portrait) PreviewToggle(false, Modifier.align(Alignment.TopEnd)) { setPreviewOff(false) }
+                if (portrait && offState == null) PreviewToggle(false, Modifier.align(Alignment.TopEnd)) { setPreviewOff(false) }
             }
-            if (!portrait) PreviewToggle(false, Modifier) { setPreviewOff(false) }
+            if (!portrait && offState == null) PreviewToggle(false, Modifier) { setPreviewOff(false) }
         }
         return
     }
@@ -205,10 +208,10 @@ fun CanvasPreview(
                 .background(if (transition == TransitionType.FLASH) Color.White else Color.Black))
         }
         // Kanvas potret menyisakan ruang di kiri-kanan, jadi tombolnya ditaruh di samping pratinjau.
-        if (portrait) PreviewToggle(true, Modifier.align(Alignment.TopEnd)) { setPreviewOff(true) }
+        if (portrait && offState == null) PreviewToggle(true, Modifier.align(Alignment.TopEnd)) { setPreviewOff(true) }
     }
     // Kanvas lanskap memenuhi lebar layar, jadi tombolnya di bawah pratinjau.
-    if (!portrait) PreviewToggle(true, Modifier) { setPreviewOff(true) }
+    if (!portrait && offState == null) PreviewToggle(true, Modifier) { setPreviewOff(true) }
     }
 }
 

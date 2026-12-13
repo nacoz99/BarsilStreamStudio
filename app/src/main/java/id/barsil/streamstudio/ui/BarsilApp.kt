@@ -96,7 +96,7 @@ fun BarsilApp() {
                     composable("studio") { StudioScreen() }
                     composable("settings") { SettingsScreen(updater) }
                     composable("scenes") { ScenesScreen() }
-                    composable("sources") { SourcesScreen() }
+                    composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
                     composable("audio") { AudioScreen() }
                     composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },
                         onOpenDonasi = { nav.navigate("donasi") { launchSingleTop = true } }) }
@@ -106,7 +106,8 @@ fun BarsilApp() {
             }
             val tabs = Tab.values()
             val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) }
-            GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
+            // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
+            if (current != "sources") GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
                 nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }
             }
         }
