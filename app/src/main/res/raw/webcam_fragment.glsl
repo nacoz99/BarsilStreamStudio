@@ -19,6 +19,7 @@ uniform float uContrast;
 uniform float uSat;
 uniform float uWarm;
 uniform float uLutAmt;
+uniform float uKey;
 
 varying vec2 vTextureCoord;
 varying vec2 vTextureObjectCoord;
@@ -46,6 +47,10 @@ void main() {
   p = vec2(uRotCS.x * p.x + uRotCS.y * p.y, -uRotCS.y * p.x + uRotCS.x * p.y);
   p *= uFlip;
   vec3 col = texture2D(uObject, uOff + (p + 0.5) * uSize).rgb;
+  if (uKey > 0.5 && max(col.r, max(col.g, col.b)) < 0.02) {
+    gl_FragColor = base;
+    return;
+  }
   col += uBright;
   col = (col - 0.5) * uContrast + 0.5;
   float l = dot(col, vec3(0.299, 0.587, 0.114));

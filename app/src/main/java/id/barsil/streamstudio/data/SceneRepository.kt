@@ -35,6 +35,8 @@ data class Source(
     val locked: Boolean = false,
     /** Kamera HP dan webcam: bagian gambar yang dipotong dari tiap sisi (0..0.45). */
     val cropL: Float = 0f, val cropT: Float = 0f, val cropR: Float = 0f, val cropB: Float = 0f,
+    /** Sumber URL: digambar GPU agar video bergerak; hitam pekat jadi tembus pandang. */
+    val smooth: Boolean = false,
     /** Khusus video: chroma key (hapus latar berwarna) dan pengulangan. Suara memakai [muted]. */
     val chroma: Boolean = false, val chromaColor: String = "#00FF00",
     val chromaSim: Float = 0.3f, val chromaSmooth: Float = 0.08f, val chromaSpill: Float = 0.1f,
@@ -102,7 +104,7 @@ class SceneRepository(private val ctx: Context) {
         brightness = o.optDouble("brightness", 0.0).toFloat(), contrast = o.optDouble("contrast", 1.0).toFloat(),
         saturation = o.optDouble("saturation", 1.0).toFloat(), warmth = o.optDouble("warmth", 0.0).toFloat(),
         lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat(),
-        locked = o.optBoolean("locked", false),
+        locked = o.optBoolean("locked", false), smooth = o.optBoolean("smooth", false),
         cropL = o.optDouble("cropL", 0.0).toFloat(), cropT = o.optDouble("cropT", 0.0).toFloat(),
         cropR = o.optDouble("cropR", 0.0).toFloat(), cropB = o.optDouble("cropB", 0.0).toFloat(),
         chroma = o.optBoolean("chroma", false), chromaColor = o.optString("chromaColor", "#00FF00"),
@@ -119,7 +121,7 @@ class SceneRepository(private val ctx: Context) {
                 .put("brightness", s.brightness.toDouble()).put("contrast", s.contrast.toDouble())
                 .put("saturation", s.saturation.toDouble()).put("warmth", s.warmth.toDouble())
                 .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble()).put("locked", s.locked)
-                .put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
+                .put("smooth", s.smooth).put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
                 .put("cropR", s.cropR.toDouble()).put("cropB", s.cropB.toDouble())
                 .put("chroma", s.chroma).put("chromaColor", s.chromaColor).put("chromaSim", s.chromaSim.toDouble())
                 .put("chromaSmooth", s.chromaSmooth.toDouble()).put("chromaSpill", s.chromaSpill.toDouble()).put("loop", s.loop)

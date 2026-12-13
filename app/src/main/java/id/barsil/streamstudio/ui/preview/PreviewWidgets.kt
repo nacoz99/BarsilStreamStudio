@@ -39,7 +39,7 @@ fun PreviewWidgetHost() {
     val portrait = cfg?.portrait == true
     val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
     val wanted = if (busy || cfg == null || active == null) emptyMap() else
-        active.sources.filter { it.visible && it.type == SourceType.BROWSER }.mapNotNull { s ->
+        active.sources.filter { it.visible && !it.smooth && it.type == SourceType.BROWSER }.mapNotNull { s ->
             normalizeWidgetUrl(s.uri)?.let { url -> PreviewWidgets.key(s, url, portrait) to (s to url) }
         }.toMap()
 

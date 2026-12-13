@@ -553,6 +553,14 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 }
             }
             SourceType.BROWSER -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Mode video lancar", "Smooth video mode"))
+                        Text(tr("Untuk mediashare. Bagian hitam pekat jadi tembus pandang.", "For mediashare. Pure black becomes transparent."),
+                            style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                    }
+                    Switch(o.smooth, { o = o.copy(smooth = it); onCommit(o) })
+                }
                 Text(tr("Ukuran isi: ${(o.zoom * 100).toInt()}%", "Content size: ${(o.zoom * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                 Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
                 Row(verticalAlignment = Alignment.CenterVertically) {

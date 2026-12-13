@@ -363,7 +363,9 @@ private fun OverlayBox(
             SourceType.BROWSER -> {
                 val url = normalizeWidgetUrl(s.uri)
                 val live = url != null && showWidget
-                if (url != null && showWidget) key(url) { LiveWidget(url, s, portrait) }
+                if (url != null && showWidget) {
+                    if (s.smooth) SmoothPreview(url, s, portrait) else key(url) { LiveWidget(url, s, portrait) }
+                }
                 // Label hanya muncul bila isi widget tidak bisa ditampilkan, supaya tidak menutupi alert.
                 if (!live) Box(Modifier.fillMaxSize().background(BarsilColors.Cyan.copy(alpha = 0.22f)), Alignment.Center) {
                     Text(s.name, fontSize = 11.sp, color = Color.White)

@@ -83,6 +83,7 @@ class StreamService : Service(), ConnectChecker {
     private val overlayFilters = mutableListOf<com.pedro.encoder.input.gl.render.filters.BaseFilterRender>()
     /** Widget web dipertahankan saat scene diterapkan ulang supaya halaman tidak dimuat dari awal. */
     private val widgets = mutableMapOf<String, WebWidget>()
+    private val smoothWidgets = mutableMapOf<String, SmoothWidget>()
     private val micVoice = VoiceProcessor()
     private val micEffect = LevelEffect { AudioLevels.mic.value = it }.also { it.voice = micVoice }
     private val internalEffect = LevelEffect { AudioLevels.internal.value = it }
@@ -386,8 +387,15 @@ class StreamService : Service(), ConnectChecker {
                     val ww = (src.w * outW).toInt().coerceIn(64, 1280)
                     val wh = (src.h * outH).toInt().coerceIn(64, 1280)
                     val (pw, ph) = widgetPageSize(src, outH > outW)
-                    val key = "${src.id}|$url|$ww|$wh|$pw|$ph|${src.muted}"
+                    val key = "${src.id}|$url|$ww|$wh|$pw|$ph|${src.muted}|${src.smooth}"
                     used += key
+                    if (src.smooth) {
+                        val widget = smoothWidgets.getOrPut(key) { SmoothWidget(this, url, pw, ph, !src.muted) }
+                        val f = WebcamFilterRender { st -> if (smoothWidgets[key] === widget) widget.attach(st) }
+                        attach(f); place(f, src)
+                        f.setLook(WebcamLook(keyBlack = true))
+                        return@let
+                    }
                     val filter = ImageObjectFilterRender()
                     attach(filter); place(filter, src)
                     // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
@@ -410,6 +418,7 @@ class StreamService : Service(), ConnectChecker {
         videos.keys.filter { it !in videoFilters }.forEach { videos.remove(it)?.release() }
         AudioLevels.videoSound = videoSources.values.any { !it.muted }
         widgets.keys.filter { it !in used }.forEach { widgets.remove(it)?.destroy() }
+        smoothWidgets.keys.filter { it !in used }.forEach { smoothWidgets.remove(it)?.destroy() }
     }
 
     // ---- layer video ----
@@ -528,6 +537,8 @@ class StreamService : Service(), ConnectChecker {
     private fun destroyWidgets() {
         widgets.values.forEach { it.destroy() }
         widgets.clear()
+        smoothWidgets.values.forEach { it.destroy() }
+        smoothWidgets.clear()
     }
 
     private fun place(f: com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, s: Source) {

@@ -22,7 +22,9 @@ data class WebcamLook(
     /** Pemotongan agar gambar memenuhi kotak tanpa melar (1 = tidak dipotong). */
     val cropX: Float = 1f, val cropY: Float = 1f,
     /** Potongan pilihan pengguna: awal (kiri, atas) dan ukuran bagian yang dipakai. */
-    val trimX: Float = 0f, val trimY: Float = 0f, val trimW: Float = 1f, val trimH: Float = 1f
+    val trimX: Float = 0f, val trimY: Float = 0f, val trimW: Float = 1f, val trimH: Float = 1f,
+    /** true = hitam pekat dibuat tembus pandang. */
+    val keyBlack: Boolean = false
 )
 
 /**
@@ -32,6 +34,7 @@ data class WebcamLook(
 class WebcamFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : BaseObjectFilterRender() {
     private var tex: SurfaceTexture? = null
     private var prog = -1
+    private var uKey = -1
     private var uOff = -1; private var uSize = -1
     private var uLut = -1; private var uCrop = -1; private var uRot = -1; private var uFlip = -1
     private var uBright = -1; private var uContrast = -1; private var uSat = -1; private var uWarm = -1; private var uLutAmt = -1
@@ -65,7 +68,7 @@ class WebcamFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : Base
         if (cur[0] != prog) {
             prog = cur[0]
             fun u(n: String) = GLES20.glGetUniformLocation(prog, n)
-            uOff = u("uOff"); uSize = u("uSize"); uLut = u("uLut"); uCrop = u("uCrop"); uRot = u("uRotCS"); uFlip = u("uFlip")
+            uKey = u("uKey"); uOff = u("uOff"); uSize = u("uSize"); uLut = u("uLut"); uCrop = u("uCrop"); uRot = u("uRotCS"); uFlip = u("uFlip")
             uBright = u("uBright"); uContrast = u("uContrast"); uSat = u("uSat"); uWarm = u("uWarm"); uLutAmt = u("uLutAmt")
         }
         // LUT diunggah di thread GL.
@@ -92,6 +95,7 @@ class WebcamFilterRender(private val onSurface: (SurfaceTexture) -> Unit) : Base
         val l = look
         val rad = (l.rotation % 360) * PI.toFloat() / 180f
         GLES20.glUniform1f(uAlphaHandle, alpha)
+        GLES20.glUniform1f(uKey, if (l.keyBlack) 1f else 0f)
         GLES20.glUniform2f(uCrop, l.cropX, l.cropY)
         GLES20.glUniform2f(uOff, l.trimX, l.trimY)
         GLES20.glUniform2f(uSize, l.trimW, l.trimH)
