@@ -67,10 +67,18 @@ fun StudioTips() {
         PermissionRow("Kamera", "Untuk kamera depan, belakang, dan webcam", camera) { request(Manifest.permission.CAMERA) }
         if (Build.VERSION.SDK_INT >= 33)
             PermissionRow("Notifikasi", "Status siaran di bilah notifikasi", notif) { request(Manifest.permission.POST_NOTIFICATIONS) }
+        // APK dari luar Play Store: Android 13+ bisa memblokir izin ini sampai "setelan terbatas" diizinkan.
+        // Status setelan itu tidak bisa dibaca aplikasi, jadi barisnya tampil selama izin overlay belum aktif.
+        if (Build.VERSION.SDK_INT >= 33 && !overlay)
+            PermissionRow("Izinkan setelan terbatas",
+                "Kalau izin di bawah abu-abu atau diblokir: tekan BUKA, ketuk ⋮ kanan atas, pilih Izinkan setelan terbatas",
+                false, "BUKA") { openSettings(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
         PermissionRow("Tampil di atas aplikasi lain", "Untuk chat melayang saat main game", overlay) {
             openSettings(ctx, Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
-        PermissionRow("Tanpa batasan baterai", "Cari BARSIL di daftar, lalu pilih jangan optimalkan", battery) {
-            openSettings(ctx, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, withPackage = false) }
+        PermissionRow("Akses baterai tak terbatas", "Pilih Izinkan supaya siaran tidak dimatikan HP di latar belakang", battery) {
+            // Dialog Izinkan langsung; kalau HP tidak punya, buka daftar pengaturannya.
+            if (!openSettings(ctx, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS))
+                openSettings(ctx, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, withPackage = false) }
 
         HorizontalDivider()
         Text("Supaya tidak lag:", style = MaterialTheme.typography.bodyMedium)
@@ -92,7 +100,7 @@ fun StudioTips() {
 }
 
 @Composable
-private fun PermissionRow(title: String, hint: String, on: Boolean, onEnable: () -> Unit) =
+private fun PermissionRow(title: String, hint: String, on: Boolean, action: String = "AKTIFKAN", onEnable: () -> Unit) =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(if (on) Icons.Default.CheckCircle else Icons.Default.Warning, if (on) "Aktif" else "Belum aktif",
@@ -101,11 +109,11 @@ private fun PermissionRow(title: String, hint: String, on: Boolean, onEnable: ()
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(hint, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        if (!on) TextButton(onEnable) { Text("AKTIFKAN") }
+        if (!on) TextButton(onEnable) { Text(action) }
     }
 
-private fun openSettings(ctx: Context, action: String, withPackage: Boolean = true) {
+private fun openSettings(ctx: Context, action: String, withPackage: Boolean = true): Boolean {
     val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (withPackage) intent.data = Uri.parse("package:${ctx.packageName}")
-    runCatching { ctx.startActivity(intent) }
+    return runCatching { ctx.startActivity(intent) }.isSuccess
 }
