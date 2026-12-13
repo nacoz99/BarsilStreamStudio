@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +27,7 @@ import id.barsil.streamstudio.ui.chat.ChatViewModel
 import id.barsil.streamstudio.ui.theme.BarsilColors
 import id.barsil.streamstudio.ui.theme.DockPanel
 
-/** Mode tanpa stream key: sambungkan TikTok, lalu pilih Mulai Sesi (overlay di atas game) atau Frame. */
+/** Mode tanpa stream key: sambungkan TikTok, lalu di dalamnya pilih Mulai Sesi (overlay di atas game) atau Frame. */
 @Composable
 fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
     val ctx = LocalContext.current
@@ -41,8 +43,6 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
     val cfg by remember { SettingsRepository(ctx.applicationContext).settings }.collectAsStateWithLifecycle(initialValue = null)
 
     var frameChat by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<String?>(null) }   // "sesi" / "frame" yang menunggu jawaban
-    var asking by remember { mutableStateOf(false) }            // dialog "belum tersambung"
     fun openFrame() {
         if (frameChat && Settings.canDrawOverlays(ctx) && !floating) ChatOverlayService.start(ctx)
         ctx.startActivity(Intent(ctx, FrameActivity::class.java).putExtra("portrait", cfg?.portrait != false))
@@ -70,9 +70,6 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
             else askCamera.launch(Manifest.permission.CAMERA)
         }
     }
-    fun begin(kind: String) {
-        if (tiktok != null) go(kind, true) else { pending = kind; asking = true }
-    }
 
     DockPanel("Tanpa stream key", action = { TextButton({ info = true }) { Text("INFO") } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,69 +79,76 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
                     color = if (tiktok == null) BarsilColors.Live else BarsilColors.Cyan,
                     style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedButton({ pending = null; editing = true }) { Text(if (tiktok == null) "Sambungkan" else "Ganti") }
+            OutlinedButton({ editing = true }) { Text(if (on) "Sesi aktif" else "Sambungkan") }
         }
         if ((on || floating) && status.isNotBlank()) Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Chat melayang", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Switch(withChat, { withChat = it; if (!it && floating) ChatOverlayService.stop(ctx) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({
-                if (on) { OverlayModeService.stop(ctx); if (floating) ChatOverlayService.stop(ctx) } else begin("sesi")
-            }, Modifier.weight(1f), enabled = on || !busy) { Text(if (on) "Akhiri sesi" else "Mulai Sesi") }
-            Button({ begin("frame") }, Modifier.weight(1f), enabled = !busy && !on) { Text("Frame") }
-        }
-        if (on) OutlinedButton({
-            val open = listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically")
-                .firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
-            if (open != null) ctx.startActivity(open) else note = "Buka TikTok secara manual."
-        }, Modifier.fillMaxWidth()) { Text("Buka TikTok") }
-        if (on) Text("Overlay disembunyikan selama BARSIL terbuka, dan muncul saat Anda pindah ke game.",
-            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 
-    if (asking) AlertDialog(onDismissRequest = { asking = false },
-        title = { Text("Belum tersambung ke live-mu") },
-        text = { Text("Overlay tetap tampil, tapi gift, chat, dan follow tidak akan masuk tanpa koneksi ke akun live-mu.\n\n" +
-            "Sambungkan TikTok sekarang. Kalau belum live, koneksi menunggu sampai live dimulai di app TikTok.") },
-        confirmButton = { TextButton({ asking = false; editing = true }) { Text("Sambungkan & mulai") } },
-        dismissButton = { TextButton({
-            asking = false
-            pending?.let { go(it, false) }
-            pending = null
-        }) { Text("Mulai tanpa koneksi") } })
-
     if (info) AlertDialog(onDismissRequest = { info = false },
         title = { Text("Mulai Sesi dan Frame") },
-        text = { Text("Mulai Sesi: overlay tampil di atas game. Buka TikTok, lalu live dengan bagikan seluruh layar.\n\n" +
+        text = { Text("Tekan Sambungkan, isi username, lalu pilih salah satu.\n\n" +
+            "Mulai Sesi: overlay tampil di atas game. Buka TikTok, lalu live dengan bagikan seluruh layar.\n\n" +
             "Frame: scene aktif tampil layar penuh dan layar tetap menyala. Buka TikTok, mulai live bagikan layar, " +
             "lalu kembali ke Frame.\n\n" +
             "Chat, gift, dan follow baru masuk setelah akun TikTok Anda sedang live.") },
         confirmButton = { TextButton({ info = false }) { Text("Mengerti") } })
 
+    // Satu jendela untuk semuanya: username, mulai, dan akhiri sesi.
     if (editing) {
         var text by remember { mutableStateOf(tiktok?.ref ?: "") }
         var error by remember { mutableStateOf<String?>(null) }
+        var warned by remember { mutableStateOf<String?>(null) }   // mulai tanpa koneksi perlu ditekan dua kali
+        fun save(): Boolean {
+            val typed = text.trim()
+            if (typed.isNotEmpty() && typed != tiktok?.ref) error = vm.set(ChatPlatform.TIKTOK, typed)
+            return error == null
+        }
+        fun begin(kind: String) {
+            if (!save()) return
+            val connected = text.isNotBlank() || tiktok != null
+            if (!connected && warned != kind) { warned = kind; return }
+            editing = false
+            go(kind, connected)
+        }
         AlertDialog(onDismissRequest = { editing = false },
-            title = { Text("Sambungkan TikTok") },
+            title = { Text(if (on) "Sesi aktif" else "Sambungkan TikTok") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(text, { text = it; error = null }, singleLine = true, label = { Text(ChatPlatform.TIKTOK.hint) })
-                    Text("Cukup username, tanpa kata sandi. Memakai layanan chat tidak resmi.",
-                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-                    error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (on) {
+                        Text("Overlay disembunyikan selama BARSIL terbuka, dan muncul saat Anda pindah ke game.",
+                            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                        Button({
+                            editing = false
+                            val open = listOf("com.ss.android.ugc.trill", "com.zhiliaoapp.musically")
+                                .firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
+                            if (open != null) ctx.startActivity(open) else note = "Buka TikTok secara manual."
+                        }, Modifier.fillMaxWidth()) { Text("Buka TikTok") }
+                        OutlinedButton({
+                            editing = false
+                            OverlayModeService.stop(ctx); if (floating) ChatOverlayService.stop(ctx)
+                        }, Modifier.fillMaxWidth()) { Text("Akhiri sesi", color = BarsilColors.Live) }
+                    } else {
+                        OutlinedTextField(text, { text = it; error = null; warned = null }, singleLine = true,
+                            label = { Text(ChatPlatform.TIKTOK.hint) })
+                        Text("Cukup username, tanpa kata sandi. Memakai layanan chat tidak resmi.",
+                            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                        error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                        if (warned != null) Text("Belum tersambung: gift, chat, dan follow tidak akan masuk. " +
+                            "Tekan sekali lagi untuk tetap mulai.",
+                            color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
+                        Button({ begin("sesi") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Mulai Sesi") }
+                        Button({ begin("frame") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Frame") }
+                    }
                 }
             },
-            confirmButton = { TextButton({
-                error = vm.set(ChatPlatform.TIKTOK, text)
-                if (error == null) {
-                    editing = false; note = null
-                    pending?.let { go(it, true) }   // "Sambungkan & mulai"
-                    pending = null
-                }
-            }) { Text("SIMPAN") } },
-            dismissButton = { TextButton({ editing = false }) { Text("BATAL") } })
+            confirmButton = {
+                if (!on) TextButton({ if (save()) { editing = false; note = null } }) { Text("SIMPAN") }
+            },
+            dismissButton = { TextButton({ editing = false }) { Text("TUTUP") } })
     }
 }

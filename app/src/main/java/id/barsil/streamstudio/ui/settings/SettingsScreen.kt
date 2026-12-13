@@ -87,14 +87,18 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         }
 
         DockPanel("Video & audio") {
-            Button({
-                s = s.copy(height = 720, fps = 30, videoKbps = 3500)
-                info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
-            }, Modifier.fillMaxWidth()) { Text("Pakai mode adem (anti panas)") }
             var askUltra by remember { mutableStateOf(false) }
-            Button({ askUltra = true }, Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = androidx.compose.ui.graphics.Color.White)) {
-                Text("Mode Ultra Full HD 60 FPS")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({
+                    s = s.copy(height = 720, fps = 30, videoKbps = 3500)
+                    info = "Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku."
+                }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text("Mode adem\n(anti panas)", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                Button({ askUltra = true }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = androidx.compose.ui.graphics.Color.White)) {
+                    Text("Ultra Full HD\n60 FPS", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
             if (askUltra) AlertDialog(
                 onDismissRequest = { askUltra = false },
