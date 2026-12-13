@@ -14,12 +14,27 @@ object CrashLog {
     fun install(app: Context) {
         val old = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            // Library video kadang gagal memperbarui satu frame di thread GL (mis. saat sumber layar baru mulai atau
+            // sedang ditutup). Itu sementara dan tidak boleh mematikan aplikasi: thread GL diganti otomatis dan
+            // menggambar lagi di frame berikutnya. Kalau terus berulang, tetap dibiarkan crash supaya terlaporkan.
+            if (isFrameGlitch(e)) {
+                val now = System.currentTimeMillis()
+                if (now - windowStart > 60_000) { windowStart = now; glitches = 0 }
+                if (++glitches <= 60) return@setDefaultUncaughtExceptionHandler
+            }
             runCatching {
                 file(app).writeText("Thread: ${t.name}\n" + android.util.Log.getStackTraceString(e).take(6000))
             }
             old?.uncaughtException(t, e)
         }
     }
+
+    private var windowStart = 0L
+    private var glitches = 0
+
+    private fun isFrameGlitch(e: Throwable) = e is IllegalStateException &&
+        e.message?.contains("Unable to update texture") == true &&
+        e.stackTrace.any { it.className.contains("GlStreamInterface") }
 
     fun mark(c: Context, step: String) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("running", true).putString("step", step).apply()

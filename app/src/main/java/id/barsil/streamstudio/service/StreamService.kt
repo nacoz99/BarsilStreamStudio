@@ -605,6 +605,9 @@ class StreamService : Service(), ConnectChecker {
 
     private fun shutdown(error: String?) {
         CrashLog.clean(applicationContext)
+        // Urutan sama dengan siaran: lepas pratinjau dulu, baru hentikan rekaman dan sumber video.
+        // (Menghentikan sumber saat pratinjau masih menempel membuat thread GL memperbarui texture yang sudah ditutup.)
+        closePreview()
         finishRecording()
         LiveSession.finish()
         stopChat()
@@ -614,7 +617,6 @@ class StreamService : Service(), ConnectChecker {
         sceneJob?.cancel(); sceneJob = null
         overlayFilters.clear()
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
-        closePreview()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         stream = null; cameraSource = null
         projection?.stop(); projection = null
@@ -630,13 +632,14 @@ class StreamService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         CrashLog.clean(applicationContext)
+        closePreview()
         finishRecording()
         LiveSession.finish()
         stopChat()
         stopWebcam()
         stopVideos()
         destroyWidgets()
-        scope.cancel(); closePreview(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
+        scope.cancel(); stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         projection?.stop(); super.onDestroy()
     }
 
