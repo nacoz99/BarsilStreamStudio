@@ -2,6 +2,13 @@ package id.barsil.streamstudio.ui.scenes
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import id.barsil.streamstudio.service.MoveBox
+import id.barsil.streamstudio.service.moveEase
+import id.barsil.streamstudio.service.moveHidden
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +74,7 @@ fun TransitionPicker(selected: TransitionType, durationMs: Int = 400, onSelect: 
 @Composable
 private fun Demo(type: TransitionType, progress: () -> Float, modifier: Modifier) {
     val solid = type == TransitionType.FADE_BLACK || type == TransitionType.FLASH
+    if (type.moveStyle >= 0) return MoveDemo(type.moveStyle, progress, modifier)
     Box(modifier) {
         Frame("B", Color(0xFF0F766E), Modifier.fillMaxSize())
         when {
@@ -95,6 +103,18 @@ private fun Demo(type: TransitionType, progress: () -> Float, modifier: Modifier
         }
     }
 }
+
+/** Dua kotak: satu berpindah dan mengecil, satu lagi masuk dengan gaya transisinya. */
+@Composable
+private fun MoveDemo(style: Int, progress: () -> Float, modifier: Modifier) =
+    Canvas(modifier.background(Color(0xFF111827))) {
+        fun box(b: MoveBox, color: Color) = drawRoundRect(color, Offset(b.x * size.width, b.y * size.height),
+            Size(b.w * size.width, b.h * size.height), CornerRadius(4.dp.toPx()), alpha = b.alpha)
+        val t = progress()
+        box(MoveBox(0.08f, 0.1f, 0.84f, 0.8f).to(MoveBox(0.06f, 0.5f, 0.38f, 0.42f), moveEase(style, t, 0, 2)), Color(0xFF6D28D9))
+        val end = MoveBox(0.5f, 0.1f, 0.44f, 0.55f)
+        box(moveHidden(end, style, true).to(end, moveEase(style, t, 1, 2)), Color(0xFF0D9488))
+    }
 
 @Composable
 private fun Frame(letter: String, color: Color, modifier: Modifier) =

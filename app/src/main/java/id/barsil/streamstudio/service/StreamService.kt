@@ -83,6 +83,9 @@ class StreamService : Service(), ConnectChecker {
     private var flipX = false
     private var flipY = false
     private val overlayFilters = mutableListOf<com.pedro.encoder.input.gl.render.filters.BaseFilterRender>()
+    /** Filter yang menggambar tiap sumber (kunci = id sumber), untuk digerakkan transisi Move. */
+    private val layerFilters = mutableMapOf<String, com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender>()
+    private var movingMain = false
     /** Widget web dipertahankan saat scene diterapkan ulang supaya halaman tidak dimuat dari awal. */
     private val widgets = mutableMapOf<String, WebWidget>()
     private val smoothWidgets = mutableMapOf<String, SmoothWidget>()
@@ -297,14 +300,20 @@ class StreamService : Service(), ConnectChecker {
                         next.videoLayers().forEach { updateVideo(it) }
                         return@collect
                     }
+                    val previous = shownScene
                     shownScene = next
                     val gl = stream?.getGlInterface() ?: return@collect
                     if (changed && pauseFilter == null && x.transition != TransitionType.CUT && canApply(next)) {
                         boostBitrate(x.transitionMs + 1500L)
-                        SceneTransition(gl, outFps, flipX, flipY, outW.toFloat() / outH.coerceAtLeast(1)).run(x.transition, x.transitionMs) {
-                            shownId = next.id
-                            applySceneLive(next)
-                        }
+                        val effect = SceneTransition(gl, outFps, flipX, flipY, outW.toFloat() / outH.coerceAtLeast(1))
+                        val swap = { shownId = next.id; applySceneLive(next) }
+                        if (x.transition.moveStyle >= 0) {
+                            try {
+                                effect.move(x.transition.moveStyle, x.transitionMs, previous, next,
+                                    needMain = { movingMain = true }, swap = swap,
+                                    layers = { layerFilters.toMap() }, above = { overlayFilters.size })
+                            } finally { movingMain = false }
+                        } else effect.run(x.transition, x.transitionMs, swap)
                     } else {
                         shownId = next.id
                         if (changed) boostBitrate(1500L)
@@ -434,6 +443,7 @@ class StreamService : Service(), ConnectChecker {
         // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
         overlayFilters.forEach { gl.removeFilter(it) }
         overlayFilters.clear()
+        layerFilters.clear()
         fun attach(f: com.pedro.encoder.input.gl.render.filters.BaseFilterRender) {
             gl.addFilter(overlayFilters.size, f)
             overlayFilters.add(f)
@@ -448,7 +458,7 @@ class StreamService : Service(), ConnectChecker {
             updateCameraColor(main)
         }
         // Layar HP yang digeser/diperkecil: digambar di dalam kotaknya, sisanya hitam (juga filter paling bawah).
-        scene.mainSource()?.takeIf { mainKind == 1 && (it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f || it.isCropped) }?.let { main ->
+        scene.mainSource()?.takeIf { mainKind == 1 && (movingMain || it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f || it.isCropped) }?.let { main ->
             val f = CameraColorFilterRender()
             attach(f); place(f, main.copy(opacity = 1f))
             f.setLook(WebcamLook(trimX = main.cropL, trimY = main.cropT, trimW = main.keepW, trimH = main.keepH))
@@ -628,6 +638,7 @@ class StreamService : Service(), ConnectChecker {
         f.setScale(s.w * 100f, s.h * 100f)
         f.setPosition(s.x * 100f, s.y * 100f)
         f.setAlpha(s.opacity)
+        layerFilters[s.id] = f
     }
 
     // Gambar overlay disimpan di memori supaya pindah scene tidak membaca file lagi (penyebab siaran tersendat).

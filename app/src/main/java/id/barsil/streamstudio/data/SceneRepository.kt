@@ -62,10 +62,15 @@ enum class TransitionType(private val id: String, private val en: String) {
     // Urutan WIPE_* harus sama dengan uShape di wipe_fragment.glsl.
     WIPE_LEFT("Wipe kiri", "Wipe left"), WIPE_RIGHT("Wipe kanan", "Wipe right"), WIPE_DOWN("Wipe bawah", "Wipe down"),
     WIPE_DIAGONAL("Wipe diagonal", "Diagonal wipe"), WIPE_CIRCLE("Wipe lingkaran", "Circle wipe"),
-    WIPE_CLOCK("Wipe jam", "Clock wipe"), WIPE_BLINDS("Wipe tirai", "Blinds wipe");
+    WIPE_CLOCK("Wipe jam", "Clock wipe"), WIPE_BLINDS("Wipe tirai", "Blinds wipe"),
+    // Gaya "Move Transition": elemen yang sama meluncur ke tempat barunya, sisanya masuk/keluar sesuai gaya.
+    MOVE_ZOOM("Move zoom", "Move zoom"), MOVE_SPREAD("Move menyebar", "Move spread"), MOVE_SIDE("Move samping", "Move sideways"),
+    MOVE_UP("Move bawah", "Move from below"), MOVE_BOUNCE("Move pantul", "Move bounce"), MOVE_STAGGER("Move giliran", "Move in turns");
 
     /** Bentuk wipe (0..6), atau -1 bila bukan wipe. */
-    val wipeShape: Int get() = if (ordinal >= WIPE_LEFT.ordinal) ordinal - WIPE_LEFT.ordinal else -1
+    val wipeShape: Int get() = if (ordinal in WIPE_LEFT.ordinal..WIPE_BLINDS.ordinal) ordinal - WIPE_LEFT.ordinal else -1
+    /** Gaya move (0..5), atau -1 bila bukan move. */
+    val moveStyle: Int get() = if (ordinal >= MOVE_ZOOM.ordinal) ordinal - MOVE_ZOOM.ordinal else -1
 
     val label: String get() = tr(id, en)
 }

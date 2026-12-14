@@ -79,6 +79,8 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
                 }
             }
             HintText(tr("Saat siaran, pergantian scene memakai transisi ini.", "While streaming, scene changes use this transition."))
+            if (s.transition.moveStyle >= 0) HintText(tr("Move paling terlihat bila kedua scene punya elemen yang sama dengan posisi atau ukuran berbeda.",
+                "Move shows best when both scenes share elements with a different position or size."))
         }
     }
 

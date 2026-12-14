@@ -217,7 +217,8 @@ fun CanvasPreview(
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val p = progress.value
                     when (transition) {
-                        TransitionType.FADE -> alpha = 1f - p
+                        TransitionType.FADE, TransitionType.MOVE_ZOOM, TransitionType.MOVE_SPREAD, TransitionType.MOVE_SIDE,
+                        TransitionType.MOVE_UP, TransitionType.MOVE_BOUNCE, TransitionType.MOVE_STAGGER -> alpha = 1f - p
                         TransitionType.SLIDE_LEFT -> translationX = -p * size.width
                         TransitionType.SLIDE_UP -> translationY = -p * size.height
                         TransitionType.ZOOM -> { scaleX = 1f + 0.6f * p; scaleY = scaleX; alpha = 1f - p }
