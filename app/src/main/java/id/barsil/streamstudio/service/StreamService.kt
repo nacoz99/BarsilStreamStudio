@@ -132,6 +132,9 @@ class StreamService : Service(), ConnectChecker {
 
     private suspend fun begin(code: Int, data: Intent?, s: StreamSettings) {
         CrashLog.mark(applicationContext, if (recordMode) "mulai rekam: baca scene" else "mulai siaran: baca scene")
+        // Donasi langsung tersambung begitu Start Stream atau Rekam ditekan (bila saklar otomatis menyala).
+        // Kalau persiapan gagal, shutdown() melepasnya lagi.
+        id.barsil.streamstudio.data.DonationRelay.liveStarted(applicationContext, "live")
         val repo = SceneRepository(applicationContext)
         val ss = repo.state.first()
         val scene = ss.scenes.first { it.id == ss.activeId }
