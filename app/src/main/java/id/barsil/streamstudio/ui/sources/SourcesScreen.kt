@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.ui.preview.ScreenShotButton
 import id.barsil.streamstudio.data.*
+import id.barsil.streamstudio.service.ElementFeed
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.preview.CanvasPreview
@@ -77,10 +78,9 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val ecoPrefs = remember { ctx.getSharedPreferences("eco", android.content.Context.MODE_PRIVATE) }
     val previewOff = remember { mutableStateOf(ecoPrefs.getBoolean("previewOff", false)) }
     var copyFor by remember { mutableStateOf<Source?>(null) }
-    var marks by remember { mutableStateOf<Set<String>?>(null) }   // tidak null = mode pilih
-    var copyMarks by remember { mutableStateOf(false) }
-    var mirrorDialog by remember { mutableStateOf(false) }
     var widgetDialog by remember { mutableStateOf(false) }
+    var widgetPreset by remember { mutableStateOf("") }   // nama awal dari Marketplace
+    var market by remember { mutableStateOf(false) }
     var testUrl by remember { mutableStateOf<String?>(null) }
     var pickFor by remember { mutableStateOf<Source?>(null) }
     var lutFor by remember { mutableStateOf<Source?>(null) }
@@ -223,11 +223,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             val canvasW = minOf(maxWidth, maxHeight * (16f / 9f))
             Box(if (portrait) Modifier.fillMaxWidth() else Modifier.width(canvasW)) {
                 CanvasPreview(scene, portrait = portrait, busy = streamBusy, interactive = true,
-                    selectedId = expanded, onSelect = { expanded = it }, marked = marks,
-                    onTap = { id -> val m = marks
-                        if (m != null) marks = if (id in m) m - id else m + id
-                        else expanded = if (expanded == id) null else id
-                        Unit }, onUpdate = { vm.update(scene.id, it) },
+                    selectedId = expanded, onSelect = { expanded = it },
+                    onTap = { expanded = if (expanded == it) null else it }, onUpdate = { vm.update(scene.id, it) },
                     portraitHeight = canvasH, offState = previewOff,
                     cropId = cropId)
             }
@@ -249,16 +246,33 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                 OutlinedButton({ copyFor = p }) { Text(tr("SALIN", "COPY")) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
-            Button({ sheetTab = if (scene.sources.isEmpty()) 1 else 0; sheet = true }, Modifier.height(52.dp).widthIn(min = 180.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            Button({ sheetTab = if (scene.sources.isEmpty()) 1 else 0; sheet = true }, Modifier.height(52.dp).widthIn(min = 150.dp),
                 shape = RoundedCornerShape(50)) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(tr("Elemen", "Elements"))
+            }
+            OutlinedButton({ market = true }, Modifier.height(52.dp), shape = RoundedCornerShape(50)) {
+                Icon(Icons.Default.Storefront, null); Spacer(Modifier.width(8.dp)); Text("Marketplace")
             }
         }
     }
 
-    LaunchedEffect(sheet) { if (!sheet && !copyMarks) marks = null }
-    LaunchedEffect(scene.id) { marks = null }
+    if (market) MarketplaceSheet(
+        onClose = { market = false },
+        onElement = { item ->
+            idsBefore = savedIds.toSet()   // elemen baru langsung dipilih di kanvas
+            vm.addPlaced(scene.id, Market.elementSource(item, portrait))
+            market = false
+            android.widget.Toast.makeText(ctx, tr("${item.title} ditambahkan", "${item.title} added"), android.widget.Toast.LENGTH_SHORT).show()
+        },
+        onWidget = { item -> widgetPreset = if (item.id == "w_custom") "" else item.hint; market = false; widgetDialog = true },
+        onScene = { item ->
+            vm.addSceneWith(item.title, Market.sceneSources(item, portrait))
+            market = false
+            android.widget.Toast.makeText(ctx, tr("Scene \"${item.title}\" dibuat dan dipakai", "Scene \"${item.title}\" created and selected"),
+                android.widget.Toast.LENGTH_SHORT).show()
+        })
+
     BackHandler(sheet) { sheet = false }
     if (sheet) {
         // Latar gelap: ketuk untuk menutup panel.
@@ -274,30 +288,12 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             .navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Di scene (${scene.sources.size})", "In scene (${scene.sources.size})")) })
-                FilterChip(sheetTab == 1, { sheetTab = 1; marks = null }, { Text(tr("+ Tambah", "+ Add")) })
-                // Ikon daftar centang: pilih beberapa elemen untuk disalin ke scene lain.
-                if (scene.sources.isNotEmpty()) IconButton({
-                    sheetTab = 0; expanded = null
-                    marks = if (marks == null) emptySet() else null
-                }) { Icon(Icons.Default.Checklist, tr("Pilih elemen", "Select elements"),
-                    tint = if (marks != null) BarsilColors.Cyan else BarsilColors.Muted) }
+                FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Elemen di scene (${scene.sources.size})", "In this scene (${scene.sources.size})")) })
+                FilterChip(sheetTab == 1, { sheetTab = 1 }, { Text(tr("+ Tambah", "+ Add")) })
                 Spacer(Modifier.weight(1f))
                 IconButton({ sheet = false }) { Icon(Icons.Default.Close, tr("Tutup", "Close")) }
             }
-            marks?.let { m ->
-                val all = scene.sources.map { it.id }.toSet()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ sheet = false; copyMarks = true }, enabled = m.any { it in all }) {
-                        Text(tr("SALIN KE SCENE (${m.size})", "COPY TO SCENE (${m.size})")) }
-                    OutlinedButton({ marks = if (m.containsAll(all)) emptySet() else all }) { Text(tr("SEMUA", "ALL")) }
-                }
-            }
             if (sheetTab == 1) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ sheet = false; mirrorDialog = true }, Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Cable, null); Spacer(Modifier.width(8.dp))
-                    Text(tr("Mirroring HP lewat kabel (OTG)", "Phone mirroring by cable (OTG)"))
-                }
                 TypeGrid(listOf(
                     SourceType.BROWSER, SourceType.SCREEN, SourceType.CAMERA_FRONT,
                     SourceType.CAMERA_BACK, SourceType.CAMERA_USB, SourceType.IMAGE,
@@ -328,32 +324,24 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                         colors = CardDefaults.cardColors(containerColor = BarsilColors.Panel),
                         border = if (open || dragging) BorderStroke(1.dp, BarsilColors.Cyan) else null) {
                         Column {
-                            Row(Modifier.clickable {
-                                    val m = marks
-                                    if (m != null) marks = if (src.id in m) m - src.id else m + src.id
-                                    else expanded = if (open) null else src.id
-                                }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            Row(Modifier.clickable { expanded = if (open) null else src.id }.padding(end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                val chosen = marks
-                                if (chosen != null) Checkbox(src.id in chosen, { on -> marks = if (on) chosen + src.id else chosen - src.id })
-                                else {
-                                    // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
-                                    Box(Modifier.size(width = 44.dp, height = 48.dp).pointerInput(src.id, scene.id) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown()
-                                            down.consume()   // pegangan ini langsung mengambil sentuhan, daftar tidak ikut bergulir
-                                            dragId = src.id; dragY = 0f
-                                            try {
-                                                while (true) {
-                                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (!change.pressed) break
-                                                    dragY += change.positionChange().y
-                                                    change.consume()
-                                                }
-                                            } finally { endDrag() }
-                                        }
-                                    }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
-                                }
+                                // Pegangan tarik: geser atas/bawah untuk mengubah urutan layer.
+                                Box(Modifier.size(width = 44.dp, height = 48.dp).pointerInput(src.id, scene.id) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown()
+                                        down.consume()   // pegangan ini langsung mengambil sentuhan, daftar tidak ikut bergulir
+                                        dragId = src.id; dragY = 0f
+                                        try {
+                                            while (true) {
+                                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+                                                dragY += change.positionChange().y
+                                                change.consume()
+                                            }
+                                        } finally { endDrag() }
+                                    }
+                                }, Alignment.Center) { Icon(Icons.Default.DragHandle, tr("Tarik untuk mengurutkan", "Drag to reorder"), tint = BarsilColors.Muted) }
                                 IconTile(src.type)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp).alpha(if (src.visible) 1f else 0.45f)) {
                                     Text(src.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -395,7 +383,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     }
 
     copyFor?.let { src ->
-        CopySourceDialog(src.name, src.type in MAIN_VIDEO_TYPES, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
+        CopySourceDialog(src, s.scenes.filter { it.id != scene.id }, onDismiss = { copyFor = null }) { targets, move ->
             vm.copy(scene.id, src.id, targets, move)
             val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
             Toast.makeText(ctx, tr("${src.name} ${if (move) "dipindahkan" else "disalin"} ke $names", "${src.name} ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
@@ -403,51 +391,8 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         }
     }
 
-    if (mirrorDialog) {
-        val hasUsb = scene.sources.any { it.type == SourceType.CAMERA_USB }
-        fun add(phonePortrait: Boolean) { vm.addMirror(scene.id, phonePortrait, portrait); mirrorDialog = false }
-        AlertDialog(onDismissRequest = { mirrorDialog = false },
-            title = { Text(tr("Mirroring HP lewat kabel", "Phone mirroring by cable")) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(tr("Yang dibutuhkan:\n1. Capture card HDMI ke USB.\n2. Adaptor HDMI untuk HP yang ditampilkan (USB-C atau Lightning ke HDMI).\n3. Kabel HDMI dan adaptor OTG.\n\nSambungan: HP sumber → adaptor HDMI → capture card → OTG → HP ini.\n\nTidak semua HP Android bisa mengeluarkan gambar lewat USB-C.",
-                    "You need:\n1. An HDMI to USB capture card.\n2. An HDMI adapter for the source phone (USB-C or Lightning to HDMI).\n3. An HDMI cable and an OTG adapter.\n\nWiring: source phone → HDMI adapter → capture card → OTG → this phone.\n\nNot every Android phone can output video over USB-C."))
-                // Uji sambungan untuk mirroring Android lewat kabel (tanpa capture card).
-                var adbResult by remember { mutableStateOf<String?>(null) }
-                var testing by remember { mutableStateOf(false) }
-                val adbScope = rememberCoroutineScope()
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                OutlinedButton({
-                    testing = true
-                    adbScope.launch {
-                        adbResult = id.barsil.streamstudio.service.AdbUsb.test(ctx) { adbResult = it }
-                        testing = false
-                    }
-                }, Modifier.fillMaxWidth(), enabled = !testing) { Text(tr("TES KABEL ANDROID (tanpa capture card)", "TEST ANDROID CABLE (no capture card)")) }
-                adbResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                if (hasUsb) Text(tr("\nScene ini sudah punya sumber USB. Hapus dulu atau pakai scene lain.",
-                    "\nThis scene already has a USB source. Remove it or use another scene."), color = BarsilColors.Live)
-            } },
-            confirmButton = {
-                TextButton({ add(true) }, enabled = !hasUsb) { Text(tr("HP TEGAK", "PORTRAIT PHONE")) }
-                TextButton({ add(false) }, enabled = !hasUsb) { Text(tr("HP MENDATAR", "LANDSCAPE PHONE")) }
-            },
-            dismissButton = { TextButton({ mirrorDialog = false }) { Text(tr("BATAL", "CANCEL")) } })
-    }
-
-    val chosenLayers = scene.sources.filter { marks?.contains(it.id) == true }
-    if (copyMarks && chosenLayers.isNotEmpty()) {
-        CopySourceDialog(tr("${chosenLayers.size} layer", "${chosenLayers.size} layers"), chosenLayers.any { it.type in MAIN_VIDEO_TYPES },
-            s.scenes.filter { it.id != scene.id }, onDismiss = { copyMarks = false; marks = null }) { targets, move ->
-            vm.copyMany(scene.id, chosenLayers.map { it.id }.toSet(), targets, move)
-            val names = s.scenes.filter { it.id in targets }.joinToString { it.name }
-            Toast.makeText(ctx, tr("${chosenLayers.size} layer ${if (move) "dipindahkan" else "disalin"} ke $names",
-                "${chosenLayers.size} layers ${if (move) "moved" else "copied"} to $names"), Toast.LENGTH_SHORT).show()
-            copyMarks = false; marks = null
-        }
-    }
-
     if (widgetDialog) {
-        var name by remember { mutableStateOf("") }
+        var name by remember { mutableStateOf(widgetPreset) }
         var link by remember { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         AlertDialog(onDismissRequest = { widgetDialog = false }, title = { Text("URL") },
@@ -648,7 +593,17 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     }, enabled = !src.locked) { Text(tr("RASIO ASLI (TIDAK GEPENG)", "ORIGINAL RATIO (NO STRETCH)")) }
                 }
             }
-            SourceType.BROWSER -> {
+            SourceType.BROWSER -> if (ElementFeed.isAsset(src.uri)) {
+                // Elemen bawaan Marketplace: tidak ada link luar, tidak ada suara, dan tidak butuh mode video.
+                Text(tr("Elemen bawaan Marketplace. Memakai chat dan jumlah penonton dari akun TikTok yang diaktifkan di layar Koneksi.",
+                    "Built-in Marketplace element. Uses chat and viewer count from the TikTok account enabled on the Connections screen."),
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(tr("Ukuran isi: ${(o.zoom * 100).toInt()}%", "Content size: ${(o.zoom * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                Slider(o.zoom, { o = o.copy(zoom = it) }, valueRange = 0.5f..2.5f, onValueChangeFinished = { onCommit(o) })
+                var nm by remember(src.id, src.name) { mutableStateOf(src.name) }
+                OutlinedTextField(nm, { nm = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Nama", "Name")) })
+                TextButton({ onCommit(o.copy(name = nm.trim().ifBlank { src.name })) }) { Text(tr("SIMPAN NAMA", "SAVE NAME")) }
+            } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr("Mode video lancar", "Smooth video mode"))
@@ -758,10 +713,10 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
 
 /** Pilih scene tujuan untuk menyalin atau memindahkan sebuah source. */
 @Composable
-private fun CopySourceDialog(label: String, isMain: Boolean, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
+private fun CopySourceDialog(src: Source, others: List<Scene>, onDismiss: () -> Unit, onDone: (Set<String>, Boolean) -> Unit) {
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     var move by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Salin $label", "Copy $label")) },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Salin ${src.name}", "Copy ${src.name}")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (others.isEmpty()) Text(tr("Belum ada scene lain. Buat dulu di tab Scenes.", "No other scene yet. Create one in the Scenes tab."))
@@ -780,7 +735,7 @@ private fun CopySourceDialog(label: String, isMain: Boolean, others: List<Scene>
                         Checkbox(move, { move = it })
                         Text(tr("Pindahkan (hapus dari scene ini)", "Move (remove from this scene)"))
                     }
-                    if (isMain)
+                    if (src.type in MAIN_VIDEO_TYPES)
                         Text(tr("Ini sumber video utama. Di scene tujuan, sumber ini yang akan dipakai sebagai latar.", "This is the main video source. In the target scene it will be used as the background."),
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 }

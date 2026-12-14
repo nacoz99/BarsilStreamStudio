@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html{font-size:min(3.3vw,6vh)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Poppins","Segoe UI",system-ui,Roboto,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#root{position:absolute;left:0;top:0;right:0;bottom:0}
+.av{width:2.4rem;height:2.4rem;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:1.1rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.new{animation:in .45s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes in{from{opacity:0;transform:translateY(1.4rem) scale(.96)}to{opacity:1;transform:none}}
+.u{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t{word-break:break-word;overflow-wrap:anywhere}
+
+.list{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.7rem;padding:.4rem}
+.list>*:nth-last-child(n+4){opacity:.62}.list>*:nth-last-child(n+5){opacity:.38}
+.row{display:flex;gap:.7rem;align-items:flex-start}
+.row .av{width:1.5rem;height:1.5rem;font-size:.75rem;margin-top:.2rem;opacity:.9}
+.bub{min-width:0}.bub .u{font-size:.8rem;margin:0 0 .25rem .3rem;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.bub .t{display:inline-block;padding:.5rem 1.05rem;border-radius:1.4rem;font-size:1.02rem;font-style:italic;background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 .3rem .9rem rgba(0,0,0,.25);line-height:1.25}
+</style></head><body><div id="root"></div><script>
+var S={viewers:null,peak:0,chat:[],demo:false};
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function hue(u){var h=0;u=String(u||'?');for(var i=0;i<u.length;i++)h=(h*31+u.charCodeAt(i))%360;return h}
+function av(u){var h=hue(u);return '<div class="av" style="background:linear-gradient(135deg,hsl('+h+',70%,55%),hsl('+((h+50)%360)+',70%,38%))">'+esc(String(u||'?').replace(/^@/,'').charAt(0).toUpperCase())+'</div>'}
+var DEMO=[{id:-5,user:'nana',text:'liked x8'},{id:-4,user:'kevin',text:'wkwk mantap'},{id:-3,user:'rio_gamer',text:'sent Lion x10'},{id:-2,user:'Dewi',text:'halo kak, semangat ya!'},{id:-1,user:'budi.gg',text:'gas kak push mythic!'}];
+function chatNow(){return S.chat.length?S.chat:(S.demo?DEMO:[])}
+var seen={};
+function mark(list){var out=[];list.forEach(function(c){out.push(!seen[c.id]);});list.forEach(function(c){seen[c.id]=1});return out}
+window.barsilFeed=function(s){S.viewers=(s.viewers===undefined?null:s.viewers);S.peak=s.peak||0;S.chat=s.chat||[];S.demo=!!s.demo;try{render()}catch(e){}};
+
+var root=document.getElementById('root');var N=5;
+function render(){var items=chatNow().slice(-N);var nw=mark(items);var h='';items.forEach(function(c,i){h+=item(c,nw[i])});root.innerHTML='<div class="list">'+h+'</div>'}
+function item(c,n){return '<div class="row'+(n?' new':'')+'">'+av(c.user)+'<div class="bub"><div class="u">'+esc(c.user)+'</div><div class="t">'+esc(c.text)+'</div></div></div>'}
+</script></body></html>

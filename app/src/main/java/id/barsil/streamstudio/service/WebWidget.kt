@@ -64,6 +64,7 @@ class WebWidget(
     private var window: Presentation? = null
     private var web: WebView? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val appCtx = context.applicationContext
 
     init {
         // WebView ditempel ke layar virtual supaya animasi halaman tetap berjalan walau aplikasi di latar belakang.
@@ -90,7 +91,12 @@ class WebWidget(
             web = create(context.createConfigurationContext(cfg))
         }
         report()
-        web?.loadUrl(url)
+        val w0 = web
+        // Elemen bawaan (asset://el/...) dimuat dari dalam aplikasi dan diberi data langsung; pratinjau boleh menampilkan contoh.
+        if (w0 != null && ElementFeed.isAsset(url)) {
+            if (ElementFeed.start(w0, appCtx, url, demo = !tracked, scope = scope) == null)
+                { page = tr("elemen tidak ditemukan", "element not found"); report() }
+        } else w0?.loadUrl(url)
         // Selagi gambar bergerak (alert, mediashare) digambar sampai sekitar 25x per detik; saat diam jarang.
         // Jeda tidak pernah lebih pendek dari lama menggambar, supaya thread utama tidak penuh.
         scope.launch {

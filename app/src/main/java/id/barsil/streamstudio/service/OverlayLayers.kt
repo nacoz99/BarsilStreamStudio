@@ -19,6 +19,8 @@ import id.barsil.streamstudio.data.*
 /** Menyusun layer scene (gambar, teks, widget URL) sebagai View biasa. Dipakai overlay sesi dan Frame. */
 class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
     private var layers = emptyList<Pair<Source, View>>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    private val feeds = mutableListOf<kotlinx.coroutines.Job>()
 
     init {
         // Ikut berubah saat ukuran berubah, misalnya HP diputar ke lanskap.
@@ -63,7 +65,8 @@ class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
                     r.url.scheme != "https"
             }
             pivotX = 0f; pivotY = 0f
-            loadUrl(url)
+            if (ElementFeed.isAsset(url)) ElementFeed.start(this, ctx, url, demo = false, scope = scope)?.let { feeds += it }
+            else loadUrl(url)
         }
         return w
     }
@@ -88,6 +91,7 @@ class OverlayLayers(private val ctx: Context, private val box: FrameLayout) {
     }
 
     fun clear() {
+        feeds.forEach { it.cancel() }; feeds.clear()
         layers.forEach { (_, v) -> ((v as? FrameLayout)?.getChildAt(0) as? WebView)?.let { (v as FrameLayout).removeAllViews(); it.destroy() } }
         layers = emptyList()
         box.removeAllViews()

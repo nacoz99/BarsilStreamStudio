@@ -20,10 +20,11 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         remember(scene)
         return viewModelScope.launch { repo.addSource(scene, t, title, uri) }
     }
-    fun addMirror(scene: String, phonePortrait: Boolean, canvasPortrait: Boolean): Job {
+    fun addPlaced(scene: String, s: Source): Job {
         remember(scene)
-        return viewModelScope.launch { repo.addMirror(scene, phonePortrait, canvasPortrait) }
+        return viewModelScope.launch { repo.addPlaced(scene, s) }
     }
+    fun addSceneWith(name: String, sources: List<Source>): Job = viewModelScope.launch { repo.addSceneWith(name, sources) }
     fun update(scene: String, s: Source): Job {
         val old = sourcesOf(scene)?.firstOrNull { it.id == s.id }
         if (old != null && old != s) remember(scene, "upd:${s.id}")   // geser/cubit/slider beruntun = satu langkah
@@ -33,10 +34,6 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         targets.forEach { remember(it) }   // Undo di scene tujuan menghapus salinannya
         if (move) remember(from)
         return viewModelScope.launch { repo.copySource(from, id, targets, move) }
-    }
-    fun copyMany(from: String, ids: Set<String>, targets: Set<String>, move: Boolean): Job {
-        if (move) remember(from)
-        return viewModelScope.launch { repo.copySources(from, ids, targets, move) }
     }
     fun delete(scene: String, id: String): Job {
         remember(scene)

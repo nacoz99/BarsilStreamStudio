@@ -58,14 +58,7 @@ fun widgetPageSize(s: Source, portrait: Boolean): Pair<Int, Int> {
 data class Scene(val id: String, val name: String, val sources: List<Source> = emptyList())
 enum class TransitionType(private val id: String, private val en: String) {
     CUT("Cut", "Cut"), FADE("Fade", "Fade"), FADE_BLACK("Fade hitam", "Fade to black"), FLASH("Kilat", "Flash"),
-    SLIDE_LEFT("Geser kiri", "Slide left"), SLIDE_UP("Geser atas", "Slide up"), ZOOM("Zoom", "Zoom"),
-    // Urutan WIPE_* harus sama dengan uShape di wipe_fragment.glsl.
-    WIPE_LEFT("Wipe kiri", "Wipe left"), WIPE_RIGHT("Wipe kanan", "Wipe right"), WIPE_DOWN("Wipe bawah", "Wipe down"),
-    WIPE_DIAGONAL("Wipe diagonal", "Diagonal wipe"), WIPE_CIRCLE("Wipe lingkaran", "Circle wipe"),
-    WIPE_CLOCK("Wipe jam", "Clock wipe"), WIPE_BLINDS("Wipe tirai", "Blinds wipe");
-
-    /** Bentuk wipe (0..6), atau -1 bila bukan wipe. */
-    val wipeShape: Int get() = if (ordinal >= WIPE_LEFT.ordinal) ordinal - WIPE_LEFT.ordinal else -1
+    SLIDE_LEFT("Geser kiri", "Slide left"), SLIDE_UP("Geser atas", "Slide up"), ZOOM("Zoom", "Zoom");
 
     val label: String get() = tr(id, en)
 }
@@ -150,12 +143,6 @@ class SceneRepository(private val ctx: Context) {
     // ---- Scene ----
     suspend fun add(name: String) { val n = clean(name); if (n.isNotEmpty())
         mutate { it.copy(scenes = it.scenes + Scene(newId(), n)) } }
-    /** Tambah scene yang sudah berisi (template); nama diberi angka bila sudah ada. */
-    suspend fun addScene(name: String, sources: List<Source>) = mutate { s ->
-        val base = clean(name); var cand = base; var i = 2
-        while (s.scenes.any { it.name == cand }) { cand = "$base $i"; i++ }
-        s.copy(scenes = s.scenes + Scene(newId(), cand, sources))
-    }
     suspend fun rename(id: String, name: String) { val n = clean(name); if (n.isNotEmpty())
         mutateScene(id) { it.copy(name = n) } }
     suspend fun delete(id: String) = mutate { s ->
@@ -173,6 +160,23 @@ class SceneRepository(private val ctx: Context) {
     suspend fun setActive(id: String) = mutate { it.copy(activeId = id) }
 
     // ---- Source ----
+    /** Menambah source yang sudah lengkap pengaturannya (dari Marketplace) di layer paling atas. */
+    suspend fun addPlaced(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
+        sc.copy(sources = sc.sources + src.copy(id = newId(), name = uniqueName(sc, src.name)))
+    }
+    /** Membuat scene baru berisi source jadi (dari Marketplace) dan menjadikannya scene aktif. */
+    suspend fun addSceneWith(name: String, sources: List<Source>) = mutate { s ->
+        var n = clean(name); var i = 2
+        while (s.scenes.any { it.name == n }) { n = clean("$name $i"); i++ }
+        val sc = Scene(newId(), n, sources.map { it.copy(id = newId()) })
+        s.copy(scenes = s.scenes + sc, activeId = sc.id)
+    }
+    private fun uniqueName(sc: Scene, base: String): String {
+        var cand = base; var i = 2
+        while (sc.sources.any { it.name == cand }) { cand = "$base $i"; i++ }
+        return cand
+    }
+
     suspend fun addSource(sceneId: String, type: SourceType, title: String = "", uri: String = "") = mutateScene(sceneId) { sc ->
         val n = sc.sources.count { it.type == type }
         val d = when (type) {
@@ -194,19 +198,6 @@ class SceneRepository(private val ctx: Context) {
             text = if (type == SourceType.TEXT) tr("Teks baru", "New text") else ""))
     }
     /**
-     * Layar HP lain lewat capture card HDMI (terbaca sebagai webcam USB, gambarnya 16:9).
-     * HP tegak muncul dengan bidang hitam di kiri-kanan, jadi sisi itu dipotong.
-     */
-    suspend fun addMirror(sceneId: String, phonePortrait: Boolean, canvasPortrait: Boolean) = mutateScene(sceneId) { sc ->
-        val narrow = 81f / 256f   // (9/16) dibagi (16/9)
-        val w = if (phonePortrait && !canvasPortrait) narrow else 1f
-        val h = if (!phonePortrait && canvasPortrait) narrow else 1f
-        val crop = if (phonePortrait) (1f - narrow) / 2f else 0f
-        sc.copy(sources = sc.sources + Source(newId(), SourceType.CAMERA_USB, tr("Mirroring HP", "Phone mirroring"),
-            x = (1f - w) / 2f, y = (1f - h) / 2f, w = w, h = h, cropL = crop, cropR = crop))
-    }
-
-    /**
      * Salin sebuah source ke scene lain (posisi, ukuran, dan pengaturannya ikut), di layer paling atas.
      * [move] = hapus juga dari scene asal.
      */
@@ -224,26 +215,6 @@ class SceneRepository(private val ctx: Context) {
             }
         })
     }
-    /** Salin atau pindahkan beberapa layer sekaligus; urutan layer dipertahankan. */
-    suspend fun copySources(fromId: String, ids: Set<String>, targets: Set<String>, move: Boolean) = mutate { s ->
-        val picked = s.scenes.firstOrNull { it.id == fromId }?.sources?.filter { it.id in ids }.orEmpty()
-        if (picked.isEmpty() || targets.isEmpty()) s else s.copy(scenes = s.scenes.map { sc ->
-            when {
-                sc.id in targets && sc.id != fromId -> {
-                    var list = sc.sources
-                    picked.forEach { src ->
-                        var name = src.name; var i = 2
-                        while (list.any { it.name == name }) { name = "${src.name} $i"; i++ }
-                        list = list + src.copy(id = newId(), name = name)
-                    }
-                    sc.copy(sources = list)
-                }
-                sc.id == fromId && move -> sc.copy(sources = sc.sources.filter { it.id !in ids })
-                else -> sc
-            }
-        })
-    }
-
     suspend fun updateSource(sceneId: String, src: Source) = mutateScene(sceneId) { sc ->
         sc.copy(sources = sc.sources.map { if (it.id == src.id) src else it }) }
     suspend fun deleteSource(sceneId: String, id: String) = mutateScene(sceneId) { sc ->
@@ -264,6 +235,8 @@ class SceneRepository(private val ctx: Context) {
 /** Link overlay yang boleh dipakai: https dengan nama host. Mengembalikan null kalau tidak valid. */
 fun normalizeWidgetUrl(raw: String): String? {
     val r = raw.trim()
+    // Elemen bawaan Marketplace (assets/el/<nama>.html) tidak butuh link luar.
+    if (Regex("asset://el/[a-z0-9_]{1,40}").matches(r)) return r
     if (r.isEmpty() || r.any { it.isWhitespace() }) return null
     val full = if ("://" in r) r else "https://$r"
     val u = android.net.Uri.parse(full)
