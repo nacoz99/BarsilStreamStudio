@@ -32,7 +32,7 @@ fun FloatingPanelSwitch() {
             FloatingPanel.setEnabled(ctx, wanted)
             on = FloatingPanel.allowed(ctx)
             if (wanted && !on) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
-        }, tr("Tombol cepat dan komentar satu per satu. Terlihat penonton bila menyiarkan layar.",
-            "Quick buttons and one comment at a time. Viewers see it when you stream the screen."))
+        }, tr("Bar bawah berisi tombol cepat dan komentar. Terlihat penonton bila menyiarkan layar.",
+            "A bottom bar with quick buttons and comments. Viewers see it when you stream the screen."))
     }
 }

@@ -13,7 +13,7 @@ import com.pedro.library.generic.GenericStream
  * yang terbaru dipakai; saat ditutup, kembali ke yang sebelumnya.
  * Memakai SurfaceView: surface-nya dilepas saat aplikasi di latar belakang, jadi siaran tidak ikut tertahan.
  */
-private object PreviewTargets {
+internal object PreviewTargets {
     private val targets = LinkedHashMap<SurfaceHolder, Pair<Int, Int>>()
 
     fun set(stream: GenericStream, h: SurfaceHolder, width: Int, height: Int) {
@@ -32,7 +32,7 @@ private object PreviewTargets {
             if (stream.isOnPreview) stream.stopPreview()
             val (h, size) = targets.entries.lastOrNull() ?: return
             // Engine yang sudah berhenti tidak boleh dinyalakan lagi lewat pratinjau.
-            if (stream.isStreaming && h.surface.isValid) stream.startPreview(h.surface, size.first, size.second)
+            if ((stream.isStreaming || stream.isRecording) && h.surface.isValid) stream.startPreview(h.surface, size.first, size.second)
         }
     }
 }

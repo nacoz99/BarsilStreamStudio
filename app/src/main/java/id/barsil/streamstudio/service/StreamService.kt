@@ -249,6 +249,7 @@ class StreamService : Service(), ConnectChecker {
         if (FloatingPanel.allowed(this)) {
             floating?.close()
             floating = FloatingPanel(this, canSwitchCamera = mainKind == 2,
+                preview = FullPreview(this, st, outW, outH, widgetsOnly = mainKind == 1),
                 onSwitchCamera = { cameraSource?.switchCamera() }, onTogglePause = { togglePause() }).also { it.show() }
         }
 
