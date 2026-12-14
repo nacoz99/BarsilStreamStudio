@@ -34,6 +34,9 @@ object UpdateCheck {
     private const val JOB_ID = 90
     private const val CHANNEL = "update"
 
+    /** Nomor versi yang dilihat pengguna, mis. build 147 = 1.1.47. Harus sama rumusnya dengan app/build.gradle.kts. */
+    fun versionName(code: Int) = "1.${code / 100}.${code % 100}"
+
     fun currentCode(c: Context): Int =
         PackageInfoCompat.getLongVersionCode(c.packageManager.getPackageInfo(c.packageName, 0)).toInt()
 
@@ -118,7 +121,7 @@ object UpdateCheck {
         if (prefs.getInt("notified", 0) >= r.code) return
         prefs.edit().putInt("notified", r.code).apply()
         notify(c, tr("Pembaruan BARSTREAM tersedia", "BARSTREAM update available"),
-            r.notes.firstOrNull() ?: tr("Build ${r.code} sudah siap diunduh.", "Build ${r.code} is ready to download."))
+            r.notes.firstOrNull() ?: tr("Versi ${versionName(r.code)} sudah siap diunduh.", "Version ${versionName(r.code)} is ready to download."))
     }
 }
 

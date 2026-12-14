@@ -10,7 +10,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "id.barsil.streamstudio"
-        minSdk = 26; targetSdk = 34; versionCode = vCode; versionName = "0.$vCode"
+        minSdk = 26; targetSdk = 34; versionCode = vCode; versionName = "1.${vCode / 100}.${vCode % 100}"
         // API key Euler Stream (chat TikTok) diambil dari GitHub Secret EULER_API_KEY saat build.
         val eulerKey = (System.getenv("EULER_API_KEY") ?: "").replace("\"", "").trim()
         buildConfigField("String", "EULER_API_KEY", "\"$eulerKey\"")

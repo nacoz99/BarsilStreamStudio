@@ -55,7 +55,7 @@ fun UpdateDialog(vm: UpdateViewModel) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val mb = if (release.size > 0) " · " + (release.size / 1_048_576.0).let { String.format("%.1f MB", it) } else ""
-                Text("Build ${vm.currentCode} → ${release.code}$mb", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                Text(tr("Versi ", "Version ") + "${UpdateCheck.versionName(vm.currentCode)} → ${UpdateCheck.versionName(release.code)}$mb", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                     color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                 if (release.notes.isNotEmpty()) {
                     Text(tr("Perubahan terbaru", "What's new"), style = MaterialTheme.typography.titleSmall)

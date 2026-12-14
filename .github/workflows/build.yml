@@ -27,5 +27,6 @@ jobs:
         run: |
           # Judul commit terakhir menjadi "Perubahan terbaru" di dialog pembaruan.
           git log -5 --no-merges --pretty=%s > notes.txt
+          n=${{ github.run_number }}
           gh release create "build-${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk notes.txt \
-            --title "Build ${{ github.run_number }}" --notes-file notes.txt --latest
+            --title "Versi 1.$((n / 100)).$((n % 100))" --notes-file notes.txt --latest

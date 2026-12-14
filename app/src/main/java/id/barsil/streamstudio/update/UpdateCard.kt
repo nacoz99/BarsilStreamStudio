@@ -17,15 +17,15 @@ import id.barsil.streamstudio.ui.theme.DockPanel
 fun UpdateCard(vm: UpdateViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
     DockPanel(tr("Pembaruan aplikasi", "App update")) {
-        Text(tr("Versi terpasang: build ${vm.currentCode}", "Installed version: build ${vm.currentCode}"), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        Text(tr("Versi terpasang: ${UpdateCheck.versionName(vm.currentCode)}", "Installed version: ${UpdateCheck.versionName(vm.currentCode)}"), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         val s = st
         Text(when (s) {
             UpdateState.Idle -> ""
             UpdateState.Checking -> tr("Memeriksa…", "Checking…")
             UpdateState.UpToDate -> tr("Sudah versi terbaru.", "You have the latest version.")
-            is UpdateState.Available -> tr("Tersedia: build ${s.release.code}", "Available: build ${s.release.code}")
+            is UpdateState.Available -> tr("Tersedia: versi ${UpdateCheck.versionName(s.release.code)}", "Available: version ${UpdateCheck.versionName(s.release.code)}")
             is UpdateState.Downloading -> tr("Mengunduh ${s.percent}%", "Downloading ${s.percent}%")
-            is UpdateState.Ready -> s.note ?: tr("Build ${s.release.code} siap dipasang.", "Build ${s.release.code} is ready to install.")
+            is UpdateState.Ready -> s.note ?: tr("Versi ${UpdateCheck.versionName(s.release.code)} siap dipasang.", "Version ${UpdateCheck.versionName(s.release.code)} is ready to install.")
             is UpdateState.Error -> s.msg
         })
         if (s is UpdateState.Downloading) LinearProgressIndicator(progress = { s.percent / 100f }, modifier = Modifier.fillMaxWidth())
