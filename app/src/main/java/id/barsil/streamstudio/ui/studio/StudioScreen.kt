@@ -94,29 +94,42 @@ fun StudioScreen() {
         localError = null
         wantRecord = record
         scope.launch {
-            val s = SettingsRepository(ctx).settings.first()
-            val ss = sceneRepo.state.first()
-            val sc = ss.scenes.first { it.id == ss.activeId }
-            val main = sc.mainSource()
-            val usb = sc.usbSource()
-            when {
-                !record && (s.rtmpUrl.isBlank() || s.streamKey.isBlank()) ->
-                    localError = tr("Isi URL server dan Stream Key di tab Settings dulu.", "Fill in the server URL and Stream Key in the Settings tab first.")
-                !sc.hasVideo() ->
-                    localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")
-                else -> {
-                    wantScreen = main?.type == SourceType.SCREEN
-                    wantCamera = (main != null && !wantScreen) || usb != null
-                    val au = audioRepo.settings.first()
-                    val hasAlert = ss.scenes.any { sc ->
-                        sc.sources.any { (it.type == SourceType.BROWSER || it.type == SourceType.VIDEO) && it.visible && !it.muted } }
-                    val hasPads = SoundboardRepository(ctx.applicationContext).load().isNotEmpty()
-                    wantPlayback = Build.VERSION.SDK_INT >= 29 && (au.internalOn || (au.alertOn && (hasAlert || hasPads)))
-                    val p = mutableListOf(Manifest.permission.RECORD_AUDIO)
-                    if (wantCamera) p += Manifest.permission.CAMERA
-                    if (Build.VERSION.SDK_INT >= 33) p += Manifest.permission.POST_NOTIFICATIONS
-                    perms.launch(p.toTypedArray())
+            try {
+                val appContext = ctx.applicationContext
+                val settings = SettingsRepository(appContext).settings.first()
+                val sceneState = sceneRepo.state.first()
+                val activeScene = sceneState.scenes.firstOrNull { it.id == sceneState.activeId }
+                if (activeScene == null) {
+                    localError = tr("Scene aktif tidak ditemukan. Pilih scene yang tersedia di tab Scenes.", "Active scene was not found. Select an available scene in the Scenes tab.")
+                    return@launch
                 }
+                val main = activeScene.mainSource()
+                val usb = activeScene.usbSource()
+                when {
+                    !record && (settings.rtmpUrl.isBlank() || settings.streamKey.isBlank()) ->
+                        localError = tr("Isi URL server dan Stream Key di tab Settings dulu.", "Fill in the server URL and Stream Key in the Settings tab first.")
+                    !activeScene.hasVideo() ->
+                        localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")
+                    else -> {
+                        wantScreen = main?.type == SourceType.SCREEN
+                        wantCamera = (main != null && !wantScreen) || usb != null
+                        val audioSettings = audioRepo.settings.first()
+                        val hasAlert = sceneState.scenes.any { scene ->
+                            scene.sources.any { (it.type == SourceType.BROWSER || it.type == SourceType.VIDEO) && it.visible && !it.muted }
+                        }
+                        val hasPads = SoundboardRepository(appContext).load().isNotEmpty()
+                        wantPlayback = Build.VERSION.SDK_INT >= 29 && (audioSettings.internalOn || (audioSettings.alertOn && (hasAlert || hasPads)))
+                        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                        if (wantCamera) permissions += Manifest.permission.CAMERA
+                        if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+                        perms.launch(permissions.toTypedArray())
+                    }
+                }
+            } catch (e: Exception) {
+                localError = tr(
+                    "Gagal menyiapkan streaming: ${e.message ?: e.javaClass.simpleName}",
+                    "Failed to prepare streaming: ${e.message ?: e.javaClass.simpleName}"
+                )
             }
         }
     }

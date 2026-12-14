@@ -116,9 +116,16 @@ class StreamService : Service(), ConnectChecker {
         if (intent?.getBooleanExtra(EXTRA_CAMERA, false) == true) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         ServiceCompat.startForeground(this, 1, notification(), types)
         scope.launch {
-            val s = SettingsRepository(applicationContext).settings.first()
-            try { begin(code, data, s) }
-            catch (e: Exception) { shutdown(tr("Gagal memulai siaran: ${e.javaClass.simpleName}", "Could not start the stream: ${e.javaClass.simpleName}")) }
+            try {
+                val settings = SettingsRepository(applicationContext).settings.first()
+                begin(code, data, settings)
+            } catch (e: Exception) {
+                android.util.Log.e("BarsilStream", "Failed to initialize streaming service", e)
+                shutdown(tr(
+                    "Gagal memulai siaran: ${e.message ?: e.javaClass.simpleName}",
+                    "Could not start the stream: ${e.message ?: e.javaClass.simpleName}"
+                ))
+            }
         }
         return START_NOT_STICKY
     }
