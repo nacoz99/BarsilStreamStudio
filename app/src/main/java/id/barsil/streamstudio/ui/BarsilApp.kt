@@ -92,7 +92,7 @@ fun BarsilApp() {
                     popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
                     composable("studio") { StudioScreen() }
                     composable("settings") { SettingsScreen(updater) }
-                    composable("scenes") { ScenesScreen() }
+                    composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
                     composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
                     composable("audio") { AudioScreen() }
                     composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },

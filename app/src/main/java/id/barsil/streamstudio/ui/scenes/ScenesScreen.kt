@@ -29,7 +29,7 @@ import id.barsil.streamstudio.ui.theme.HintText
 import id.barsil.streamstudio.ui.theme.ScreenHeader
 
 @Composable
-fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
+fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var nameDialog by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id atau null=baru, teks)
@@ -42,6 +42,7 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
             }
         }
+        ActiveScenePanel(s, onEditSources)
         DockPanel(tr("Daftar scene", "Scene list")) {
             s.scenes.forEach { sc ->
                 key(sc.id) {
@@ -69,7 +70,6 @@ fun ScenesScreen(vm: ScenesViewModel = viewModel()) {
             }
             HintText(tr("Ketuk scene untuk memilihnya.", "Tap a scene to select it."))
         }
-        SceneTemplates()
         DockPanel(tr("Transisi", "Transition")) {
             TransitionPicker(s.transition) { vm.transition(it) }
             if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
