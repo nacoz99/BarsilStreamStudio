@@ -704,6 +704,17 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 }
             }
             SourceType.BROWSER -> if (ElementFeed.isAsset(src.uri)) {
+                if (src.uri.startsWith(Market.elementUri("avatar_"))) {
+                    Text(tr("Karakter", "Character"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("avatar_male" to tr("Laki-laki", "Male"), "avatar_female" to tr("Perempuan", "Female")).forEach { (id, label) ->
+                            FilterChip(o.uri == Market.elementUri(id), { o = o.copy(uri = Market.elementUri(id)); onCommit(o) }, { Text(label) })
+                        }
+                    }
+                    Text(tr("Mulutnya bergerak mengikuti mikrofon saat siaran atau rekaman. Di pratinjau hanya contoh gerakan.",
+                        "The mouth follows your microphone while streaming or recording. The preview only shows a sample movement."),
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                } else
                 // Elemen bawaan Marketplace: tidak ada link luar, tidak ada suara, dan tidak butuh mode video.
                 Text(tr("Elemen bawaan Marketplace. Memakai chat dan jumlah penonton dari akun TikTok yang diaktifkan di layar Koneksi.",
                     "Built-in Marketplace element. Uses chat and viewer count from the TikTok account enabled on the Connections screen."),

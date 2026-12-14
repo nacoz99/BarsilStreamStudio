@@ -33,6 +33,19 @@ object ElementFeed {
             .put("chat", chat).put("demo", demo && lines.isEmpty() && viewers == null).toString()
     }
 
+    /** Karakter: level mic dikirim cepat supaya mulutnya seirama. Level hanya ada selagi siaran atau rekaman. */
+    private suspend fun mouth(web: WebView, demo: Boolean) {
+        var last = 0f
+        while (currentCoroutineContext().isActive) {
+            val level = AudioLevels.mic.value
+            val send = if (demo && level <= 0f) -1f else level
+            // Saat hening tidak ada yang dikirim.
+            if (send != last || send > 0.03f) web.evaluateJavascript("window.barsilMouth&&window.barsilMouth($send)", null)
+            last = send
+            delay(if (demo) 200L else 70L)
+        }
+    }
+
     /**
      * Memuat halaman elemen ke [web] lalu mengirim data terbaru tiap setengah detik (hanya saat berubah).
      * Mengembalikan Job untuk dibatalkan saat WebView dihancurkan, atau null bila elemennya tidak ditemukan.
@@ -41,6 +54,7 @@ object ElementFeed {
         val page = html(ctx, url) ?: return null
         web.loadDataWithBaseURL("https://el.barsil.app/", page, "text/html", "UTF-8", null)
         return scope.launch {
+            if (url.startsWith("asset://el/avatar_")) launch { mouth(web, demo) }
             var last = ""
             while (isActive) {
                 val j = json(demo)

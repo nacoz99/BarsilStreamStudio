@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0}html,body{width:100%;height:100%;background:transparent;overflow:hidden}
+svg{position:absolute;left:0;top:0;width:100%;height:100%}</style></head><body>
+<svg viewBox="0 0 200 220" preserveAspectRatio="xMidYMax meet">
+<g>
+<path d="M46 90 C30 140 34 184 26 204 C54 212 74 196 78 170 L122 170 C126 196 146 212 174 204 C166 184 170 140 154 90 Z" fill="#6b3a2a"/>
+</g>
+<path d="M36 220 C40 178 64 162 100 162 C136 162 160 178 164 220 Z" fill="#e8488a"/>
+<path d="M78 164 C88 182 112 182 122 164 C112 158 88 158 78 164 Z" fill="#f6c9a2"/>
+<g id="head">
+<rect x="88" y="140" width="24" height="30" rx="9" fill="#e9b48c"/>
+<ellipse cx="100" cy="96" rx="50" ry="58" fill="#fbd3b0"/>
+<path d="M46 108 C36 46 66 22 100 24 C140 24 166 50 154 108 C148 86 142 72 132 60 C110 80 78 82 62 72 C54 82 50 92 46 108 Z" fill="#6b3a2a"/>
+<path d="M132 60 C118 34 88 30 66 46 C92 44 116 48 132 60 Z" fill="#834a35"/>
+<path d="M65 82 q11 -6 22 -1 M113 81 q11 -5 22 1" stroke="#6b3a2a" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+<g id="eyes">
+ <ellipse cx="76" cy="98" rx="10" ry="12" fill="#fff"/><ellipse cx="124" cy="98" rx="10" ry="12" fill="#fff"/>
+ <circle cx="77" cy="100" r="7" fill="#6a3d8f"/><circle cx="123" cy="100" r="7" fill="#6a3d8f"/>
+ <circle cx="80" cy="96" r="2.6" fill="#fff"/><circle cx="126" cy="96" r="2.6" fill="#fff"/>
+</g>
+<g id="lids" style="display:none" stroke="#3a2418" stroke-width="3.5" fill="none" stroke-linecap="round">
+ <path d="M66 99 q10 7 20 0"/><path d="M114 99 q10 7 20 0"/>
+</g>
+<path d="M65 90 l-6 -5 M135 90 l6 -5" stroke="#3a2418" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="66" cy="117" rx="9" ry="5" fill="#ff8fa3" opacity=".55"/><ellipse cx="134" cy="117" rx="9" ry="5" fill="#ff8fa3" opacity=".55"/>
+<path d="M100 108 q-3 7 2 8" stroke="#dfa17c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+<path id="shut" d="M88 128 q12 9 24 0" stroke="#c2405a" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g id="open" style="display:none">
+ <ellipse id="hole" cx="100" cy="131" rx="13" ry="4" fill="#5a1620" stroke="#c2405a" stroke-width="3"/>
+ <ellipse id="tongue" cx="100" cy="134" rx="7" ry="2" fill="#ef7a86"/>
+</g>
+<path d="M45 92 C44 8 156 8 155 92" fill="none" stroke="#1c2030" stroke-width="9" stroke-linecap="round"/>
+<rect x="35" y="82" width="20" height="36" rx="9" fill="#1c2030"/><rect x="145" y="82" width="20" height="36" rx="9" fill="#1c2030"/>
+<rect x="40" y="90" width="6" height="20" rx="3" fill="#ff6fb5"/><rect x="154" y="90" width="6" height="20" rx="3" fill="#ff6fb5"/>
+</g></svg><script>
+// Mulut mengikuti level mic yang dikirim aplikasi lewat barsilMouth(level). level < 0 = contoh di pratinjau.
+var open=0,target=0,peak=.2,demo=false,talking=false,timer=null;
+function $(i){return document.getElementById(i)}
+function show(i,on){$(i).style.display=on?'':'none'}
+function draw(){
+ var on=open>.08;show('open',on);show('shut',!on);
+ if(on){$('hole').setAttribute('ry',(3+open*11).toFixed(1));$('hole').setAttribute('rx',(12+open*4).toFixed(1));
+  $('tongue').setAttribute('cy',(132+open*7).toFixed(1));$('tongue').setAttribute('ry',(1+open*3).toFixed(1))}
+ var t=open>.08;if(t!==talking){talking=t}
+ $('head').setAttribute('transform','translate(0 '+(-open*4).toFixed(1)+')');
+}
+// Digambar ulang hanya selagi mulut bergerak, supaya HP tidak bekerja saat diam.
+function step(){
+ open+=(target-open)*(target>open?.7:.45);
+ if(Math.abs(target-open)<.02){open=target;clearInterval(timer);timer=null}
+ draw();
+}
+function aim(v){v=Math.round(v*6)/6;if(v!==target){target=v;if(!timer)timer=setInterval(step,45)}}
+window.barsilMouth=function(level){
+ if(level<0){demo=true;return}
+ demo=false;
+ peak=Math.max(level,peak*.995,.12);
+ var floor=.035;
+ aim(level<floor?0:Math.min(1,(level-floor)/(peak*.75-floor)));
+};
+window.barsilFeed=function(){};
+var n=0;setInterval(function(){if(!demo)return;n++;var p=n%30;aim(p<12?[.3,.9,.5,1,.2,.7][p%6]:0)},120);
+function blink(){show('eyes',false);show('lids',true);setTimeout(function(){show('eyes',true);show('lids',false);setTimeout(blink,2600+Math.random()*3000)},130)}
+setTimeout(blink,2000);
+</script></body></html>

@@ -187,6 +187,19 @@ private fun Dot(size: Int, seed: String) {
 @Composable
 private fun Thumb(kind: String) {
     when (kind) {
+        "avatar_m", "avatar_f" -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+            val girl = kind == "avatar_f"
+            val hair = if (girl) Color(0xFF6B3A2A) else Color(0xFF2B1D16)
+            if (girl) Box(Modifier.padding(bottom = 14.dp).size(width = 66.dp, height = 78.dp).clip(RoundedCornerShape(30.dp)).background(hair))
+            Box(Modifier.size(width = 80.dp, height = 30.dp).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                .background(if (girl) Color(0xFFE8488A) else Color(0xFF2F5BEA)))
+            Box(Modifier.padding(bottom = 24.dp).size(width = 52.dp, height = 60.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFFF6C9A2))) {
+                Box(Modifier.fillMaxWidth().height(17.dp).background(hair))
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(2) { Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF3A2418))) } }
+                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).size(width = 14.dp, height = 10.dp).clip(CircleShape).background(Color(0xFF5A1620)))
+            }
+        }
         "card" -> Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
             SAMPLE.forEach { (u, t) ->
                 Glass(Modifier.fillMaxWidth()) {

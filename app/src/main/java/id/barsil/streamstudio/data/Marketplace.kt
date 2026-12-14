@@ -20,6 +20,7 @@ object Market {
 
     fun catLabel(cat: String): String = when (cat) {
         ALL -> tr("Semua", "All")
+        "karakter" -> tr("Karakter", "Character")
         "html" -> "Custom HTML"
         "song" -> "Song Request"
         "chat" -> tr("Pesan Chat", "Chat")
@@ -42,6 +43,8 @@ object Market {
     /** Dibuat ulang tiap dibaca supaya teksnya ikut bahasa yang sedang dipakai. */
     val items: List<MarketItem> get() = listOf(
         // ---- Elemen ----
+        el("avatar_male", "karakter", tr("Karakter Laki-laki", "Male Character"), "avatar_m", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
+        el("avatar_female", "karakter", tr("Karakter Perempuan", "Female Character"), "avatar_f", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
         el("chat_card_glass", "feed", "Chat Card Glass Blur", "card", .03f, .42f, .32f, .54f, .04f, .56f, .92f, .38f),
         el("chat_bubble_glass", "feed", "Chat Bubble Glass Vertical", "bubble", .03f, .44f, .30f, .52f, .04f, .56f, .90f, .38f),
         el("chat_glass_rows", "feed", "Chat Glass Blur Vertical 4 Rows", "rows", .03f, .62f, .40f, .34f, .04f, .70f, .92f, .26f),
