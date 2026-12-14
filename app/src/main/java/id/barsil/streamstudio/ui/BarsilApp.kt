@@ -42,16 +42,18 @@ import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
 import id.barsil.streamstudio.ui.studio.StudioScreen
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.LocalBack
+import id.barsil.streamstudio.ui.home.HomeScreen
+import id.barsil.streamstudio.ui.analytics.AnalyticsScreen
 
-private enum class Tab(val route: String, val icon: ImageVector) {
-    Studio("studio", Icons.Default.Videocam),
-    Koneksi("koneksi", Icons.Default.Sensors),
-    Scenes("scenes", Icons.Default.Layers),
-    Sources("sources", Icons.Default.AddPhotoAlternate),
-    Audio("audio", Icons.Default.GraphicEq),
-    Settings("settings", Icons.Default.Settings);
+private enum class Tab(val route: String, val icon: ImageVector, private val id: String, private val en: String) {
+    Home("home", Icons.Default.Home, "Beranda", "Home"),
+    Studio("studio", Icons.Default.Videocam, "Studio", "Studio"),
+    Koneksi("koneksi", Icons.Default.Forum, "Koneksi", "Connect"),
+    Analytics("analytics", Icons.Default.BarChart, "Analitik", "Analytics"),
+    Settings("settings", Icons.Default.Settings, "Pengaturan", "Settings");
 
-    val label: String get() = if (this == Koneksi) tr("Koneksi", "Connect") else name
+    val label: String get() = tr(id, en)
 }
 
 /** Tinggi ruang yang dipakai bar menu melayang di bawah layar. Dipakai tiap layar sebagai padding bawah. */
@@ -83,16 +85,22 @@ fun BarsilApp() {
         Box(Modifier.fillMaxSize()) {
             // Isi layar memanjang sampai ke tepi bawah (terlihat di belakang bar, seperti Instagram);
             // tiap layar memberi ruang kosong di ujung bawah sebesar LocalBarInset supaya item terakhir tidak tertutup.
-            val barInset = 82.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            CompositionLocalProvider(LocalBarInset provides barInset) {
+            val glass = BarsilColors.current.id == "glass"
+            val barInset = (if (glass) 82.dp else 68.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            // Layar di luar bar menu (dibuka dari Beranda) mendapat panah kembali.
+            val back: (() -> Unit)? = if (current in listOf("scenes", "audio")) ({ nav.popBackStack(); Unit }) else null
+            val go: (String) -> Unit = { route -> nav.navigate(route) { popUpTo("home"); launchSingleTop = true } }
+            CompositionLocalProvider(LocalBarInset provides barInset, LocalBack provides back) {
                 // Pindah tab langsung tanpa animasi. Bawaan NavHost adalah fade 700 ms yang membuat dua layar berat
                 // digambar bersamaan, dan itulah yang terasa patah-patah.
-                NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding(),
+                NavHost(nav, "home", Modifier.padding(top = pad.calculateTopPadding()).imePadding(),
                     enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
+                    composable("home") { HomeScreen(go) }
+                    composable("analytics") { AnalyticsScreen() }
                     composable("studio") { StudioScreen() }
                     composable("settings") { SettingsScreen(updater) }
-                    composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
+                    composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("home"); launchSingleTop = true } }) }
                     composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
                     composable("audio") { AudioScreen() }
                     composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },
@@ -102,10 +110,14 @@ fun BarsilApp() {
                 }
             }
             val tabs = Tab.values()
-            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) }
+            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) ||
+                (it == Tab.Home && (current == "scenes" || current == "audio")) }
             // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
-            if (current != "sources") GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
-                nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }
+            if (current != "sources") {
+                val items = tabs.map { it.label to it.icon }
+                val pick: (Int) -> Unit = { i -> go(tabs[i].route) }
+                if (glass) GlassTabBar(items, sel, Modifier.align(Alignment.BottomCenter), pick)
+                else FlatTabBar(items, sel, Modifier.align(Alignment.BottomCenter), pick)
             }
         }
     }

@@ -10,6 +10,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -157,51 +160,34 @@ fun StudioScreen() {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Studio") {
             IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, tr("Atur tampilan", "Customize layout"), tint = BarsilColors.Muted) }
-            StatusPill(when { live && state.recordOnly -> "REC"; live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
+            // Di mode tanpa stream key tidak ada kartu status, jadi lencananya tetap di judul.
+            if (!withKey) StatusPill(when { live && state.recordOnly -> "REC"; live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
-        if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-            DurationStat(state.startedAtMs, Modifier.weight(1f))
-        }
         if (withKey) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button({ soundOpen = !soundOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                        contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, if (soundOpen) tr("Tutup soundboard", "Close soundboard") else tr("Buka soundboard", "Open soundboard"))
-                        Text("Soundboard", fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                }
-                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp),
-                    colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
-                             else ButtonDefaults.buttonColors()) {
-                    Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+            // Kartu status: lencana, durasi, penonton, lalu angka siaran.
+            val cfg by AppCache.settings.collectAsStateWithLifecycle()
+            val viewers by TikTokChatHub.viewers.collectAsState()
+            StatusCard(when { live && state.recordOnly -> "REC"; live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
+                when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted }, state.startedAtMs, viewers)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("FPS", cfg?.fps?.toString() ?: "—", Modifier.weight(1f))
+                StatTile("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1.6f))
+                StatTile(tr("Kualitas", "Quality"), cfg?.let { "${it.height}p" } ?: "—", Modifier.weight(1f))
+            }
+            Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
+                         else ButtonDefaults.buttonColors()) {
+                Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionTile(Icons.Default.LibraryMusic, "Soundboard", soundOpen, Modifier.weight(1f)) { soundOpen = !soundOpen }
                 // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP.
-                if (!busy) OutlinedButton({ startClicked(record = true) }, Modifier.size(width = 54.dp, height = 52.dp),
-                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(0.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.FiberManualRecord, tr("Rekam tanpa streaming", "Record without streaming"), tint = BarsilColors.Live)
-                        Text(tr("Rekam", "Record"), fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                }
-                Button({ dockOpen = !dockOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                        contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Forum, if (dockOpen) tr("Tutup dock chat", "Close chat dock") else tr("Buka dock chat", "Open chat dock"))
-                        Text("Chat", fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                }
+                if (!busy) ActionTile(Icons.Default.FiberManualRecord, tr("Rekam", "Record"), false, Modifier.weight(1f), BarsilColors.Live) { startClicked(record = true) }
+                ActionTile(Icons.Default.Forum, "Chat", dockOpen, Modifier.weight(1f)) { dockOpen = !dockOpen }
             }
             RecordingCard(busy)
             FloatingPanelSwitch()
@@ -210,7 +196,7 @@ fun StudioScreen() {
         } else OverlayModeCard(busy)
 
         (localError ?: state.message)?.takeIf { withKey }?.let { note ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.PanelHigh).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
                 Text(note, style = MaterialTheme.typography.bodyMedium)
@@ -308,18 +294,37 @@ private fun Stat(label: String, value: String, modifier: Modifier) =
         Text(value, style = MaterialTheme.typography.titleMedium)
     }
 
-/** Durasi siaran: hanya teks ini yang diperbarui tiap detik. */
+/** Lencana status di kiri; durasi dan jumlah penonton di kanan. Hanya kartu ini yang diperbarui tiap detik. */
 @Composable
-private fun DurationStat(startedAtMs: Long?, modifier: Modifier) {
+private fun StatusCard(status: String, color: Color, startedAtMs: Long?, viewers: Int?) {
     val now by rememberNowMs(startedAtMs != null)
-    val d = startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) }
-    MiniStat(tr("Durasi", "Duration"), d?.let { "%02d:%02d:%02d".format(it / 3600, it % 3600 / 60, it % 60) } ?: "00:00:00", modifier)
+    val d = startedAtMs?.let { ((now - it) / 1000).coerceAtLeast(0) } ?: 0L
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().clip(shape)
+        .background(Brush.verticalGradient(listOf(BarsilColors.Accent.copy(alpha = 0.35f), BarsilColors.Panel)))
+        .padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(status, color)
+            Spacer(Modifier.weight(1f))
+            if (viewers != null) StatusPill("%,d %s".format(viewers, tr("penonton", "viewers")), BarsilColors.Cyan)
+        }
+        Text("%02d:%02d:%02d".format(d / 3600, d % 3600 / 60, d % 60), Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier) =
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
-        Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+private fun StatTile(label: String, value: String, modifier: Modifier) =
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(BarsilColors.Panel).padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+
+@Composable
+private fun ActionTile(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, tint: Color = BarsilColors.Cyan, onClick: () -> Unit) =
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(if (on) BarsilColors.Accent else BarsilColors.Panel)
+        .clickable(onClick = onClick).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = if (on) Color.White else tint)
+        Text(label, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }

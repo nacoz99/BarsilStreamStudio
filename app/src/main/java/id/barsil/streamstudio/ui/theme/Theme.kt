@@ -18,6 +18,7 @@ class Palette(
     val muted: Color, val text: Color, val accent: Color, val cyan: Color, val live: Color
 ) {
     val label: String get() = tr(name, when (id) {
+        "ungu" -> "Dark purple"
         "malam" -> "Midnight blue"
         "hitam" -> "Black"
         "abu" -> "Gray"
@@ -29,6 +30,8 @@ class Palette(
 
 object BarsilColors {
     val palettes = listOf(
+        Palette("ungu", "Ungu gelap", false, Color(0xFF0A0913), Color(0xFF15131F), Color(0xFF201D2E), Color(0xFF2C2942),
+            Color(0xFF9D99B0), Color(0xFFF4F3FA), Color(0xFF7C2CFF), Color(0xFFA879FF), Color(0xFFF0204A)),
         Palette("glass", "Glass", false, Color(0xFF0E0E11), Color(0xFF1B1B20), Color(0xFF29292F), Color(0xFF3A3A42),
             Color(0xFF9D9DA6), Color(0xFFF2F2F5), Color(0xFF8AB4FF), Color(0xFFFFFFFF), Color(0xFFFF5A52)),
         Palette("malam", "Biru malam", false, Color(0xFF0B0F19), Color(0xFF151B29), Color(0xFF1C2438), Color(0xFF263049),
@@ -59,7 +62,10 @@ object BarsilColors {
     private const val PREFS = "barsil_theme"
 
     fun load(ctx: Context) {
-        val id = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("id", null)
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Tampilan baru dipasang sekali; setelah itu pilihan tema pengguna yang dipakai.
+        if (!prefs.getBoolean("ungu_v1", false)) prefs.edit().putString("id", "ungu").putBoolean("ungu_v1", true).apply()
+        val id = prefs.getString("id", null)
         current = palettes.firstOrNull { it.id == id } ?: palettes[0]
     }
 
@@ -80,6 +86,7 @@ fun BarsilTheme(content: @Composable () -> Unit) {
         outline = p.line, outlineVariant = p.line, error = p.live
     ) else darkColorScheme(
         primary = p.accent, secondary = p.cyan,
+        onPrimary = if (p.id == "ungu") Color.White else darkColorScheme().onPrimary,
         secondaryContainer = p.accent.copy(alpha = 0.32f), onSecondaryContainer = p.text,
         background = p.background, onBackground = p.text,
         surface = p.panel, onSurface = p.text, surfaceVariant = p.panel, onSurfaceVariant = p.muted,
