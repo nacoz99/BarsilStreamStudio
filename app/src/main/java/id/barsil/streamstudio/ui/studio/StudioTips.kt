@@ -84,7 +84,6 @@ fun StudioTips() {
         HorizontalDivider()
         Text(tr("Supaya tidak lag:", "To avoid lag:"), style = MaterialTheme.typography.bodyMedium)
         listOf(
-            tr("Setelah posisi overlay diatur, matikan pratinjau lewat ikon mata.", "After positioning overlays, turn off the preview with the eye icon."),
             tr("HP panas atau gambar patah-patah: pakai Mode adem di Settings (720p, 30 FPS).", "Phone hot or video stuttering: use Cool mode in Settings (720p, 30 FPS)."),
             tr("Bitrate jangan lebih dari sekitar 70% kecepatan upload internet Anda.", "Keep the bitrate under about 70% of your internet upload speed."),
             tr("Tutup aplikasi lain yang tidak dipakai dan matikan penghemat baterai.", "Close apps you are not using and turn off battery saver."),

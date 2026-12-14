@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Bagian layar Studio yang boleh dipindah atau disembunyikan. Pratinjau, START, dan status selalu tampil. */
+/** Bagian layar Studio yang boleh dipindah atau disembunyikan. START dan status selalu tampil. */
 enum class StudioPart(private val id: String, private val en: String) {
     SESSION("Sesi terakhir live", "Last live session"), WIDGETS("Status widget", "Widget status"),
     SCENE("Pilih scene", "Scene picker"), TRANSITION("Transisi", "Transition"), AUDIO("Saklar audio", "Audio switches");
@@ -71,12 +71,6 @@ fun LayoutDialog(layout: StudioLayout, onChange: (StudioLayout) -> Unit, onClose
         dismissButton = { TextButton({ onChange(StudioLayout()) }) { Text(tr("Kembalikan awal", "Reset to default")) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(tr("Ukuran pratinjau", "Preview size"))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PreviewSize.values().forEach { s ->
-                        FilterChip(layout.size == s, { onChange(layout.copy(size = s)) }, { Text(s.label) })
-                    }
-                }
                 layout.order.forEachIndexed { i, part ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(part !in layout.hidden, { show ->

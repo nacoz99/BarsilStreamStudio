@@ -42,7 +42,6 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
                 Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
             }
         }
-        ActiveScenePanel(s, onEditSources)
         DockPanel(tr("Daftar scene", "Scene list")) {
             s.scenes.forEach { sc ->
                 key(sc.id) {

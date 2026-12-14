@@ -34,7 +34,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.service.*
-import id.barsil.streamstudio.ui.preview.CanvasPreview
 import id.barsil.streamstudio.ui.audio.Meter
 import id.barsil.streamstudio.ui.audio.rememberAmbientLevel
 import id.barsil.streamstudio.ui.audio.rememberMicLevel
@@ -51,7 +50,6 @@ fun StudioScreen() {
     val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
     val scenes by AppCache.scenes.collectAsStateWithLifecycle()
     val state by StreamStateHolder.state.collectAsState()
-    val cfg by AppCache.settings.collectAsStateWithLifecycle()
     var layout by remember { mutableStateOf(StudioLayout.load(ctx)) }
     var editLayout by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -63,7 +61,6 @@ fun StudioScreen() {
     val audioRepo = remember { AudioRepository(ctx.applicationContext) }
     val audio by AppCache.audio.collectAsStateWithLifecycle()
     val playback by AudioLevels.playback.collectAsState()
-    var replay by remember { mutableIntStateOf(0) }
     var dockOpen by rememberSaveable { mutableStateOf(false) }
     var soundOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -92,7 +89,6 @@ fun StudioScreen() {
 
     val busy = state.status != StreamStatus.OFFLINE && state.status != StreamStatus.ERROR
     val live = state.status == StreamStatus.LIVE
-    val active = scenes?.let { s -> s.scenes.first { it.id == s.activeId } }
 
     fun startClicked(record: Boolean = false) {
         localError = null
@@ -155,15 +151,6 @@ fun StudioScreen() {
             MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
             DurationStat(state.startedAtMs, Modifier.weight(1f))
         }
-        active?.let { scene ->
-            Box(Modifier.fillMaxWidth(), Alignment.Center) { Box(Modifier.widthIn(max = layout.size.width.dp)) {
-                CanvasPreview(scene, portrait = cfg?.portrait == true, busy = busy,
-                    interactive = false,
-                    transition = scenes?.transition ?: TransitionType.CUT, transitionMs = scenes?.transitionMs ?: 400,
-                    replay = replay, portraitHeight = layout.size.height.dp)
-            } }
-        }
-
         if (withKey) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button({ soundOpen = !soundOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
@@ -238,8 +225,7 @@ fun StudioScreen() {
                         DockPanel(tr("Transisi", "Transition")) {
                             ChipRow { TransitionType.values().forEach { t ->
                                 FilterChip(t == s.transition, {
-                                    if (t == s.transition) replay++   // ketuk lagi untuk memutar ulang di pratinjau
-                                    else scope.launch { sceneRepo.setTransition(t) }
+                                    scope.launch { sceneRepo.setTransition(t) }
                                 }, { Text(t.label) })
                             } }
                         }
