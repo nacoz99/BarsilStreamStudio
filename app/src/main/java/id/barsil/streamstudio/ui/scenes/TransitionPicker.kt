@@ -20,33 +20,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import id.barsil.streamstudio.data.TransitionType
 import id.barsil.streamstudio.ui.preview.remainingWipe
 import id.barsil.streamstudio.ui.theme.BarsilColors
 
-private const val HOLD_MS = 900   // jeda diam sebelum tiap putaran
+private const val REST = 0.4f   // posisi diam: cukup untuk memperlihatkan bentuk transisinya
 
-/** Pilihan transisi dengan pratinjau bergerak: scene "A" berganti ke scene "B" terus-menerus. */
+/**
+ * Pilihan transisi. Kotaknya gambar diam; yang diketuk memutar pratinjau "A" ke "B" satu kali saja,
+ * jadi tidak ada animasi yang berjalan terus saat live.
+ */
 @Composable
 fun TransitionPicker(selected: TransitionType, durationMs: Int = 400, onSelect: (TransitionType) -> Unit) {
-    val ms = durationMs.coerceAtLeast(100)
-    val total = ms + HOLD_MS
-    // Satu jam animasi dipakai semua kotak supaya bergerak serempak dan ringan.
-    val clock = key(total) {
-        rememberInfiniteTransition(label = "transisi").animateFloat(0f, total.toFloat(),
-            infiniteRepeatable(tween(total, easing = LinearEasing)), label = "waktu")
-    }
-    val progress: () -> Float = {
-        val t = ((clock.value - HOLD_MS) / ms).coerceIn(0f, 1f)
-        t * t * (3f - 2f * t)
+    var playing by remember { mutableStateOf<TransitionType?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(tick) {
+        if (playing == null) return@LaunchedEffect
+        anim.snapTo(0f)
+        delay(200)
+        anim.animateTo(1f, tween(durationMs.coerceAtLeast(100)))
+        delay(500)
+        playing = null
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TransitionType.values().toList().chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { t ->
-                    Column(Modifier.weight(1f).clickable { onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Demo(t, progress, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
+                    Column(Modifier.weight(1f).clickable { playing = t; tick++; onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Demo(t, { if (playing == t) anim.value else REST }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
                             .border(BorderStroke(if (t == selected) 2.dp else 1.dp, if (t == selected) BarsilColors.Cyan else BarsilColors.Line),
                                 RoundedCornerShape(8.dp)))
                         Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
