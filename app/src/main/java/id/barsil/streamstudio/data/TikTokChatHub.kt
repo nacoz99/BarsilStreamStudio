@@ -40,7 +40,7 @@ object TikTokChatHub {
 
     private val client = TikTokLiveClient(
         onStatus = { _status.value = it },
-        onChat = { u, t -> _lines.value = (_lines.value + TtLine(seq++, u, t)).takeLast(300) },
+        onChat = { u, t, a -> _lines.value = (_lines.value + TtLine(seq++, u, t, a)).takeLast(300) },
         onEnd = { active = false; _viewers.value = null },
         onViewers = { n -> _viewers.value = n; if (n > _peak.value) _peak.value = n; LiveSession.viewers(n) },
         onGift = { id, count, diamonds -> LiveSession.gift(id, count, diamonds) },

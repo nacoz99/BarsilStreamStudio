@@ -28,7 +28,7 @@ object ElementFeed {
         val lines = TikTokChatHub.lines.value.takeLast(25)
         val viewers = TikTokChatHub.viewers.value
         val chat = JSONArray()
-        lines.forEach { chat.put(JSONObject().put("id", it.id).put("user", it.user).put("text", it.text)) }
+        lines.forEach { chat.put(JSONObject().put("id", it.id).put("user", it.user).put("text", it.text).put("avatar", it.avatar)) }
         return JSONObject().put("viewers", viewers ?: JSONObject.NULL).put("peak", TikTokChatHub.peak.value)
             .put("chat", chat).put("demo", demo && lines.isEmpty() && viewers == null).toString()
     }

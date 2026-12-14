@@ -15,7 +15,7 @@ import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
-data class TtLine(val id: Long, val user: String, val text: String)
+data class TtLine(val id: Long, val user: String, val text: String, val avatar: String = "")
 
 /**
  * Klien chat TikTok LIVE lewat WebSocket Euler Stream (wss://ws.eulerstream.com).
@@ -25,7 +25,7 @@ data class TtLine(val id: Long, val user: String, val text: String)
  */
 class TikTokLiveClient(
     private val onStatus: (String) -> Unit,
-    private val onChat: (user: String, text: String) -> Unit,
+    private val onChat: (user: String, text: String, avatar: String) -> Unit,
     private val onEnd: () -> Unit,
     private val onViewers: (Int) -> Unit = {},
     private val onGift: (msgId: String, count: Int, diamonds: Long) -> Unit = { _, _, _ -> },
@@ -61,7 +61,7 @@ class TikTokLiveClient(
                 if (firstHex == null) firstHex = b.take(16).joinToString("") { "%02x".format(it) }
                 Pb.scanMessages(b) { method, payload ->
                     when (method) {
-                        "WebcastChatMessage" -> parseChat(payload)?.let { (u, t) -> emit(gen, u, t) }
+                        "WebcastChatMessage" -> parseChat(payload)?.let { (u, t, a) -> emit(gen, u, t, a) }
                         "WebcastRoomUserSeqMessage" -> parseViewers(payload)?.let { v -> viewers(gen, v) }
                     }
                 }
@@ -73,7 +73,7 @@ class TikTokLiveClient(
                 frames++
                 jsonViewers(text)?.let { viewers(gen, it) }
                 jsonEvents(gen, text)
-                runCatching { walkJson(if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)) { u, t -> emit(gen, u, t) } }
+                runCatching { walkJson(if (text.trimStart().startsWith("[")) JSONArray(text) else JSONObject(text)) { u, t, a -> emit(gen, u, t, a) } }
                 report(gen)
             }
 
@@ -105,7 +105,7 @@ class TikTokLiveClient(
     private fun status(gen: Int, s: String) { main.post { if (gen == generation) onStatus(s) } }
     private fun viewers(gen: Int, n: Int) { main.post { if (gen == generation) onViewers(n) } }
     private fun ended(gen: Int) { main.post { if (gen == generation) onEnd() } }
-    private fun emit(gen: Int, u: String, t: String) { chats++; main.post { if (gen == generation) onChat(u, t) } }
+    private fun emit(gen: Int, u: String, t: String, a: String) { chats++; main.post { if (gen == generation) onChat(u, t, a) } }
     private fun report(gen: Int) {
         val extra = if (chats == 0 && frames >= 1) tr(" · frame pertama: ${firstHex ?: "-"}", " · first frame: ${firstHex ?: "-"}") else ""
         status(gen, tr("Tersambung · $frames frame · $chats chat$extra", "Connected · $frames frames · $chats chats$extra"))
@@ -133,13 +133,49 @@ class TikTokLiveClient(
         return v.takeIf { it in 0..100_000_000L }?.toInt()
     }
 
-    private fun parseChat(payload: ByteArray): Pair<String, String>? {
+    private fun parseChat(payload: ByteArray): Triple<String, String, String>? {
         val f = Pb.parse(payload) ?: return null
         val comment = Pb.str(f, 3)?.trim().orEmpty()
         if (comment.isEmpty()) return null
         val u = f.firstOrNull { it.num == 2 && it.data != null }?.data?.let { Pb.parse(it) }
         val name = u?.let { Pb.str(it, 3) ?: Pb.str(it, 38) ?: Pb.anyShortString(it) }?.takeIf { it.isNotBlank() } ?: tr("penonton", "viewer")
-        return name to comment
+        return Triple(name, comment, u?.let { avatarOf(it) }.orEmpty())
+    }
+
+    /** Foto profil dari pesan protobuf: User.avatarThumb (9), avatarMedium (10), avatarLarge (11); tiap Image punya daftar url di field 1. */
+    private fun avatarOf(user: List<Pb.F>): String {
+        for (n in intArrayOf(9, 10, 11)) {
+            val img = user.firstOrNull { it.num == n && it.data != null }?.data?.let { Pb.parse(it) } ?: continue
+            val urls = img.filter { it.num == 1 && it.data != null }.map { String(it.data!!, Charsets.UTF_8) }.filter { it.startsWith("https://") }
+            (urls.firstOrNull { !it.contains(".heic") } ?: urls.firstOrNull())?.let { return it }
+        }
+        // Cadangan bila nomor field berbeda: cari alamat gambar di dalam objek user.
+        return findImageUrl(user, 0).orEmpty()
+    }
+
+    private fun findImageUrl(f: List<Pb.F>, depth: Int): String? {
+        for (x in f) {
+            val d = x.data ?: continue
+            if (d.size in 12..600 && d.all { it in 32..126 }) {
+                val s = String(d, Charsets.US_ASCII)
+                if (s.startsWith("https://") && !s.contains(".heic") && (s.contains("avt") || s.contains("tiktokcdn") || s.contains(".jpeg") || s.contains(".webp"))) return s
+            } else if (depth < 3) Pb.parse(d)?.let { sub -> findImageUrl(sub, depth + 1)?.let { return it } }
+        }
+        return null
+    }
+
+    /** Foto profil dari pesan JSON (Euler): profilePictureUrl atau avatarThumb/Medium/Large.urlList. */
+    private fun jsonAvatar(u: JSONObject?): String {
+        if (u == null) return ""
+        u.optString("profilePictureUrl").takeIf { it.startsWith("https://") }?.let { return it }
+        for (k in listOf("avatarThumb", "avatarMedium", "avatarLarge", "profilePicture")) {
+            val o = u.optJSONObject(k) ?: continue
+            for (kk in listOf("urlList", "urls", "url_list")) {
+                val a = o.optJSONArray(kk) ?: continue
+                for (i in 0 until a.length()) { val s = a.optString(i); if (s.startsWith("https://") && !s.contains(".heic")) return s }
+            }
+        }
+        return ""
     }
 
     /**
@@ -192,7 +228,7 @@ class TikTokLiveClient(
     }
 
     /** Cadangan bila server mengirim JSON: cari objek yang punya "comment" dan "user". */
-    private fun walkJson(n: Any?, found: (String, String) -> Unit) {
+    private fun walkJson(n: Any?, found: (String, String, String) -> Unit) {
         when (n) {
             is JSONObject -> {
                 val c = n.optString("comment", "")
@@ -200,7 +236,7 @@ class TikTokLiveClient(
                     val u = n.optJSONObject("user")
                     val name = u?.optString("nickname")?.takeIf { it.isNotBlank() }
                         ?: u?.optString("uniqueId")?.takeIf { it.isNotBlank() } ?: tr("penonton", "viewer")
-                    found(name, c)
+                    found(name, c, jsonAvatar(u))
                 } else n.keys().forEach { walkJson(n.opt(it), found) }
             }
             is JSONArray -> for (i in 0 until n.length()) walkJson(n.opt(i), found)

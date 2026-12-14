@@ -64,10 +64,13 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(lines, key = { it.id }) { l ->
-                    Text(buildAnnotatedString {
-                        withStyle(SpanStyle(color = BarsilColors.Cyan, fontWeight = FontWeight.Bold)) { append(l.user) }
-                        append("  "); append(l.text)
-                    })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AvatarImage(l.avatar, l.user, 26.dp)
+                        Text(buildAnnotatedString {
+                            withStyle(SpanStyle(color = BarsilColors.Cyan, fontWeight = FontWeight.Bold)) { append(l.user) }
+                            append("  "); append(l.text)
+                        }, Modifier.weight(1f))
+                    }
                 }
             }
         }

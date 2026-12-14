@@ -19,7 +19,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.graphics.Outline
+import android.view.ViewOutlineProvider
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -110,8 +113,23 @@ class ChatOverlayService : Service() {
                     setSpan(ForegroundColorSpan(0xFF22D3EE.toInt()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     append("  ").append(l.text)
                 }
-                list.addView(label("", 12f, Color.WHITE).apply {
+                val hue = ((l.user.hashCode() and 0x7fffffff) % 360).toFloat()
+                val photo = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.75f))) })
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: Outline) { o.setOval(0, 0, v.width, v.height) }
+                    }
+                }
+                if (l.avatar.isNotBlank()) AvatarCache.load(l.avatar) { b -> photo.setImageBitmap(b) }
+                val msg = label("", 12f, Color.WHITE).apply {
                     text = t; maxLines = if (tall) 4 else 2; ellipsize = TextUtils.TruncateAt.END
+                }
+                list.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(photo, LinearLayout.LayoutParams(dp(20), dp(20)).apply { setMargins(0, dp(1), dp(6), 0) })
+                    addView(msg, LinearLayout.LayoutParams(0, -2, 1f))
                 })
             }
             if (tall) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
