@@ -92,7 +92,9 @@ fun CanvasPreview(
     // Diisi bila tombol mata dipasang sendiri oleh layar pemanggil.
     offState: MutableState<Boolean>? = null,
     // Elemen yang sedang dipotong (crop): sisinya bisa ditarik.
-    cropId: String? = null
+    cropId: String? = null,
+    // false = sedang mengatur scene yang tidak tayang, jadi jangan tampilkan hasil siaran.
+    showLive: Boolean = true
 ) {
     val ctx = LocalContext.current
     var guide by remember { mutableStateOf(false to false) }   // garis tengah: (tegak, mendatar)
@@ -118,7 +120,7 @@ fun CanvasPreview(
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     val main = scene.mainSource()
     val engine by StreamService.previewStream.collectAsState()
-    val live = if (busy) engine else null   // saat siaran: tampilkan hasil siaran langsung dari engine
+    val live = if (busy && showLive) engine else null   // saat siaran: tampilkan hasil siaran langsung dari engine
     // COMPATIBLE (TextureView) supaya frame terakhir bisa dipotret untuk transisi.
     val cameraView = remember {
         PreviewView(ctx).apply {

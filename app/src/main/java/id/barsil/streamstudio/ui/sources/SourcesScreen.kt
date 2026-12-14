@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -68,7 +69,6 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val ctx = LocalContext.current
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-    val scene = s.scenes.first { it.id == s.activeId }
     val historyTick by SourceHistory.tick.collectAsStateWithLifecycle()   // memicu tombol Undo/Redo diperbarui
     var expanded by remember { mutableStateOf<String?>(null) }
     var cropId by remember { mutableStateOf<String?>(null) }
@@ -90,6 +90,20 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     val cfg by AppCache.settings.collectAsStateWithLifecycle()
     val streamState by StreamStateHolder.state.collectAsStateWithLifecycle()
     val streamBusy = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
+    // Scene yang sedang diatur. Saat tidak siaran selalu sama dengan scene aktif. Saat siaran boleh berbeda,
+    // supaya scene lain bisa disiapkan tanpa mengubah gambar penonton.
+    var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    val active = s.scenes.first { it.id == s.activeId }
+    val scene = (if (streamBusy) s.scenes.firstOrNull { it.id == editId } else null) ?: active
+    val offAir = streamBusy && scene.id != active.id
+    var sceneMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(streamBusy) { if (!streamBusy) editId = null }
+    // Ganti scene: pilihan elemen dari scene sebelumnya dilepas.
+    LaunchedEffect(scene.id) { expanded = null }
+    fun pickScene(id: String) {
+        sceneMenu = false
+        if (streamBusy) editId = id else vm.select(id)
+    }
 
     val fitScope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -208,8 +222,22 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             IconButton(onBack) { Icon(Icons.Default.ArrowBack, tr("Kembali", "Back")) }
             IconButton({ vm.undo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canUndo(scene.id)) { Icon(Icons.Default.Undo, "Undo") }
             IconButton({ vm.redo(scene.id) }, enabled = historyTick >= 0 && SourceHistory.canRedo(scene.id)) { Icon(Icons.Default.Redo, "Redo") }
-            Text(scene.name, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.titleSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            // Ketuk nama scene untuk memilih scene yang mau diatur.
+            Box(Modifier.weight(1f).padding(horizontal = 4.dp), Alignment.Center) {
+                OutlinedButton({ sceneMenu = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Text(scene.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.ArrowDropDown, tr("Pilih scene", "Choose scene"))
+                }
+                DropdownMenu(sceneMenu, { sceneMenu = false }) {
+                    s.scenes.forEach { sc ->
+                        DropdownMenuItem(
+                            text = { Text(sc.name + if (streamBusy && sc.id == active.id) " · LIVE" else "",
+                                color = if (sc.id == scene.id) BarsilColors.Cyan else Color.Unspecified) },
+                            leadingIcon = { if (sc.id == scene.id) Icon(Icons.Default.Check, null, tint = BarsilColors.Cyan) },
+                            onClick = { pickScene(sc.id) })
+                    }
+                }
+            }
             IconButton({
                 previewOff.value = !previewOff.value
                 ecoPrefs.edit().putBoolean("previewOff", previewOff.value).apply()
@@ -218,6 +246,11 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                     if (previewOff.value) tr("Tampilkan pratinjau", "Show preview") else tr("Matikan pratinjau", "Turn off preview"),
                     tint = if (previewOff.value) BarsilColors.Muted else BarsilColors.Cyan)
             }
+        }
+        if (offAir) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Siaran tetap menampilkan \"${active.name}\".", "The stream still shows \"${active.name}\"."),
+                Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            TextButton({ vm.select(scene.id) }) { Text(tr("TAYANGKAN INI", "PUT THIS ON AIR")) }
         }
         // Kanvas memakai seluruh ruang yang tersisa.
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) { detectTapGestures { expanded = null } },
@@ -232,7 +265,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                         else expanded = if (expanded == id) null else id
                         Unit }, onUpdate = { vm.update(scene.id, it) },
                     portraitHeight = canvasH, offState = previewOff,
-                    cropId = cropId)
+                    cropId = cropId, showLive = !offAir)
             }
         }
         // Tombol untuk elemen yang sedang dipilih di kanvas.

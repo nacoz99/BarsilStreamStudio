@@ -28,6 +28,7 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         remember(scene)
         return viewModelScope.launch { repo.addPlaced(scene, s) }
     }
+    fun select(id: String): Job = viewModelScope.launch { repo.setActive(id) }
     fun addSceneWith(name: String, sources: List<Source>): Job = viewModelScope.launch { repo.addSceneWith(name, sources) }
     fun update(scene: String, s: Source): Job {
         val old = sourcesOf(scene)?.firstOrNull { it.id == s.id }
