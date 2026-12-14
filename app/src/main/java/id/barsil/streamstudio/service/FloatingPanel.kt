@@ -44,7 +44,7 @@ class FloatingPanel(
     private val sceneRepo = SceneRepository(ctx.applicationContext)
 
     private var comments = prefs.getBoolean("comments", true)
-    private val paused: Boolean get() = StreamService.paused.value
+    private var paused = false
     private var collapsed = false
     private var micMuted = false
     private var menu: View? = null
@@ -131,7 +131,9 @@ class FloatingPanel(
         }
         lateinit var pause: ImageView
         pause = button(R.drawable.fp_pause, tr("Jeda siaran", "Pause stream")) {
-            onTogglePause()
+            paused = onTogglePause()
+            pause.setImageResource(if (paused) R.drawable.fp_play_arrow else R.drawable.fp_pause)
+            mark(pause, paused)
         }
         button(R.drawable.fp_layers, tr("Ganti scene", "Switch scene")) { sceneMenu() }
         val sound = button(R.drawable.fp_music_note, "Soundboard") {
@@ -203,13 +205,6 @@ class FloatingPanel(
                 micMuted = it.micMuted
                 mic.setImageResource(if (micMuted) R.drawable.fp_mic_off else R.drawable.fp_mic)
                 mark(mic, micMuted)
-            }
-        }
-        // Jeda bisa juga datang dari remote, jadi ikon mengikuti status service.
-        scope.launch {
-            StreamService.paused.collect {
-                pause.setImageResource(if (it) R.drawable.fp_play_arrow else R.drawable.fp_pause)
-                mark(pause, it)
             }
         }
         scope.launch { SoundboardOverlayService.running.collect { mark(sound, it) } }

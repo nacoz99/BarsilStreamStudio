@@ -11,7 +11,7 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 import id.barsil.streamstudio.ui.theme.DockPanel
 import kotlinx.coroutines.delay
 
-/** Nyalakan remote agar siaran, scene, elemen, suara, dan komentar bisa dikendalikan atau dibaca dari HP lain. */
+/** Nyalakan remote agar soundboard, scene, dan audio bisa dikendalikan dari HP lain. */
 @Composable
 fun RemoteCard() {
     val ctx = LocalContext.current
