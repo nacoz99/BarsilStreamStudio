@@ -22,7 +22,7 @@ import id.barsil.streamstudio.data.isAllowedChatUrl
 private const val DESKTOP_UA_TAIL = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s Safari/537.36"
 
 /** User agent mirip Chrome biasa. WebView bawaan memuat "; wv" dan "Version/4.0" yang membuat TikTok/Facebook memberi halaman kosong. */
-private fun chromeUa(webviewUa: String, desktop: Boolean): String {
+internal fun chromeUa(webviewUa: String, desktop: Boolean): String {
     val ver = Regex("Chrome/([\\d.]+)").find(webviewUa)?.groupValues?.get(1) ?: "124.0.0.0"
     return if (desktop) "Mozilla/5.0 (X11; Linux x86_64) " + DESKTOP_UA_TAIL.format(ver)
     else webviewUa.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")

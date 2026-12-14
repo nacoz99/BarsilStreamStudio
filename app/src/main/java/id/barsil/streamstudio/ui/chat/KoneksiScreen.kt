@@ -52,6 +52,7 @@ fun KoneksiScreen(onOpenDock: () -> Unit, onOpenDonasi: () -> Unit, vm: ChatView
     val st by vm.state.collectAsStateWithLifecycle()
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var editing by remember { mutableStateOf<ChatPlatform?>(null) }
+    var loggingIn by remember { mutableStateOf<ChatPlatform?>(null) }
     val active = s.sources.count { it.enabled }
     val viewers by TikTokChatHub.viewers.collectAsStateWithLifecycle()
     val peak by TikTokChatHub.peak.collectAsStateWithLifecycle()
@@ -121,6 +122,8 @@ fun KoneksiScreen(onOpenDock: () -> Unit, onOpenDonasi: () -> Unit, vm: ChatView
         }
     }
 
+    loggingIn?.let { p -> PlatformLoginDialog(p, onUsername = { vm.set(p, it) }, onClose = { loggingIn = null }) }
+
     editing?.let { p ->
         val cur = s.sources.firstOrNull { it.platform == p }
         var text by remember(p) { mutableStateOf(cur?.ref ?: "") }
@@ -134,6 +137,13 @@ fun KoneksiScreen(onOpenDock: () -> Unit, onOpenDonasi: () -> Unit, vm: ChatView
                         Text(tr("Akun harus sedang live agar chat tampil. Chat TikTok memakai layanan tidak resmi.", "The account must be live for chat to appear. TikTok chat uses an unofficial service."),
                             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                    // Isian manual di atas tetap bisa dipakai; login hanya cara tambahan.
+                    if (loginUrl(p) != null) OutlinedButton({ loggingIn = p; editing = null }, Modifier.fillMaxWidth()) {
+                        Text(tr("LOGIN ${p.label.substringBefore(" (").uppercase()}", "LOG IN WITH ${p.label.substringBefore(" (").uppercase()}"))
+                    }
+                    if (p == ChatPlatform.YOUTUBE) Text(tr("YouTube tidak bisa login di dalam aplikasi (aturan Google). Tempel link siaran.",
+                        "YouTube login is not possible inside the app (Google policy). Paste the stream link."),
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
                     if (cur != null) TextButton({ vm.remove(p); editing = null }) { Text(tr("Hapus akun ini", "Delete this account"), color = BarsilColors.Live) }
                 }
             },
