@@ -103,6 +103,8 @@ class StreamService : Service(), ConnectChecker {
 
     override fun onBind(i: Intent?): IBinder? = null
 
+    override fun onCreate() { super.onCreate(); instance = this }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { shutdown(null); return START_NOT_STICKY }
         val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
@@ -246,6 +248,7 @@ class StreamService : Service(), ConnectChecker {
         }
         CrashLog.mark(applicationContext, "berjalan")
         previewStream.value = st   // layar boleh menempelkan pratinjau
+        canSwitchCamera.value = mainKind == 2
         if (FloatingPanel.allowed(this)) {
             floating?.close()
             floating = FloatingPanel(this, canSwitchCamera = mainKind == 2,
@@ -336,7 +339,8 @@ class StreamService : Service(), ConnectChecker {
             pauseFilter = f
         }
         lastAudio?.let { applyAudio(it) }
-        return pauseFilter != null
+        paused.value = pauseFilter != null
+        return paused.value
     }
 
     private fun pauseImage(): Bitmap {
@@ -698,6 +702,7 @@ class StreamService : Service(), ConnectChecker {
         // (Menghentikan sumber saat pratinjau masih menempel membuat thread GL memperbarui texture yang sudah ditutup.)
         floating?.close(); floating = null
         pauseFilter = null
+        paused.value = false; canSwitchCamera.value = false
         closePreview()
         finishRecording()
         LiveSession.finish()
@@ -725,6 +730,7 @@ class StreamService : Service(), ConnectChecker {
     override fun onDestroy() {
         CrashLog.clean(applicationContext)
         floating?.close(); floating = null
+        if (instance === this) { instance = null; paused.value = false; canSwitchCamera.value = false }
         closePreview()
         finishRecording()
         LiveSession.finish()
@@ -752,6 +758,16 @@ class StreamService : Service(), ConnectChecker {
         /** data = hasil izin rekam layar; null bila tidak diminta atau ditolak. camera = scene memakai kamera. */
         fun startIntent(c: Context, code: Int, data: Intent?, camera: Boolean, record: Boolean = false) = Intent(c, StreamService::class.java)
             .putExtra(EXTRA_CODE, code).putExtra(EXTRA_CAMERA, camera).putExtra(EXTRA_RECORD, record).apply { if (data != null) putExtra(EXTRA_DATA, data) }
+        /** Sedang dijeda; dipakai bar melayang dan remote. */
+        val paused = MutableStateFlow(false)
+        /** true bila siaran memakai kamera HP. */
+        val canSwitchCamera = MutableStateFlow(false)
+        // Hanya selama service hidup (dikosongkan di onDestroy), untuk perintah dari remote.
+        @android.annotation.SuppressLint("StaticFieldLeak")
+        private var instance: StreamService? = null
+        /** Keduanya dipanggil di thread utama dan diabaikan bila siaran belum berjalan. */
+        fun remotePause() { if (previewStream.value != null) instance?.togglePause() }
+        fun remoteSwitchCamera() { if (canSwitchCamera.value) instance?.cameraSource?.switchCamera() }
         fun stop(c: Context) { c.startService(Intent(c, StreamService::class.java).setAction(ACTION_STOP)) }
     }
 }
