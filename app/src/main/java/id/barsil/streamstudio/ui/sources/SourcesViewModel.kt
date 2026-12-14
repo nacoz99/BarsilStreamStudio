@@ -20,6 +20,10 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         remember(scene)
         return viewModelScope.launch { repo.addSource(scene, t, title, uri) }
     }
+    fun addMirror(scene: String, phonePortrait: Boolean, canvasPortrait: Boolean): Job {
+        remember(scene)
+        return viewModelScope.launch { repo.addMirror(scene, phonePortrait, canvasPortrait) }
+    }
     fun addPlaced(scene: String, s: Source): Job {
         remember(scene)
         return viewModelScope.launch { repo.addPlaced(scene, s) }
@@ -34,6 +38,10 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
         targets.forEach { remember(it) }   // Undo di scene tujuan menghapus salinannya
         if (move) remember(from)
         return viewModelScope.launch { repo.copySource(from, id, targets, move) }
+    }
+    fun copyMany(from: String, ids: Set<String>, targets: Set<String>, move: Boolean): Job {
+        if (move) remember(from)
+        return viewModelScope.launch { repo.copySources(from, ids, targets, move) }
     }
     fun delete(scene: String, id: String): Job {
         remember(scene)
