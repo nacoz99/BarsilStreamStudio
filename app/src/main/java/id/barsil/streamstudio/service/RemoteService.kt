@@ -145,6 +145,28 @@ class RemoteService : Service() {
                 })
             }
             "stopstream" -> main.post { StreamService.stop(app) }
+            "pause" -> main.post { StreamService.remotePause() }
+            "camera" -> main.post { StreamService.remoteSwitchCamera() }
+            // Tampilkan/sembunyikan satu elemen di scene aktif.
+            "el" -> runBlocking {
+                val repo = SceneRepository(app)
+                val s = repo.state.first()
+                val src = s.scenes.first { it.id == s.activeId }.sources.firstOrNull { it.id == id }
+                if (src != null) repo.updateSource(s.activeId, src.copy(visible = !src.visible))
+                Unit
+            }
+            // id = "mic:1.2"; rentang sama dengan slider di tab Audio (0..2).
+            "vol" -> runBlocking {
+                val v = id.substringAfter(':').toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 2f) ?: return@runBlocking
+                val repo = AudioRepository(app)
+                val a = repo.settings.first()
+                repo.save(when (id.substringBefore(':')) {
+                    "mic" -> a.copy(micVolume = v)
+                    "phone" -> a.copy(internalVolume = v)
+                    "alert" -> a.copy(alertVolume = v)
+                    else -> a
+                })
+            }
         }
         // Beri waktu perintah di thread utama berjalan sebelum statusnya dibaca.
         Thread.sleep(120)
@@ -169,16 +191,42 @@ class RemoteService : Service() {
                 scenes.scenes.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("on", it.id == scenes.activeId)) }
             })
             .put("mic", !audio.micMuted).put("phone", audio.internalOn).put("alert", audio.alertOn)
+            .put("micVol", audio.micVolume.toDouble()).put("phoneVol", audio.internalVolume.toDouble()).put("alertVol", audio.alertVolume.toDouble())
+            .put("paused", StreamService.paused.value).put("canPause", StreamService.previewStream.value != null)
+            .put("camera", StreamService.canSwitchCamera.value)
+            .put("kbps", st.bitrateKbps?.takeIf { busy } ?: -1)
+            .put("elements", JSONArray().apply {
+                // Sumber video utama (layar/kamera HP) tidak ikut: menyembunyikannya akan mematikan gambar siaran.
+                scenes.scenes.first { it.id == scenes.activeId }.sources
+                    .filter { it.type != SourceType.SCREEN && it.type !in PHONE_CAMERA_TYPES }
+                    .asReversed().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("on", it.visible)) }
+            })
+            .put("chat", JSONArray().apply {
+                TikTokChatHub.lines.value.takeLast(30).forEach { put(JSONObject().put("id", it.id).put("user", it.user).put("text", it.text)) }
+            })
     }
 
     private fun page(): String {
         val words = JSONObject()
             .put("pin", tr("Masukkan PIN dari HP studio", "Enter the PIN shown on the studio phone"))
-            .put("bad", tr("PIN salah", "Wrong PIN")).put("wait", tr("Terlalu banyak percobaan. Tunggu 1 menit.", "Too many attempts. Wait 1 minute."))
+            .put("bad", tr("PIN salah", "Wrong PIN"))
+            .put("wait", tr("Terlalu banyak percobaan. Tunggu 1 menit.", "Too many attempts. Wait 1 minute."))
             .put("lost", tr("Tidak tersambung ke HP studio", "Not connected to the studio phone"))
             .put("stopq", tr("Hentikan siaran sekarang?", "Stop the stream now?"))
-            .put("stop", tr("HENTIKAN SIARAN", "STOP STREAM")).put("stopall", tr("STOP SEMUA SUARA", "STOP ALL SOUNDS"))
-            .put("phone", tr("Suara HP", "Phone audio")).put("viewers", tr("penonton", "viewers"))
+            .put("stop", tr("HENTIKAN SIARAN", "STOP STREAM"))
+            .put("stopall", tr("STOP SEMUA SUARA", "STOP ALL SOUNDS"))
+            .put("phone", tr("Suara HP", "Phone audio"))
+            .put("viewers", tr("penonton", "viewers"))
+            .put("pause", tr("Jeda", "Pause"))
+            .put("resume", tr("Lanjutkan", "Resume"))
+            .put("camera", tr("Ganti kamera", "Flip camera"))
+            .put("tabScene", tr("Scene", "Scenes"))
+            .put("tabSound", tr("Suara", "Sound"))
+            .put("tabChat", tr("Komentar", "Comments"))
+            .put("elements", tr("Elemen di scene aktif", "Elements in the active scene"))
+            .put("noElements", tr("Belum ada elemen", "No elements yet"))
+            .put("board", tr("Soundboard", "Soundboard"))
+            .put("noChat", tr("Belum ada komentar. Pastikan akun TikTok sudah diisi di Koneksi.", "No comments yet. Make sure the TikTok account is set in Connections."))
         return assets.open("remote.html").bufferedReader().use { it.readText() }.replace("__WORDS__", words.toString())
     }
 
