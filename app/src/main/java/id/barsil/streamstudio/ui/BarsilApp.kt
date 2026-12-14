@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import id.barsil.streamstudio.update.UpdateState
+import id.barsil.streamstudio.update.UpdateDialog
 import id.barsil.streamstudio.update.UpdateViewModel
 import id.barsil.streamstudio.ui.audio.AudioScreen
 import id.barsil.streamstudio.ui.chat.DockScreen
@@ -61,9 +61,6 @@ val LocalBarInset = compositionLocalOf { 0.dp }
 fun BarsilApp() {
     val nav = rememberNavController()
     val updater: UpdateViewModel = viewModel()
-    val upState by updater.state.collectAsStateWithLifecycle()
-    var dismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { updater.check() }
     PreviewWidgetHost()
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var crash by remember { mutableStateOf(id.barsil.streamstudio.data.CrashLog.read(appCtx)) }
@@ -80,13 +77,7 @@ fun BarsilApp() {
             confirmButton = { TextButton({ clip.setText(androidx.compose.ui.text.AnnotatedString(report)) }) { Text(tr("SALIN", "COPY")) } },
             dismissButton = { TextButton({ id.barsil.streamstudio.data.CrashLog.dismiss(appCtx); crash = null }) { Text(tr("TUTUP", "CLOSE")) } })
     }
-    (upState as? UpdateState.Available)?.let { a ->
-        if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true },
-            title = { Text(tr("Pembaruan tersedia", "Update available")) },
-            text = { Text(tr("Build ${a.code} sudah siap. Android akan menampilkan tombol Install setelah unduhan selesai.", "Build ${a.code} is ready. Android will show an Install button after the download finishes.")) },
-            confirmButton = { TextButton({ updater.downloadAndInstall(a); dismissed = true }) { Text(tr("UNDUH & PASANG", "DOWNLOAD & INSTALL")) } },
-            dismissButton = { TextButton({ dismissed = true }) { Text(tr("NANTI", "LATER")) } })
-    }
+    UpdateDialog(updater)
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
     Scaffold(containerColor = BarsilColors.Background) { pad ->
         Box(Modifier.fillMaxSize()) {

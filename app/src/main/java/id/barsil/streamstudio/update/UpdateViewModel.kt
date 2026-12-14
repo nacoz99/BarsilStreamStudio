@@ -4,11 +4,12 @@ import id.barsil.streamstudio.data.tr
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import id.barsil.streamstudio.service.ScreenSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,91 +23,92 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
-    data class Available(val code: Int, val url: String) : UpdateState
-    data class Downloading(val percent: Int) : UpdateState
-    data class Error(val msg: String) : UpdateState
+    data class Available(val release: Release) : UpdateState
+    data class Downloading(val release: Release, val percent: Int) : UpdateState
+    /** Sudah diunduh, tinggal dipasang. */
+    data class Ready(val release: Release, val note: String? = null) : UpdateState
+    /** [retry] terisi bila yang gagal adalah unduhannya. */
+    data class Error(val msg: String, val retry: Release? = null) : UpdateState
 }
 
 class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
-    val currentCode: Int = PackageInfoCompat
-        .getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0)).toInt()
+    val currentCode: Int = UpdateCheck.currentCode(app)
+    private var checkedAt = 0L
+
+    /** Dipanggil tiap aplikasi dibuka kembali; tidak memeriksa lebih sering dari 10 menit. */
+    fun checkIfStale() {
+        if (checkedAt == 0L || SystemClock.elapsedRealtime() - checkedAt > 10 * 60_000) check()
+    }
 
     fun check() {
         val s = _state.value
-        if (s is UpdateState.Checking || s is UpdateState.Downloading) return
+        if (s is UpdateState.Checking || s is UpdateState.Downloading || s is UpdateState.Ready) return
+        checkedAt = SystemClock.elapsedRealtime()
         viewModelScope.launch {
             _state.value = UpdateState.Checking
-            _state.value = withContext(Dispatchers.IO) { fetchLatest() }
+            _state.value = withContext(Dispatchers.IO) {
+                when (val r = UpdateCheck.latest(currentCode)) {
+                    is CheckResult.Found -> if (apk(r.release).exists()) UpdateState.Ready(r.release) else UpdateState.Available(r.release)
+                    is CheckResult.Failed -> UpdateState.Error(r.msg)
+                    CheckResult.UpToDate -> { dir().listFiles()?.forEach { it.delete() }; UpdateState.UpToDate }
+                }
+            }
         }
     }
 
-    // Sengaja tidak memakai api.github.com: jatahnya hanya 60 permintaan per jam per alamat IP, dan IP
-    // operator seluler dipakai banyak orang. Halaman releases/latest cukup dibaca alamat pengalihannya.
-    private fun fetchLatest(): UpdateState = runCatching {
-        val c = URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection
-        c.instanceFollowRedirects = false
-        c.requestMethod = "HEAD"
-        c.connectTimeout = 10000; c.readTimeout = 10000
-        val status = c.responseCode
-        val location = c.getHeaderField("Location").orEmpty()
-        c.disconnect()
-        when {
-            status == 404 -> return UpdateState.Error(tr("Belum ada rilis, atau repo bukan public.", "No release yet, or the repo is not public."))
-            status == 429 -> return UpdateState.Error(tr("GitHub membatasi permintaan. Coba lagi nanti.", "GitHub is limiting requests. Try again later."))
-            status !in 300..399 -> return UpdateState.Error(tr("GitHub menjawab kode $status. Coba lagi nanti.", "GitHub answered with code $status. Try again later."))
-        }
-        val tag = location.substringAfter("/releases/tag/", "")
-        val code = tag.removePrefix("build-").toIntOrNull()
-            ?: return UpdateState.Error(tr("Format versi rilis tidak dikenali.", "Unknown release version format."))
-        if (code <= currentCode) UpdateState.UpToDate
-        else UpdateState.Available(code, "https://github.com/$REPO/releases/download/$tag/app-debug.apk")
-    }.getOrElse { UpdateState.Error(tr("Gagal memeriksa pembaruan. Periksa koneksi internet.", "Could not check for updates. Check your internet connection.")) }
+    private fun dir() = File(app.cacheDir, "updates").apply { mkdirs() }
+    private fun apk(r: Release) = File(dir(), "update-${r.code}.apk")
 
-    fun downloadAndInstall(a: UpdateState.Available) {
-        val s = _state.value
-        if (s is UpdateState.Downloading) return
+    fun download(r: Release) {
+        if (_state.value is UpdateState.Downloading) return
+        _state.value = UpdateState.Downloading(r, 0)
         viewModelScope.launch {
-            _state.value = UpdateState.Downloading(0)
-            val file = withContext(Dispatchers.IO) {
+            val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val f = File(File(app.cacheDir, "updates").apply { mkdirs() }, "update.apk")
-                    val c = URL(a.url).openConnection() as HttpURLConnection
+                    dir().listFiles()?.forEach { it.delete() }
+                    // Ditulis ke berkas sementara dulu, supaya unduhan yang terputus tidak dianggap selesai.
+                    val part = File(dir(), "update.part")
+                    val c = URL(r.url).openConnection() as HttpURLConnection
                     c.connectTimeout = 15000; c.readTimeout = 30000
                     if (c.responseCode != 200) error("HTTP ${c.responseCode}")
                     val total = c.contentLengthLong
+                    var done = 0L
                     c.inputStream.use { input ->
-                        f.outputStream().use { out ->
-                            val buf = ByteArray(64 * 1024); var done = 0L; var n: Int
+                        part.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024); var n: Int
                             while (input.read(buf).also { n = it } >= 0) {
                                 out.write(buf, 0, n); done += n
-                                if (total > 0) _state.value = UpdateState.Downloading((done * 100 / total).toInt())
+                                if (total > 0) _state.value = UpdateState.Downloading(r, (done * 100 / total).toInt())
                             }
                         }
                     }
-                    f
-                }.getOrNull()
+                    if (total > 0 && done != total) error("short")
+                    part.renameTo(apk(r))
+                }.getOrDefault(false)
             }
-            if (file == null) { _state.value = UpdateState.Error(tr("Unduhan gagal. Coba lagi.", "Download failed. Try again.")); return@launch }
-            install(file, a)
+            if (!ok) { _state.value = UpdateState.Error(tr("Unduhan gagal. Periksa internet lalu coba lagi.", "Download failed. Check your internet and try again."), r); return@launch }
+            _state.value = UpdateState.Ready(r)
+            if (ScreenSnapshot.appVisible) install(r)
+            else UpdateCheck.notify(app, tr("Unduhan selesai", "Download complete"), tr("Ketuk untuk memasang pembaruan.", "Tap to install the update."))
         }
     }
 
-    private fun install(file: File, a: UpdateState.Available) {
+    fun install(r: Release) {
+        val file = apk(r)
+        if (!file.exists()) { _state.value = UpdateState.Available(r); return }
         if (!app.packageManager.canRequestPackageInstalls()) {
+            _state.value = UpdateState.Ready(r, tr("Aktifkan \"Izinkan dari sumber ini\", kembali ke sini, lalu tekan Pasang.", "Enable \"Install from this source\", come back here, then tap Install."))
             app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            _state.value = UpdateState.Error(tr("Aktifkan izin \"Izinkan dari sumber ini\", lalu tekan Unduh lagi.", "Enable the \"Install from this source\" permission, then tap Download again."))
             return
         }
+        _state.value = UpdateState.Ready(r)
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
         app.startActivity(Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-        _state.value = a
     }
-
-    companion object { const val REPO = "nacoz99/BarsilStreamStudio" }
 }

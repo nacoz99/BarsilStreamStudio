@@ -23,14 +23,16 @@ fun UpdateCard(vm: UpdateViewModel) {
             UpdateState.Idle -> ""
             UpdateState.Checking -> tr("Memeriksa…", "Checking…")
             UpdateState.UpToDate -> tr("Sudah versi terbaru.", "You have the latest version.")
-            is UpdateState.Available -> tr("Tersedia: build ${s.code}", "Available: build ${s.code}")
+            is UpdateState.Available -> tr("Tersedia: build ${s.release.code}", "Available: build ${s.release.code}")
             is UpdateState.Downloading -> tr("Mengunduh ${s.percent}%", "Downloading ${s.percent}%")
+            is UpdateState.Ready -> s.note ?: tr("Build ${s.release.code} siap dipasang.", "Build ${s.release.code} is ready to install.")
             is UpdateState.Error -> s.msg
         })
         if (s is UpdateState.Downloading) LinearProgressIndicator(progress = { s.percent / 100f }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ vm.check() }, enabled = s !is UpdateState.Checking && s !is UpdateState.Downloading) { Text(tr("CEK PEMBARUAN", "CHECK FOR UPDATE")) }
-            if (s is UpdateState.Available) Button({ vm.downloadAndInstall(s) }) { Text(tr("UNDUH & PASANG", "DOWNLOAD & INSTALL")) }
+            if (s is UpdateState.Available) Button({ vm.download(s.release) }) { Text(tr("PERBARUI", "UPDATE")) }
+            if (s is UpdateState.Ready) Button({ vm.install(s.release) }) { Text(tr("PASANG", "INSTALL")) }
         }
     }
 }

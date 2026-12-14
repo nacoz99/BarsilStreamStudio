@@ -10,5 +10,6 @@ class BarsilApplication : Application() {
         UiPrefs.load(this)
         id.barsil.streamstudio.data.AppCache.start(this)
         id.barsil.streamstudio.data.CrashLog.install(this)
+        id.barsil.streamstudio.update.UpdateCheck.schedule(this)
     }
 }
