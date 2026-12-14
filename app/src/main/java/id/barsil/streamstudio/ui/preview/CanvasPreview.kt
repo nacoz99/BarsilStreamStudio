@@ -551,7 +551,7 @@ private fun loadPreviewBitmap(ctx: Context, uri: String): Bitmap? = runCatching 
 }.getOrNull()
 
 /** Bagian scene lama yang belum tersapu, sama dengan bentuk di wipe_fragment.glsl. */
-private fun remainingWipe(shape: Int, p: Float, w: Float, h: Float): Path = Path().apply {
+internal fun remainingWipe(shape: Int, p: Float, w: Float, h: Float): Path = Path().apply {
     fun polygon(vararg xy: Float) {
         moveTo(xy[0], xy[1])
         for (i in 2 until xy.size step 2) lineTo(xy[i], xy[i + 1])

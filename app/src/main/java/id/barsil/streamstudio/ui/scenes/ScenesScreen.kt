@@ -70,7 +70,7 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
             HintText(tr("Ketuk scene untuk memilihnya.", "Tap a scene to select it."))
         }
         DockPanel(tr("Transisi", "Transition")) {
-            TransitionPicker(s.transition) { vm.transition(it) }
+            TransitionPicker(s.transition, s.transitionMs) { vm.transition(it) }
             if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Durasi", "Duration"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
