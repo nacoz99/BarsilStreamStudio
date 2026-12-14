@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import id.barsil.streamstudio.data.UiPrefs
 import id.barsil.streamstudio.service.ScreenSnapshot
 import id.barsil.streamstudio.ui.BarsilApp
+import id.barsil.streamstudio.ui.SplashIntro
 import id.barsil.streamstudio.ui.theme.BarsilTheme
 
 class MainActivity : ComponentActivity() {
@@ -30,7 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { BarsilTheme { BarsilApp() } }
+        setContent { BarsilTheme { BarsilApp(); SplashIntro() } }
     }
     override fun onStart() { super.onStart(); ScreenSnapshot.appVisible = true }
     override fun onStop() { ScreenSnapshot.appVisible = false; super.onStop() }
