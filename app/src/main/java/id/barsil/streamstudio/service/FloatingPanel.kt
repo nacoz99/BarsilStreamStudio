@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -27,8 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 /**
- * Bar melayang di bawah layar selama siaran: komentar tampil satu per satu di atas deretan tombol
- * (durasi, mic, jeda, scene, pratinjau, lainnya). Tombol yang jarang dipakai ada di balik "lainnya".
+ * Bar melayang di bawah layar selama siaran: komentar tampil satu per satu di atas deretan tombol.
  * Jendelanya di atas aplikasi lain, jadi ikut terlihat bila yang disiarkan adalah layar HP.
  */
 class FloatingPanel(
@@ -53,7 +51,6 @@ class FloatingPanel(
 
     private val panel = LinearLayout(ctx)
     private val commentRow = LinearLayout(ctx)
-    private val divider = View(ctx)
     private val photo = ImageView(ctx)
     private val userName = TextView(ctx)
     private val message = TextView(ctx)
@@ -81,24 +78,17 @@ class FloatingPanel(
     /** Lebar tetap supaya kotak tidak berubah-ubah mengikuti panjang komentar. */
     private fun panelWidth() = minOf(ctx.resources.displayMetrics.widthPixels - dp(12), dp(380))
 
-    private fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-
-    /** Tombol bulat; tiap tombol mendapat bagian lebar yang sama. */
-    private fun button(icon: Int, label: String, onClick: () -> Unit): ImageView {
-        val view = ImageView(ctx).apply {
-            setImageResource(icon); contentDescription = label
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = circle(IDLE)
-            setOnClickListener { closeMenu(); onClick() }
-        }
-        val cell = FrameLayout(ctx)
-        cell.addView(view, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
-        bar.addView(cell, LinearLayout.LayoutParams(0, dp(38), 1f))
-        buttons += cell
-        return view
+    private fun button(icon: Int, label: String, onClick: () -> Unit) = ImageView(ctx).apply {
+        setImageResource(icon); contentDescription = label
+        setPadding(dp(3), dp(7), dp(3), dp(7))
+        setOnClickListener { closeMenu(); onClick() }
+        bar.addView(this, LinearLayout.LayoutParams(0, dp(36), 1f))
+        buttons += this
     }
 
-    private fun mark(v: ImageView, on: Boolean) { v.background = circle(if (on) ACTIVE else IDLE) }
+    private fun mark(v: ImageView, on: Boolean) {
+        v.background = if (on) rounded(0xFF5B6CFF.toInt(), 12) else null
+    }
 
     private fun buildCommentRow() {
         photo.scaleType = ImageView.ScaleType.CENTER_CROP
@@ -110,42 +100,31 @@ class FloatingPanel(
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         message.apply { textSize = 13f; setTextColor(Color.WHITE); maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         commentRow.gravity = Gravity.CENTER_VERTICAL
-        commentRow.setPadding(dp(12), dp(10), dp(12), dp(10))
+        commentRow.setPadding(dp(6), dp(4), dp(6), dp(6))
         commentRow.addView(photo, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
         commentRow.addView(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(userName); addView(message) },
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         commentRow.visibility = View.GONE
-        divider.setBackgroundColor(0x1AFFFFFF)
-        divider.visibility = View.GONE
-    }
-
-    private fun setCollapsed(c: Boolean) {
-        collapsed = c; closeMenu()
-        buttons.forEach { it.visibility = if (c) View.GONE else View.VISIBLE }
-        if (c) hideComment()
-        lp.width = if (c) WindowManager.LayoutParams.WRAP_CONTENT else panelWidth()
-        runCatching { wm.updateViewLayout(panel, lp) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = rounded(0xF2101319.toInt(), 20)
+        panel.setPadding(dp(5), dp(4), dp(5), dp(4))
+        panel.background = rounded(0xE60E1016.toInt(), 18)
         buildCommentRow()
         panel.addView(commentRow)
-        panel.addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)))
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(6), dp(8), dp(6))
         panel.addView(bar)
 
         // Titik status + durasi: merah = live, kuning = menyambung ulang. Seret untuk memindah bar.
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFEF4444.toInt()) }
-        time.apply { textSize = 12f; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); maxLines = 1; text = "00:00" }
+        time.apply { textSize = 11f; setTextColor(Color.WHITE); maxLines = 1; text = "00:00" }
         status.gravity = Gravity.CENTER
         status.contentDescription = tr("Geser bar", "Move bar")
         status.addView(dot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(4) })
         status.addView(time)
-        bar.addView(status, LinearLayout.LayoutParams(dp(68), dp(38)))
+        bar.addView(status, LinearLayout.LayoutParams(dp(58), dp(36)))
 
         val mic = button(R.drawable.fp_mic, "Mic") {
             scope.launch { val a = audioRepo.settings.first(); audioRepo.save(a.copy(micMuted = !a.micMuted)) }
@@ -155,6 +134,21 @@ class FloatingPanel(
             onTogglePause()
         }
         button(R.drawable.fp_layers, tr("Ganti scene", "Switch scene")) { sceneMenu() }
+        val sound = button(R.drawable.fp_music_note, "Soundboard") {
+            if (SoundboardOverlayService.running.value) SoundboardOverlayService.stop(ctx) else SoundboardOverlayService.start(ctx)
+        }
+        val chat = button(R.drawable.fp_forum, tr("Jendela chat", "Chat window")) {
+            if (ChatOverlayService.running.value) ChatOverlayService.stop(ctx) else ChatOverlayService.start(ctx)
+        }
+        lateinit var talk: ImageView
+        talk = button(R.drawable.fp_comment, tr("Komentar bergantian", "Rotating comments")) {
+            comments = !comments
+            prefs.edit().putBoolean("comments", comments).apply()
+            if (!comments) hideComment()
+            mark(talk, comments)
+        }
+        mark(talk, comments)
+        if (canSwitchCamera) button(R.drawable.fp_cameraswitch, tr("Ganti kamera", "Switch camera")) { onSwitchCamera() }
         lateinit var eye: ImageView
         eye = button(R.drawable.fp_visibility, tr("Pratinjau seluruh layar", "Full screen preview")) {
             if (preview.shown) preview.hide() else {
@@ -167,7 +161,16 @@ class FloatingPanel(
             }
             mark(eye, preview.shown)
         }
-        button(R.drawable.fp_more, tr("Lainnya", "More")) { moreMenu() }
+        lateinit var fold: ImageView
+        fun setCollapsed(c: Boolean) {
+            collapsed = c; closeMenu()
+            buttons.forEach { it.visibility = if (c) View.GONE else View.VISIBLE }
+            if (c) commentRow.visibility = View.GONE
+            lp.width = if (c) WindowManager.LayoutParams.WRAP_CONTENT else panelWidth()
+            runCatching { wm.updateViewLayout(panel, lp) }
+        }
+        fold = button(R.drawable.fp_chevron_down, tr("Ciutkan", "Collapse")) { setCollapsed(true) }
+        fold.alpha = 0.6f
 
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
@@ -209,6 +212,8 @@ class FloatingPanel(
                 mark(pause, it)
             }
         }
+        scope.launch { SoundboardOverlayService.running.collect { mark(sound, it) } }
+        scope.launch { ChatOverlayService.running.collect { mark(chat, it) } }
         scope.launch {
             StreamStateHolder.state.collect {
                 (dot.background as GradientDrawable).setColor(if (it.status == StreamStatus.LIVE) 0xFFEF4444.toInt() else 0xFFF59E0B.toInt())
@@ -277,7 +282,6 @@ class FloatingPanel(
         userName.text = line.user; message.text = line.text
         photo.visibility = View.VISIBLE
         commentRow.visibility = View.VISIBLE
-        divider.visibility = View.VISIBLE
     }
 
     private fun showNotice(title: String, text: String) {
@@ -286,60 +290,10 @@ class FloatingPanel(
         photo.visibility = View.GONE
         userName.text = title; message.text = text
         commentRow.visibility = View.VISIBLE
-        divider.visibility = View.VISIBLE
         scope.launch { delay(4000); if (photo.tag == null) hideComment() }
     }
 
-    private fun hideComment() { commentRow.visibility = View.GONE; divider.visibility = View.GONE }
-
-    /** Kartu kecil berlabel tepat di atas bar. */
-    private fun moreMenu() {
-        val row = LinearLayout(ctx).apply { setPadding(dp(8), dp(10), dp(8), dp(8)); background = rounded(0xF2101319.toInt(), 20) }
-        fun item(icon: Int, label: String, on: Boolean, tap: () -> Unit) {
-            val cell = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-                contentDescription = label
-                setOnClickListener { closeMenu(); tap() }
-            }
-            cell.addView(ImageView(ctx).apply {
-                setImageResource(icon); setPadding(dp(8), dp(8), dp(8), dp(8)); background = circle(if (on) ACTIVE else IDLE)
-            }, LinearLayout.LayoutParams(dp(38), dp(38)))
-            cell.addView(TextView(ctx).apply {
-                text = label; textSize = 10f; setTextColor(0xFFC6CCD8.toInt()); maxLines = 1
-                gravity = Gravity.CENTER; ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(4), 0, 0)
-            })
-            row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        val sound = SoundboardOverlayService.running.value
-        item(R.drawable.fp_music_note, tr("Suara", "Sounds"), sound) {
-            if (sound) SoundboardOverlayService.stop(ctx) else SoundboardOverlayService.start(ctx)
-        }
-        val chat = ChatOverlayService.running.value
-        item(R.drawable.fp_forum, "Chat", chat) {
-            if (chat) ChatOverlayService.stop(ctx) else ChatOverlayService.start(ctx)
-        }
-        item(R.drawable.fp_comment, tr("Komentar", "Comments"), comments) {
-            comments = !comments
-            prefs.edit().putBoolean("comments", comments).apply()
-            if (!comments) hideComment()
-        }
-        if (canSwitchCamera) item(R.drawable.fp_cameraswitch, tr("Kamera", "Camera"), false) { onSwitchCamera() }
-        item(R.drawable.fp_chevron_down, tr("Ciutkan", "Collapse"), false) { setCollapsed(true) }
-        showMenu(row, panelWidth(), WindowManager.LayoutParams.WRAP_CONTENT)
-    }
-
-    private fun showMenu(view: View, width: Int, height: Int) {
-        val mlp = window(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).apply {
-            this.width = width; this.height = height
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            x = lp.x
-            y = lp.y + panel.height + dp(6)
-        }
-        view.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) closeMenu(); false }
-        closeMenu()
-        if (runCatching { wm.addView(view, mlp) }.isSuccess) menu = view
-    }
+    private fun hideComment() { commentRow.visibility = View.GONE }
 
     private fun sceneMenu() {
         if (paused) return   // selagi dijeda scene tidak diganti dari panel
@@ -354,8 +308,17 @@ class FloatingPanel(
                     setOnClickListener { closeMenu(); scope.launch { sceneRepo.setActive(sc.id) } }
                 })
             }
-            val view = ScrollView(ctx).apply { background = rounded(0xF2101319.toInt(), 14); addView(list) }
-            showMenu(view, dp(170), if (state.scenes.size > 6) dp(260) else WindowManager.LayoutParams.WRAP_CONTENT)
+            val view = ScrollView(ctx).apply { background = rounded(0xF20E1016.toInt(), 14); addView(list) }
+            val mlp = window(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).apply {
+                width = dp(170)
+                if (state.scenes.size > 6) height = dp(260)
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                x = lp.x
+                y = lp.y + panel.height + dp(6)
+            }
+            view.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) closeMenu(); false }
+            closeMenu()
+            if (runCatching { wm.addView(view, mlp) }.isSuccess) menu = view
         }
     }
 
@@ -373,8 +336,6 @@ class FloatingPanel(
 
     companion object {
         private const val PREFS = "float_panel"
-        private const val IDLE = 0x14FFFFFF
-        private const val ACTIVE = 0xFF5B6CFF.toInt()
         fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
         fun setEnabled(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
         fun allowed(c: Context) = enabled(c) && Settings.canDrawOverlays(c)
