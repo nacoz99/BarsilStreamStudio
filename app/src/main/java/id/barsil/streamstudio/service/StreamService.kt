@@ -694,7 +694,7 @@ class StreamService : Service(), ConnectChecker {
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CH, "Streaming", NotificationManager.IMPORTANCE_LOW))
-        return NotificationCompat.Builder(this, CH).setContentTitle("BARSIL STREAM STUDIO")
+        return NotificationCompat.Builder(this, CH).setContentTitle("BARSTREAM")
             .setContentText(if (recordMode) tr("Sedang merekam", "Recording") else tr("Siaran sedang berjalan", "A stream is running")).setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build()
     }
 

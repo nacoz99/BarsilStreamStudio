@@ -58,7 +58,7 @@ fun SplashIntro() {
             }
         }
         Spacer(Modifier.height(20.dp))
-        StrokeText(listOf("BARSIL", "STREAM STUDIO"), { stroke.value }, { fill.value })
+        StrokeText(listOf("BARSTREAM"), { stroke.value }, { fill.value })
       }
     }
 }
@@ -68,7 +68,7 @@ fun SplashIntro() {
 private fun StrokeText(lines: List<String>, progress: () -> Float, filled: () -> Float) {
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(92.dp)) {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
         }
         drawIntoCanvas { canvas ->
             var y = 0f

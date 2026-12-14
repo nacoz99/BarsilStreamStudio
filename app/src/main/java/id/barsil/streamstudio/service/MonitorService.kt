@@ -35,7 +35,7 @@ class MonitorService : Service() {
         if (data == null || monitor != null) { if (monitor == null) stopSelf(); return START_NOT_STICKY }
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("monitor", tr("Pantau audio", "Audio monitor"), NotificationManager.IMPORTANCE_LOW))
-        val note = NotificationCompat.Builder(this, "monitor").setContentTitle("BARSIL STREAM STUDIO")
+        val note = NotificationCompat.Builder(this, "monitor").setContentTitle("BARSTREAM")
             .setContentText(tr("Memantau suara (tidak sedang siaran)", "Monitoring audio (not streaming)")).setSmallIcon(android.R.drawable.ic_media_play).build()
         ServiceCompat.startForeground(this, 2, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         runCatching {
