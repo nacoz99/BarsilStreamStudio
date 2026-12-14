@@ -335,7 +335,7 @@ private fun CameraLayer(view: PreviewView, src: Source) {
 }
 
 @Composable
-private fun OverlayBox(
+internal fun OverlayBox(
     s: Source, cw: androidx.compose.ui.unit.Dp, ch: androidx.compose.ui.unit.Dp,
     interactive: Boolean, selected: Boolean, onSelect: (String) -> Unit, onUpdate: (Source) -> Unit,
     showWidget: Boolean = false, portrait: Boolean = false, onTap: (String) -> Unit = {},

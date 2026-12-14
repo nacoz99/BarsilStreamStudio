@@ -34,6 +34,7 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
     val s = st ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     var nameDialog by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id atau null=baru, teks)
     var deleting by remember { mutableStateOf<Scene?>(null) }
+    var trying by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -71,6 +72,9 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
         }
         DockPanel(tr("Transisi", "Transition")) {
             TransitionPicker(s.transition, s.transitionMs) { vm.transition(it) }
+            if (s.scenes.size > 1) Button({ trying = true }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                Text(tr("Coba di scene saya", "Try on my scenes"))
+            } else HintText(tr("Tambah scene kedua untuk mencoba transisi di scene Anda.", "Add a second scene to try transitions on your scenes."))
             if (s.transition != TransitionType.CUT) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Durasi", "Duration"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
@@ -94,6 +98,8 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
             }) { Text(tr("SIMPAN", "SAVE")) } },
             dismissButton = { TextButton({ nameDialog = null }) { Text(tr("BATAL", "CANCEL")) } })
     }
+    if (trying) TryTransitionDialog(s, onPick = { vm.transition(it) }, onClose = { trying = false })
+
     deleting?.let { sc ->
         AlertDialog(onDismissRequest = { deleting = null },
             title = { Text(tr("Hapus scene?", "Delete scene?")) }, text = { Text(tr("\"${sc.name}\" akan dihapus.", "\"${sc.name}\" will be deleted.")) },
