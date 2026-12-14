@@ -1,6 +1,10 @@
 package id.barsil.streamstudio.ui.chat
 
 import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -64,6 +68,10 @@ internal fun PlatformLoginDialog(p: ChatPlatform, onUsername: (String) -> Unit, 
     val name = p.label.substringBefore(" (")
     var web by remember { mutableStateOf<WebView?>(null) }
     var found by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableIntStateOf(0) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var desktop by remember { mutableStateOf(false) }
+    var mobileUa by remember { mutableStateOf("") }
 
     fun accept(raw: String) { normalizeChatRef(p, raw)?.let { found = it } }
 
@@ -87,7 +95,15 @@ internal fun PlatformLoginDialog(p: ChatPlatform, onUsername: (String) -> Unit, 
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Login $name", "Log in to $name"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton({ web?.reload() }) { Text(tr("MUAT ULANG", "RELOAD")) }
+                    // Sebagian halaman login hanya tampil dalam salah satu mode.
+                    TextButton({
+                        web?.let { w ->
+                            desktop = !desktop; problem = null
+                            w.settings.userAgentString = chromeUa(mobileUa, desktop)
+                            w.loadUrl(if (desktop) start.replace("//m.facebook", "//www.facebook") else start)
+                        }
+                    }) { Text(if (desktop) tr("MODE HP", "MOBILE") else "DESKTOP") }
+                    TextButton({ problem = null; web?.reload() }) { Text(tr("MUAT ULANG", "RELOAD")) }
                     TextButton(onClose) { Text(tr("SELESAI", "DONE")) }
                 }
                 found?.let { u ->
@@ -98,9 +114,23 @@ internal fun PlatformLoginDialog(p: ChatPlatform, onUsername: (String) -> Unit, 
                 if (p == ChatPlatform.FACEBOOK) Text(tr("Setelah login, tekan SELESAI lalu isi link video live.",
                     "After logging in, tap DONE and enter the live video link."),
                     Modifier.padding(horizontal = 12.dp), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                if (progress < 100) LinearProgressIndicator(Modifier.fillMaxWidth())
+                problem?.let { Text(it, Modifier.padding(12.dp), color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
                 AndroidView(
                     factory = { c ->
                         WebView(c).apply {
+                            // Tanpa ukuran penuh yang eksplisit, halaman login bisa tampil putih kosong.
+                            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.databaseEnabled = true
+                            settings.setSupportZoom(true)
+                            settings.builtInZoomControls = true
+                            settings.displayZoomControls = false
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(v: WebView, newProgress: Int) { progress = newProgress }
+                            }
+                            mobileUa = settings.userAgentString
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
@@ -119,6 +149,13 @@ internal fun PlatformLoginDialog(p: ChatPlatform, onUsername: (String) -> Unit, 
                                     return !isAllowedChatUrl(r.url.toString())
                                 }
                                 override fun onPageFinished(v: WebView, url: String) { CookieManager.getInstance().flush() }
+                                override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                                    if (r.isForMainFrame) problem = tr("Halaman gagal dimuat: ", "Page failed to load: ") + e.description
+                                }
+                                override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
+                                    if (r.isForMainFrame) problem = tr("Platform menolak halaman ini (kode ${e.statusCode}).",
+                                        "The platform rejected this page (code ${e.statusCode}).")
+                                }
                             }
                             loadUrl(start)
                             web = this
