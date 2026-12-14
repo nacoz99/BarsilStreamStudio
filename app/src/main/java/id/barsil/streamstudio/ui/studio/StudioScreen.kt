@@ -204,6 +204,7 @@ fun StudioScreen() {
                 }
             }
             RecordingCard(busy)
+            FloatingPanelSwitch()
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
         } else OverlayModeCard(busy)

@@ -92,6 +92,10 @@ class StreamService : Service(), ConnectChecker {
     private val alertEffect = LevelEffect { AudioLevels.alert.value = it }
     private var audioJob: Job? = null
     private var chatJob: Job? = null
+    // Panel melayang dan jeda siaran.
+    private var floating: FloatingPanel? = null
+    private var pauseFilter: GuardedImageFilter? = null
+    private var lastAudio: AudioSettings? = null
     // Rekam lokal.
     private var recordMode = false
     private var recFile: java.io.File? = null
@@ -242,6 +246,11 @@ class StreamService : Service(), ConnectChecker {
         }
         CrashLog.mark(applicationContext, "berjalan")
         previewStream.value = st   // layar boleh menempelkan pratinjau
+        if (FloatingPanel.allowed(this)) {
+            floating?.close()
+            floating = FloatingPanel(this, canSwitchCamera = mainKind == 2,
+                onSwitchCamera = { cameraSource?.switchCamera() }, onTogglePause = { togglePause() }).also { it.show() }
+        }
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
         audioJob = scope.launch {
@@ -276,7 +285,7 @@ class StreamService : Service(), ConnectChecker {
                     }
                     shownScene = next
                     val gl = stream?.getGlInterface() ?: return@collect
-                    if (changed && x.transition != TransitionType.CUT && canApply(next)) {
+                    if (changed && pauseFilter == null && x.transition != TransitionType.CUT && canApply(next)) {
                         boostBitrate(x.transitionMs + 1500L)
                         SceneTransition(gl, outFps, flipX, flipY, outW.toFloat() / outH.coerceAtLeast(1)).run(x.transition, x.transitionMs) {
                             shownId = next.id
@@ -302,11 +311,44 @@ class StreamService : Service(), ConnectChecker {
     }
 
     private fun applyAudio(a: AudioSettings) {
-        micEffect.gain = a.micVolume; micEffect.muted = a.micMuted
+        lastAudio = a
+        val paused = pauseFilter != null
+        micEffect.gain = a.micVolume; micEffect.muted = a.micMuted || paused
         micVoice.fx = VoiceFx.decode(a.voiceFx)
-        internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn
-        alertEffect.gain = a.alertVolume; alertEffect.muted = !a.alertOn
+        internalEffect.gain = a.internalVolume; internalEffect.muted = !a.internalOn || paused
+        alertEffect.gain = a.alertVolume; alertEffect.muted = !a.alertOn || paused
         AudioLevels.duckMic = a.duck
+    }
+
+    /** Jeda = gambar diganti layar "Siaran dijeda" dan semua suara dimatikan; sambungan tetap hidup. */
+    private fun togglePause(): Boolean {
+        val gl = stream?.getGlInterface() ?: return false
+        val current = pauseFilter
+        if (current != null) {
+            gl.removeFilter(current)
+            pauseFilter = null
+        } else {
+            val f = GuardedImageFilter()
+            gl.addFilter(f)   // paling atas; layer scene disisipkan di bawahnya
+            f.setImage(pauseImage())
+            f.setScale(100f, 100f); f.setPosition(0f, 0f); f.setAlpha(1f)
+            pauseFilter = f
+        }
+        lastAudio?.let { applyAudio(it) }
+        return pauseFilter != null
+    }
+
+    private fun pauseImage(): Bitmap {
+        val w = (outW / 2).coerceAtLeast(160); val h = (outH / 2).coerceAtLeast(90)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(Color.BLACK)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER
+            textSize = minOf(w, h) * 0.08f; isFakeBoldText = true
+        }
+        canvas.drawText(tr("Siaran dijeda", "Stream paused"), w / 2f, h / 2f, paint)
+        return bmp
     }
 
     /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */
@@ -653,6 +695,8 @@ class StreamService : Service(), ConnectChecker {
         CrashLog.clean(applicationContext)
         // Urutan sama dengan siaran: lepas pratinjau dulu, baru hentikan rekaman dan sumber video.
         // (Menghentikan sumber saat pratinjau masih menempel membuat thread GL memperbarui texture yang sudah ditutup.)
+        floating?.close(); floating = null
+        pauseFilter = null
         closePreview()
         finishRecording()
         LiveSession.finish()
@@ -679,6 +723,7 @@ class StreamService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         CrashLog.clean(applicationContext)
+        floating?.close(); floating = null
         closePreview()
         finishRecording()
         LiveSession.finish()
