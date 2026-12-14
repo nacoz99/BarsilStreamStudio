@@ -707,7 +707,8 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 if (src.uri.startsWith(Market.elementUri("avatar_"))) {
                     Text(tr("Karakter", "Character"), style = MaterialTheme.typography.labelSmall, color = BarsilColors.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("avatar_male" to tr("Laki-laki", "Male"), "avatar_female" to tr("Perempuan", "Female")).forEach { (id, label) ->
+                        listOf("avatar_male" to tr("Laki-laki", "Male"), "avatar_male2" to tr("Laki-laki Perak", "Male Silver"),
+                            "avatar_female" to tr("Perempuan", "Female"), "avatar_female2" to tr("Perempuan Aqua", "Female Aqua")).forEach { (id, label) ->
                             FilterChip(o.uri == Market.elementUri(id), { o = o.copy(uri = Market.elementUri(id)); onCommit(o) }, { Text(label) })
                         }
                     }

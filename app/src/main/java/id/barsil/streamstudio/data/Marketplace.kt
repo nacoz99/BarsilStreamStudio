@@ -45,6 +45,8 @@ object Market {
         // ---- Elemen ----
         el("avatar_male", "karakter", tr("Karakter Laki-laki", "Male Character"), "avatar_m", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
         el("avatar_female", "karakter", tr("Karakter Perempuan", "Female Character"), "avatar_f", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
+        el("avatar_male2", "karakter", tr("Karakter Laki-laki · Perak", "Male Character · Silver"), "avatar_m2", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
+        el("avatar_female2", "karakter", tr("Karakter Perempuan · Aqua", "Female Character · Aqua"), "avatar_f2", .02f, .55f, .22f, .45f, .02f, .70f, .46f, .28f),
         el("chat_card_glass", "feed", "Chat Card Glass Blur", "card", .03f, .42f, .32f, .54f, .04f, .56f, .92f, .38f),
         el("chat_bubble_glass", "feed", "Chat Bubble Glass Vertical", "bubble", .03f, .44f, .30f, .52f, .04f, .56f, .90f, .38f),
         el("chat_glass_rows", "feed", "Chat Glass Blur Vertical 4 Rows", "rows", .03f, .62f, .40f, .34f, .04f, .70f, .92f, .26f),
