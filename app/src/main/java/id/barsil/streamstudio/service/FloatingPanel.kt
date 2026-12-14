@@ -374,7 +374,7 @@ class FloatingPanel(
     companion object {
         private const val PREFS = "float_panel"
         private const val IDLE = 0x14FFFFFF
-        private const val ACTIVE = 0xFF7C2CFF.toInt()
+        private const val ACTIVE = 0xFF5B6CFF.toInt()
         fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
         fun setEnabled(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
         fun allowed(c: Context) = enabled(c) && Settings.canDrawOverlays(c)
