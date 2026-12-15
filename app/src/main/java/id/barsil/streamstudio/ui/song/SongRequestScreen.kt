@@ -285,6 +285,56 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
     }
 }
 
+/** Persistent YouTube player hosted above NavHost so tab changes do not destroy its WebView. */
+@Composable
+fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
+    val settings by SongRequest.settings.collectAsStateWithLifecycle()
+    val selected by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
+    val track = selected?.takeIf { settings.source == "youtube" } ?: return
+    key(track.id) {
+        Column(
+            modifier = modifier.width(196.dp).clip(RoundedCornerShape(14.dp))
+                .background(BarsilColors.PanelHigh).padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(track.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AndroidView(factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                            val target = request.url.toString()
+                            if (target.startsWith("intent://")) {
+                                return try {
+                                    val intent = android.content.Intent.parseUri(target, android.content.Intent.URI_INTENT_SCHEME)
+                                    val fallback = intent.getStringExtra("browser_fallback_url")
+                                    try { view.context.startActivity(intent) } catch (_: Exception) {
+                                        if (!fallback.isNullOrBlank()) view.loadUrl(fallback) else view.loadUrl("https://www.youtube.com/")
+                                    }
+                                    true
+                                } catch (_: Exception) { true }
+                            }
+                            return !(target.startsWith("https://") || target.startsWith("http://"))
+                        }
+                    }
+                    loadDataWithBaseURL("https://www.youtube.com", """<!doctype html><html><head>
+                        <meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                        <body style="margin:0;background:#000"><iframe width="100%" height="110"
+                        src="https://www.youtube.com/embed/${track.id}?playsinline=1" title="YouTube video player"
+                        frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
+                        "text/html", "UTF-8", null)
+                }
+            }, modifier = Modifier.fillMaxWidth().height(110.dp))
+        }
+    }
+}
+
 @Composable
 private fun YouTubeSetup(
     apiKey: String, onApiKeyChange: (String) -> Unit,
@@ -327,52 +377,8 @@ private fun YouTubeSetup(
             Text(tr("Sedang dipilih", "Selected video"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan)
             Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            key(track.id) {
-                AndroidView(
-                    factory = { context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = true
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: android.webkit.WebResourceRequest
-                                ): Boolean {
-                                    val target = request.url.toString()
-                                    if (target.startsWith("intent://")) {
-                                        return try {
-                                            val intent = android.content.Intent.parseUri(
-                                                target, android.content.Intent.URI_INTENT_SCHEME
-                                            )
-                                            val fallback = intent.getStringExtra("browser_fallback_url")
-                                            try {
-                                                view.context.startActivity(intent)
-                                            } catch (_: Exception) {
-                                                if (!fallback.isNullOrBlank()) view.loadUrl(fallback)
-                                                else view.loadUrl("https://www.youtube.com/")
-                                            }
-                                            true
-                                        } catch (_: Exception) { true }
-                                    }
-                                    return !(target.startsWith("https://") || target.startsWith("http://"))
-                                }
-                            }
-                            loadDataWithBaseURL(
-                                "https://www.youtube.com",
-                                """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-                                <body style="margin:0;background:#000"><iframe width="100%" height="220"
-                                src="https://www.youtube.com/embed/${track.id}?playsinline=1"
-                                title="YouTube video player" frameborder="0"
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
-                                "text/html", "UTF-8", null
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(220.dp)
-                )
-            }
+            HintText(tr("Pemutar tetap berjalan di mini-player saat Anda membuka menu lain.",
+                "The player stays active in the mini-player while you open other menus."))
         }
     }
 }

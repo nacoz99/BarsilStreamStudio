@@ -40,6 +40,7 @@ import id.barsil.streamstudio.ui.donasi.DonasiScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
 import id.barsil.streamstudio.ui.song.SongRequestScreen
+import id.barsil.streamstudio.ui.song.YouTubeMiniPlayerHost
 import id.barsil.streamstudio.ui.sources.SourcesScreen
 import id.barsil.streamstudio.ui.studio.StudioScreen
 import id.barsil.streamstudio.ui.theme.BarsilColors
@@ -104,6 +105,9 @@ fun BarsilApp() {
                     composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
                 }
             }
+            YouTubeMiniPlayerHost(
+                Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 90.dp)
+            )
             val tabs = Tab.values()
             val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) ||
                 (it == Tab.Studio && current == "song") }
