@@ -1,0 +1,170 @@
+package id.barsil.streamstudio.service
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.PowerManager
+import id.barsil.streamstudio.data.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * MediaPlayer untuk satu lagu. Suaranya keluar sebagai media milik aplikasi ini, sehingga tertangkap
+ * jalur "Alert" di MixSource dan ikut tersiar, dengan volume sendiri.
+ */
+private class MediaSongPlayer(private val ctx: Context) : SongPlayer {
+    private var mp: MediaPlayer? = null
+    private var ready = false
+    private var volume = 0.5f
+
+    override fun load(url: String, onReady: (Int) -> Unit, onDone: () -> Unit, onError: () -> Unit) {
+        release()
+        val p = MediaPlayer()
+        mp = p
+        try {
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            p.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK)
+            p.setVolume(volume, volume)
+            p.setOnPreparedListener { if (mp === p) { ready = true; onReady(it.duration.coerceAtLeast(0)) } }
+            p.setOnCompletionListener { if (mp === p) onDone() }
+            p.setOnErrorListener { _, _, _ -> if (mp === p) onError(); true }
+            p.setDataSource(url)
+            p.prepareAsync()
+        } catch (e: Exception) {
+            android.util.Log.e("BarsilStream", "Song load failed", e)
+            onError()
+        }
+    }
+
+    override fun play() { if (ready) runCatching { mp?.start() } }
+    override fun pause() { if (ready) runCatching { mp?.pause() } }
+    override fun restart() { if (ready) runCatching { mp?.seekTo(0) } }
+    override fun positionMs(): Int = if (ready) runCatching { mp?.currentPosition }.getOrNull() ?: 0 else 0
+    override fun setVolume(v: Float) { volume = v; runCatching { mp?.setVolume(v, v) } }
+    override fun release() {
+        val p = mp ?: return
+        mp = null; ready = false
+        runCatching { p.reset() }
+        p.release()
+    }
+}
+
+/**
+ * Song Request untuk seluruh aplikasi: membaca komentar dari [TikTokChatHub] (koneksi chat yang sama,
+ * tidak membuat koneksi baru) dan memutar lagu lewat [SongController]. Panggil dari thread utama.
+ */
+object SongRequest {
+    private const val PREFS = "song_request"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var app: Context? = null
+    private lateinit var controller: SongController
+    private val _settings = MutableStateFlow(SongSettings())
+    val settings: StateFlow<SongSettings> = _settings
+    val state: StateFlow<SongState> get() = controller.state
+
+    fun init(context: Context) {
+        if (app != null) return
+        val c = context.applicationContext
+        app = c
+        SpotifyApi.init(c)
+        _settings.value = load(c)
+        val audius = MediaSongPlayer(c)
+        val spotify = SpotifyPlayer(scope)
+        val route = object : SongPlayer {
+            private val cur get() = if (_settings.value.source == "spotify") spotify else audius
+            override fun load(url: String, onReady: (Int) -> Unit, onDone: () -> Unit, onError: () -> Unit) = cur.load(url, onReady, onDone, onError)
+            override fun play() = cur.play()
+            override fun pause() = cur.pause()
+            override fun restart() = cur.restart()
+            override fun positionMs() = cur.positionMs()
+            override fun setVolume(v: Float) = audius.setVolume(v)
+            override fun release() { audius.release(); spotify.release() }
+        }
+        controller = SongController(route, { q -> if (_settings.value.source == "spotify") SpotifyApi.search(q) else AudiusApi.search(q) },
+            scope, text = { id, en -> tr(id, en) })
+        controller.apply(_settings.value)
+        scope.launch {
+            var seen = -1L
+            TikTokChatHub.lines.collect { lines ->
+                lines.forEach { if (it.id > seen) {
+                    seen = it.id
+                    if (_settings.value.source != "youtube") controller.onChat(it.user, it.text, it.avatar)
+                } }
+            }
+        }
+        scope.launch {
+            controller.state.map { it.phase == SongPhase.PLAYING }.distinctUntilChanged().collectLatest { playing ->
+                AudioLevels.musicSound = playing   // musik jangan sampai membuat mic diredam terus
+                while (playing) { delay(500); controller.tick() }
+            }
+        }
+    }
+
+    private fun load(c: Context): SongSettings {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val d = SongSettings()
+        return SongSettings(p.getBoolean("enabled", d.enabled), p.getFloat("volume", d.volume).coerceIn(0f, 1f),
+            p.getInt("maxQueue", d.maxQueue), p.getInt("cooldown", d.cooldownSec), p.getInt("maxDuration", d.maxDurationSec),
+            notify = p.getBoolean("notify", d.notify), source = p.getString("source", d.source).orEmpty().let { if (it in setOf("spotify", "youtube")) it else "audius" })
+    }
+
+    fun update(f: (SongSettings) -> SongSettings) {
+        val c = app ?: return
+        val before = _settings.value
+        val n = f(before)
+        if (n.source != before.source) controller.reset()   // ganti sumber: hentikan lagu lama dan kosongkan antrean
+        _settings.value = n
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", n.enabled).putFloat("volume", n.volume)
+            .putInt("maxQueue", n.maxQueue).putInt("cooldown", n.cooldownSec).putInt("maxDuration", n.maxDurationSec)
+            .putBoolean("notify", n.notify).putString("source", n.source).apply()
+        controller.apply(n)
+    }
+
+    /** Request yang diketik streamer sendiri, juga untuk mencoba tanpa penonton. */
+    fun requestFromHost(query: String) {
+        if (_settings.value.source == "youtube") return
+        val cmd = parseSongCommand(query)
+        controller.request((cmd as? SongCommand.Play)?.query ?: query, "host", host = true)
+    }
+
+    fun playPause() = controller.playPause()
+    fun next() = controller.next()
+    fun previous() = controller.previous()
+    fun stop() = controller.stop()
+    fun remove(key: Long) = controller.remove(key)
+    fun clearQueue() = controller.clearQueue()
+    fun setStreamPaused(paused: Boolean) { if (app != null) controller.setStreamPaused(paused) }
+    fun endSession() { if (app != null) controller.reset() }
+
+    fun phaseLabel(p: SongPhase): String = when (p) {
+        SongPhase.IDLE -> tr("Menunggu request", "Waiting for requests")
+        SongPhase.LOADING -> tr("Memuat…", "Loading…")
+        SongPhase.PLAYING -> tr("Diputar", "Playing")
+        SongPhase.PAUSED -> tr("Dijeda", "Paused")
+        SongPhase.STOPPED -> tr("Berhenti", "Stopped")
+    }
+
+    /** Keadaan untuk elemen overlay (window.barsilFeed). */
+    fun feed(): JSONObject {
+        val o = JSONObject()
+        if (app == null) return o
+        val s = state.value
+        val set = _settings.value
+        val now = System.currentTimeMillis()
+        fun item(i: SongItem) = JSONObject().put("title", i.track.title).put("artist", i.track.artist)
+            .put("requester", i.requester).put("cover", i.track.cover)
+        o.put("current", s.current?.let(::item) ?: JSONObject.NULL)
+        o.put("phase", s.phase.name).put("status", phaseLabel(s.phase))
+        o.put("position", s.positionMs / 1000).put("duration", s.durationMs / 1000)
+        o.put("queue", JSONArray().also { a -> s.queue.take(5).forEach { a.put(item(it)) } }).put("count", s.queue.size)
+        o.put("notice", s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text ?: "")
+        o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)
+        o.put("l", JSONObject().put("next", tr("Berikutnya", "Up next")).put("by", tr("request", "requested by"))
+            .put("queue", tr("antrean", "in queue")).put("empty", tr("Belum ada lagu", "No song yet"))
+            .put("hint", tr("Ketik !play judul lagu", "Type !play song title")).put("more", tr("lainnya", "more")))
+        return o
+    }
+}

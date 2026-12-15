@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html{font-size:min(5.4vw,10vh)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Poppins","Segoe UI",system-ui,Roboto,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#root{position:absolute;left:0;top:0;right:0;bottom:0}
+.av{width:2.4rem;height:2.4rem;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:1.1rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.new{animation:none}
+@keyframes in{from{opacity:0;transform:translateY(1.4rem) scale(.96)}to{opacity:1;transform:none}}
+.u{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t{word-break:break-word;overflow-wrap:anywhere}
+
+
+.wrap{position:absolute;left:0;top:0;padding:.3rem}
+.live{display:inline-flex;align-items:center;gap:.4rem;padding:.25rem .9rem .25rem .6rem;background:linear-gradient(135deg,#ff3b4e,#d0102a);transform:skewX(-14deg);border-radius:.3rem;font-weight:900;font-style:italic;font-size:.75rem;letter-spacing:.14em;box-shadow:0 .2rem .8rem rgba(255,40,70,.45);position:relative;z-index:2;margin-left:.6rem}
+.live i{width:.5rem;height:.5rem;border-radius:50%;background:#fff;animation:bl 1.4s infinite}
+@keyframes bl{50%{opacity:.25}}
+.panel{display:flex;gap:2.2rem;margin-top:-.35rem;padding:1.1rem 1.6rem .8rem;border-radius:.5rem;background:linear-gradient(160deg,rgba(40,44,56,.92),rgba(14,16,22,.92));border:1px solid rgba(255,255,255,.14);box-shadow:0 .5rem 1.4rem rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12)}
+.panel small{display:block;font-size:.55rem;letter-spacing:.18em;color:#9aa3b5;font-weight:700}
+.panel b{display:block;font-size:1.7rem;font-weight:800;margin-top:.15rem;font-variant-numeric:tabular-nums}
+.av{position:relative;overflow:hidden}.av img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+</style></head><body><div id="root"><div class="wrap"><div class="live"><i></i>LIVE</div><div class="panel"><div><small>VIEWERS</small><b id="v">0</b></div><div><small>PEAK</small><b id="p">0</b></div></div></div></div><script>
+var S={viewers:null,peak:0,chat:[],demo:false};
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function hue(u){var h=0;u=String(u||'?');for(var i=0;i<u.length;i++)h=(h*31+u.charCodeAt(i))%360;return h}
+function av(u,a){var h=hue(u);var l=esc(String(u||'?').replace(/^@/,'').charAt(0).toUpperCase());var im=(a&&/^https:\/\//.test(a))?'<img src="'+esc(a)+'" referrerpolicy="no-referrer" onerror="this.remove()">':'';return '<div class="av" style="background:linear-gradient(135deg,hsl('+h+',70%,55%),hsl('+((h+50)%360)+',70%,38%))">'+l+im+'</div>'}
+var P={};function pre(a){if(a&&!P[a]){var i=new Image();i.referrerPolicy='no-referrer';i.src=a;P[a]=i}}
+var DEMO=[{id:-5,user:'nana',text:'liked x8'},{id:-4,user:'kevin',text:'wkwk mantap'},{id:-3,user:'rio_gamer',text:'sent Lion x10'},{id:-2,user:'Dewi',text:'halo kak, semangat ya!'},{id:-1,user:'budi.gg',text:'gas kak push mythic!'}];
+function chatNow(){return S.chat.length?S.chat:(S.demo?DEMO:[])}
+var seen={};
+function mark(list){var out=[];list.forEach(function(c){out.push(!seen[c.id]);});list.forEach(function(c){seen[c.id]=1});return out}
+window.barsilFeed=function(s){S.viewers=(s.viewers===undefined?null:s.viewers);S.peak=s.peak||0;S.chat=s.chat||[];S.chat.forEach(function(c){pre(c.avatar)});S.demo=!!s.demo;try{render()}catch(e){}};
+
+var cv=0,cp=0,tv=0,tp=0,tmr=null;
+function fmt(n){return Math.round(n).toLocaleString('id-ID')}
+function tick(){cv+=(tv-cv)*.25;cp+=(tp-cp)*.25;if(Math.abs(tv-cv)<.5)cv=tv;if(Math.abs(tp-cp)<.5)cp=tp;document.getElementById('v').textContent=fmt(cv);document.getElementById('p').textContent=fmt(cp);if(cv===tv&&cp===tp){clearInterval(tmr);tmr=null}}
+function render(){tv=S.viewers!=null?S.viewers:(S.demo?1284:0);tp=Math.max(S.peak,S.viewers||0,S.demo&&S.viewers==null?1960:0);if(!tmr)tmr=setInterval(tick,50)}
+</script></body></html>
