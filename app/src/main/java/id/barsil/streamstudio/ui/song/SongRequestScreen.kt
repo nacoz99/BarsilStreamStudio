@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -302,35 +303,13 @@ private fun YouTubeSetup(
             Text(if (busy) tr("MENCARI…", "SEARCHING…") else tr("CARI DI YOUTUBE", "SEARCH YOUTUBE"))
         }
         if (error.isNotBlank()) Text(error, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
-        selected?.let { track ->
-            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-            AndroidView(
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        webViewClient = WebViewClient()
-                        loadDataWithBaseURL(
-                            "https://www.youtube.com",
-                            """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-                            <body style="margin:0;background:#000"><iframe width="100%" height="220"
-                            src="https://www.youtube.com/embed/${track.id}?playsinline=1"
-                            title="YouTube video player" frameborder="0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
-                            "text/html", "UTF-8", null
-                        )
-                    }
-                },
-                update = { },
-                modifier = Modifier.fillMaxWidth().height(220.dp)
-            )
-        }
+        // Keep search results above the WebView so its touch surface cannot cover result rows.
         results.forEach { item ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(BarsilColors.PanelHigh).clickable { onSelect(item) }.padding(8.dp),
+                    .background(BarsilColors.PanelHigh)
+                    .clickable { onSelect(item) }
+                    .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -339,6 +318,57 @@ private fun YouTubeSetup(
                     Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(item.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
+            }
+        }
+        selected?.let { track ->
+            Text(tr("Sedang dipilih", "Selected video"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan)
+            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            key(track.id) {
+                AndroidView(
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = true
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: android.webkit.WebResourceRequest
+                                ): Boolean {
+                                    val target = request.url.toString()
+                                    if (target.startsWith("intent://")) {
+                                        return try {
+                                            val intent = android.content.Intent.parseUri(
+                                                target, android.content.Intent.URI_INTENT_SCHEME
+                                            )
+                                            val fallback = intent.getStringExtra("browser_fallback_url")
+                                            try {
+                                                view.context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                if (!fallback.isNullOrBlank()) view.loadUrl(fallback)
+                                                else view.loadUrl("https://www.youtube.com/")
+                                            }
+                                            true
+                                        } catch (_: Exception) { true }
+                                    }
+                                    return !(target.startsWith("https://") || target.startsWith("http://"))
+                                }
+                            }
+                            loadDataWithBaseURL(
+                                "https://www.youtube.com",
+                                """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                                <body style="margin:0;background:#000"><iframe width="100%" height="220"
+                                src="https://www.youtube.com/embed/${track.id}?playsinline=1"
+                                title="YouTube video player" frameborder="0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
+                                "text/html", "UTF-8", null
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(220.dp)
+                )
             }
         }
     }
