@@ -114,8 +114,7 @@ fun BarsilApp() {
             // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
             val onTab: (Int) -> Unit = { i -> nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true } }
             if (current != "sources") {
-                if (BarsilColors.current.liquidNav) LiquidTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter), onTab)
-                else GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter), onTab)
+                LiquidTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter), onTab)
             }
         }
     }

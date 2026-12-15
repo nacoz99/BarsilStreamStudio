@@ -1,8 +1,8 @@
 package id.barsil.streamstudio.ui.theme
 
-import id.barsil.streamstudio.data.tr
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,44 +13,30 @@ import androidx.core.view.WindowCompat
 
 /** Satu set warna aplikasi. */
 class Palette(
-    val id: String, private val name: String, val isLight: Boolean,
+    val id: String, val isLight: Boolean,
     val background: Color, val panel: Color, val panelHigh: Color, val line: Color,
     val muted: Color, val text: Color, val accent: Color, val cyan: Color, val live: Color
-) {
-    val liquidNav: Boolean get() = id == "liquid"
-    val label: String get() = tr(name, when (id) {
-        "malam" -> "Midnight blue"
-        "hitam" -> "Black"
-        "abu" -> "Gray"
-        "abu_terang" -> "Light gray"
-        "putih" -> "White"
-        "liquid" -> "Liquid red"
-        else -> name
-    })
-}
+)
 
 object BarsilColors {
-    val palettes = listOf(
-        // Putih bersih dengan merah menyala; menu bawahnya memakai gaya gelembung cair.
-        Palette("liquid", "Merah cair", true, Color(0xFFFFFFFF), Color(0xFFF4F4F6), Color(0xFFE9E9ED), Color(0xFFDADAE0),
-            Color(0xFF6B6B76), Color(0xFF15151B), Color(0xFFFF0033), Color(0xFFFF0033), Color(0xFFC2001F)),
-        Palette("glass", "Glass", false, Color(0xFF0E0E11), Color(0xFF1B1B20), Color(0xFF29292F), Color(0xFF3A3A42),
-            Color(0xFF9D9DA6), Color(0xFFF2F2F5), Color(0xFF8AB4FF), Color(0xFFFFFFFF), Color(0xFFFF5A52)),
-        Palette("malam", "Biru malam", false, Color(0xFF0B0F19), Color(0xFF151B29), Color(0xFF1C2438), Color(0xFF263049),
-            Color(0xFF8A94A8), Color(0xFFE6EAF2), Color(0xFF3B82F6), Color(0xFF22D3EE), Color(0xFFEF4444)),
-        Palette("hitam", "Hitam", false, Color(0xFF000000), Color(0xFF0E0E0F), Color(0xFF18181A), Color(0xFF28282B),
-            Color(0xFF8B8B92), Color(0xFFEDEDEF), Color(0xFF3B82F6), Color(0xFF22D3EE), Color(0xFFEF4444)),
-        Palette("abu", "Abu-abu", false, Color(0xFF1E2025), Color(0xFF2A2D34), Color(0xFF363A43), Color(0xFF454A55),
-            Color(0xFFA3A8B3), Color(0xFFEEF0F4), Color(0xFF4F8EF7), Color(0xFF38D5EE), Color(0xFFF05A5A)),
-        Palette("abu_terang", "Abu terang", true, Color(0xFFDDE0E6), Color(0xFFEDEFF3), Color(0xFFCBD0D9), Color(0xFFB7BDC9),
-            Color(0xFF5B6372), Color(0xFF14171F), Color(0xFF2563EB), Color(0xFF0E7490), Color(0xFFDC2626)),
-        Palette("putih", "Putih", true, Color(0xFFF3F5F9), Color(0xFFFFFFFF), Color(0xFFE8ECF3), Color(0xFFD3D9E4),
-            Color(0xFF677085), Color(0xFF111827), Color(0xFF2563EB), Color(0xFF0891B2), Color(0xFFDC2626))
-    )
+    /** Putih bersih dengan merah menyala. */
+    val light = Palette("terang", true, Color(0xFFFFFFFF), Color(0xFFF4F4F6), Color(0xFFE9E9ED), Color(0xFFDADAE0),
+        Color(0xFF6B6B76), Color(0xFF15151B), Color(0xFFFF0033), Color(0xFFFF0033), Color(0xFFC2001F))
+    /** Hitam kebiruan dengan merah yang lebih terang supaya tetap jelas di latar gelap. */
+    val dark = Palette("gelap", false, Color(0xFF0F0F13), Color(0xFF1A1A20), Color(0xFF26262E), Color(0xFF34343E),
+        Color(0xFFA0A0AC), Color(0xFFF5F5F8), Color(0xFFFF2D55), Color(0xFFFF2D55), Color(0xFFFF6B6B))
 
-    /** Dibaca lewat state Compose, jadi semua layar ikut berubah begitu tema diganti. */
-    var current by mutableStateOf(palettes[0])
+    /** "auto" mengikuti mode gelap/terang HP, "light" selalu terang, "dark" selalu gelap. */
+    var mode by mutableStateOf("auto")
         private set
+    private var systemDark by mutableStateOf(false)
+
+    /** Dibaca lewat state Compose, jadi semua layar ikut berubah begitu mode diganti. */
+    val current: Palette get() = when (mode) {
+        "light" -> light
+        "dark" -> dark
+        else -> if (systemDark) dark else light
+    }
 
     val Background: Color get() = current.background
     val Panel: Color get() = current.panel
@@ -63,17 +49,19 @@ object BarsilColors {
 
     private const val PREFS = "barsil_theme"
 
+    /**
+     * Dipanggil saat aplikasi dibuka. Ketika HP berpindah mode gelap/terang, Android membuat ulang layar
+     * ini, jadi pembacaan mode HP di sini selalu mutakhir.
+     */
     fun load(ctx: Context) {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        // Sekali saja saat pertama kali ada tema ini: langsung dipakai. Bisa diganti lagi di Settings.
-        if (!prefs.getBoolean("liquid_v1", false)) prefs.edit().putBoolean("liquid_v1", true).putString("id", "liquid").apply()
-        val id = prefs.getString("id", null)
-        current = palettes.firstOrNull { it.id == id } ?: palettes[0]
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto")
+        mode = if (saved == "light" || saved == "dark") saved else "auto"
+        systemDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
 
-    fun select(ctx: Context, p: Palette) {
-        current = p
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("id", p.id).apply()
+    fun select(ctx: Context, newMode: String) {
+        mode = newMode
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", newMode).apply()
     }
 }
 

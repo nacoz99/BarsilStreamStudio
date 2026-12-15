@@ -107,12 +107,15 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
-        DockPanel(tr("Tema warna", "Color theme")) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BarsilColors.palettes.forEach { pal ->
-                    ThemeSwatch(pal, BarsilColors.current.id == pal.id) { BarsilColors.select(ctx, pal) }
-                }
+        DockPanel(tr("Mode tampilan", "Appearance")) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("auto" to tr("Otomatis", "Automatic"), "light" to tr("Terang", "Light"), "dark" to tr("Gelap", "Dark"))
+                    .forEach { (id, label) ->
+                        FilterChip(BarsilColors.mode == id, { BarsilColors.select(ctx, id) }, { Text(label) })
+                    }
             }
+            Text(tr("Otomatis: mengikuti mode gelap atau terang di HP Anda.", "Automatic: follows your phone's dark or light mode."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
         DockPanel(tr("Video & audio", "Video & audio")) {
@@ -238,20 +241,6 @@ private fun Chips(opts: List<Int>, sel: Int, label: (Int) -> String, onPick: (In
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         opts.forEach { FilterChip(sel == it, { onPick(it) }, { Text(label(it)) }) }
     }
-
-@Composable
-private fun ThemeSwatch(p: Palette, selected: Boolean, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(10.dp)).background(p.background)
-            .border(if (selected) 2.dp else 1.dp, if (selected) BarsilColors.Cyan else BarsilColors.Line, RoundedCornerShape(10.dp))
-            .padding(6.dp)) {
-            Box(Modifier.size(10.dp).align(Alignment.TopStart).clip(CircleShape).background(p.cyan))
-            Box(Modifier.fillMaxWidth().height(14.dp).align(Alignment.BottomCenter).clip(RoundedCornerShape(7.dp)).background(p.panel))
-        }
-        Text(p.label, fontSize = 11.sp, color = if (selected) BarsilColors.Cyan else BarsilColors.Muted)
-    }
-}
 
 private class Tier(val kbps: Int, val id: String, val en: String)
 

@@ -45,11 +45,8 @@ fun DockPanel(
     action: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val glass = BarsilColors.current.id == "glass"
-    val shape = RoundedCornerShape(if (glass) 22.dp else 10.dp)
-    val rim = if (glass) Modifier.border(1.dp,
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f))), shape) else Modifier
-    Column(modifier.fillMaxWidth().clip(shape).background(BarsilColors.Panel).then(rim)) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(modifier.fillMaxWidth().clip(shape).background(BarsilColors.Panel)) {
         Row(Modifier.fillMaxWidth().background(BarsilColors.PanelHigh).heightIn(min = 36.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title.uppercase(), Modifier.weight(1f), color = BarsilColors.Muted,
