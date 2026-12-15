@@ -17,18 +17,23 @@ class Palette(
     val background: Color, val panel: Color, val panelHigh: Color, val line: Color,
     val muted: Color, val text: Color, val accent: Color, val cyan: Color, val live: Color
 ) {
+    val liquidNav: Boolean get() = id == "liquid"
     val label: String get() = tr(name, when (id) {
         "malam" -> "Midnight blue"
         "hitam" -> "Black"
         "abu" -> "Gray"
         "abu_terang" -> "Light gray"
         "putih" -> "White"
+        "liquid" -> "Liquid red"
         else -> name
     })
 }
 
 object BarsilColors {
     val palettes = listOf(
+        // Putih bersih dengan merah menyala; menu bawahnya memakai gaya gelembung cair.
+        Palette("liquid", "Merah cair", true, Color(0xFFFFFFFF), Color(0xFFF4F4F6), Color(0xFFE9E9ED), Color(0xFFDADAE0),
+            Color(0xFF6B6B76), Color(0xFF15151B), Color(0xFFFF0033), Color(0xFFFF0033), Color(0xFFC2001F)),
         Palette("glass", "Glass", false, Color(0xFF0E0E11), Color(0xFF1B1B20), Color(0xFF29292F), Color(0xFF3A3A42),
             Color(0xFF9D9DA6), Color(0xFFF2F2F5), Color(0xFF8AB4FF), Color(0xFFFFFFFF), Color(0xFFFF5A52)),
         Palette("malam", "Biru malam", false, Color(0xFF0B0F19), Color(0xFF151B29), Color(0xFF1C2438), Color(0xFF263049),
@@ -59,7 +64,10 @@ object BarsilColors {
     private const val PREFS = "barsil_theme"
 
     fun load(ctx: Context) {
-        val id = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("id", null)
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Sekali saja saat pertama kali ada tema ini: langsung dipakai. Bisa diganti lagi di Settings.
+        if (!prefs.getBoolean("liquid_v1", false)) prefs.edit().putBoolean("liquid_v1", true).putString("id", "liquid").apply()
+        val id = prefs.getString("id", null)
         current = palettes.firstOrNull { it.id == id } ?: palettes[0]
     }
 

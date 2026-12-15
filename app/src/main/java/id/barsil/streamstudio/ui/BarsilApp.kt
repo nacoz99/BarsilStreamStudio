@@ -112,8 +112,10 @@ fun BarsilApp() {
             val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) ||
                 (it == Tab.Studio && current == "song") }
             // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
-            if (current != "sources") GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
-                nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }
+            val onTab: (Int) -> Unit = { i -> nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true } }
+            if (current != "sources") {
+                if (BarsilColors.current.liquidNav) LiquidTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter), onTab)
+                else GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter), onTab)
             }
         }
     }

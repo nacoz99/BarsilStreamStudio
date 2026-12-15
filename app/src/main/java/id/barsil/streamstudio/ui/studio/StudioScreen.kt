@@ -212,7 +212,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         SongStudioCard(onOpenSong)
 
         (localError ?: state.message)?.takeIf { withKey }?.let { note ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.PanelHigh).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
                 Text(note, style = MaterialTheme.typography.bodyMedium)
