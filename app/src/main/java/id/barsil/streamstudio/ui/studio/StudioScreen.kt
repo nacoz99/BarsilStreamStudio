@@ -164,7 +164,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         }
         if (withKey) {
             // Pusat kendali: status siaran, tombol utama, lalu tiga alat cepat dengan ukuran yang sama.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarsilColors.Panel).padding(12.dp),
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BarsilColors.Panel).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
@@ -202,31 +202,23 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         layout.order.filter { it !in layout.hidden && (withKey || it == StudioPart.SCENE) }.forEach { part ->
             key(part) {
                 when (part) {
-                    StudioPart.SESSION -> SessionPanel()
-                    StudioPart.WIDGETS -> {
-                    val widgets by WidgetStatus.state.collectAsState()
-                    widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
-                    }
+                    StudioPart.SESSION, StudioPart.WIDGETS -> Unit   // ada di bagian "Lainnya"
                     StudioPart.SCENE -> {
                     scenes?.let { s ->
                         DockPanel("Scenes") {
                             ChipRow { s.scenes.forEach { sc ->
                                 FilterChip(sc.id == s.activeId, { scope.launch { sceneRepo.setActive(sc.id) } }, { Text(sc.name) })
                             } }
+                            if (StudioPart.TRANSITION !in layout.hidden) {
+                                HintText(tr("Transisi saat pindah scene", "Transition between scenes"))
+                                ChipRow { TransitionType.values().forEach { t ->
+                                    FilterChip(t == s.transition, { scope.launch { sceneRepo.setTransition(t) } }, { Text(t.label) })
+                                } }
+                            }
                         }
                     }
                     }
-                    StudioPart.TRANSITION -> {
-                    scenes?.let { s ->
-                        DockPanel(tr("Transisi", "Transition")) {
-                            ChipRow { TransitionType.values().forEach { t ->
-                                FilterChip(t == s.transition, {
-                                    scope.launch { sceneRepo.setTransition(t) }
-                                }, { Text(t.label) })
-                            } }
-                        }
-                    }
-                    }
+                    StudioPart.TRANSITION -> Unit   // sudah di dalam kartu Scenes
                     StudioPart.AUDIO -> {
                     audio?.let { a ->
                         // Saklar cepat saat live. Suara HP/alert hanya bisa diubah bila siaran ini menangkapnya.
@@ -260,8 +252,19 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
             }
         }
         SongStudioCard(onOpenSong)
-        if (withKey) FloatingPanelSwitch()
-        StudioTips()   // selalu paling bawah
+
+        // Bagian yang jarang dipakai dikumpulkan, supaya layar utama tidak panjang.
+        var moreOpen by rememberSaveable { mutableStateOf(false) }
+        MoreSectionHeader(moreOpen, tr("Sesi terakhir, status widget, panel melayang, tips", "Last session, widget status, floating panel, tips")) { moreOpen = !moreOpen }
+        if (moreOpen) {
+            if (withKey && StudioPart.SESSION !in layout.hidden) SessionPanel()
+            if (withKey && StudioPart.WIDGETS !in layout.hidden) {
+                val widgets by WidgetStatus.state.collectAsState()
+                widgets.forEach { (name, info) -> Stat("Widget: $name", info, Modifier.fillMaxWidth()) }
+            }
+            if (withKey) FloatingPanelSwitch()
+            StudioTips()
+        }
     }
     if (editLayout) LayoutDialog(layout, { layout = it; it.save(ctx) }) { editLayout = false }
 }
