@@ -29,7 +29,9 @@ data class SongSettings(
     /** "audius", "spotify", atau "youtube" (pemutar resmi YouTube di layar). */
     val source: String = "youtube",
     /** Tampilkan pemberitahuan request di overlay siaran. */
-    val notify: Boolean = true
+    val notify: Boolean = true,
+    /** Tema tampilan overlay: dark, neon, sunset, glass, light, minimal, tiktok. */
+    val theme: String = "dark"
 )
 
 enum class SongPhase { IDLE, LOADING, PLAYING, PAUSED, STOPPED }

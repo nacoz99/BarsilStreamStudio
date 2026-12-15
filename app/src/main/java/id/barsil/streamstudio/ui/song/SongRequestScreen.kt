@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -317,6 +318,14 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                 SongRequest.update { it.copy(maxDurationSec = Math.round(v / 30f) * 30) } }
             SwitchRow(tr("Pemberitahuan request di overlay", "Request notices on the overlay"), set.notify, { on ->
                 SongRequest.update { it.copy(notify = on) } })
+            Text(tr("Tema overlay", "Overlay theme"), style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("dark" to tr("Gelap", "Dark"), "neon" to "Neon", "sunset" to "Sunset", "glass" to tr("Kaca", "Glass"),
+                    "light" to tr("Terang", "Light"), "minimal" to "Minimal", "tiktok" to "TikTok").forEach { (id, label) ->
+                    FilterChip(set.theme == id, { SongRequest.update { it.copy(theme = id) } }, { Text(label) })
+                }
+            }
+            HintText(tr("Berlaku untuk semua elemen overlay Song Request di siaran.", "Applies to all Song Request overlay elements on the stream."))
             Text(tr("Sumber lagu", "Song source"), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(set.source == "spotify", { SongRequest.update { it.copy(source = "spotify") } }, { Text("Spotify") })

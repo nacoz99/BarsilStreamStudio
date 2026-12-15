@@ -217,7 +217,8 @@ object SongRequest {
         val d = SongSettings()
         return SongSettings(p.getBoolean("enabled", d.enabled), p.getFloat("volume", d.volume).coerceIn(0f, 1f),
             p.getInt("maxQueue", d.maxQueue), p.getInt("cooldown", d.cooldownSec), p.getInt("maxDuration", d.maxDurationSec),
-            notify = p.getBoolean("notify", d.notify), source = p.getString("source", "youtube").orEmpty().let { if (it in setOf("spotify", "youtube")) it else "youtube" })
+            notify = p.getBoolean("notify", d.notify), source = p.getString("source", "youtube").orEmpty().let { if (it in setOf("spotify", "youtube")) it else "youtube" },
+            theme = p.getString("theme", d.theme).orEmpty().let { if (it in SONG_THEMES) it else d.theme })
     }
 
     fun update(f: (SongSettings) -> SongSettings) {
@@ -231,7 +232,7 @@ object SongRequest {
         _settings.value = n
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", n.enabled).putFloat("volume", n.volume)
             .putInt("maxQueue", n.maxQueue).putInt("cooldown", n.cooldownSec).putInt("maxDuration", n.maxDurationSec)
-            .putBoolean("notify", n.notify).putString("source", n.source).apply()
+            .putBoolean("notify", n.notify).putString("source", n.source).putString("theme", n.theme).apply()
         controller.apply(n)
     }
 
@@ -291,6 +292,7 @@ object SongRequest {
             .put("count", if (yt != null) _youtubeQueue.value.size else s.queue.size)
         val notice = if (set.source == "youtube") _youtubeNotice.value.takeIf { now - youtubeNoticeAt < 6000 }.orEmpty() else s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text.orEmpty()
         o.put("notice", notice.takeIf { set.notify } ?: "")
+        o.put("theme", set.theme)
         o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)
         o.put("l", JSONObject().put("next", tr("Berikutnya", "Up next")).put("by", tr("request", "requested by"))
             .put("queue", tr("antrean", "in queue")).put("empty", tr("Belum ada lagu", "No song yet"))
@@ -298,3 +300,5 @@ object SongRequest {
         return o
     }
 }
+
+val SONG_THEMES = setOf("dark", "neon", "sunset", "glass", "light", "minimal", "tiktok")
