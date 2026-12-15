@@ -14,6 +14,10 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
+
+      - name: Tampilkan SHA-1
+        run: gradle :app:signingReport
+
       - run: gradle assembleDebug -PappVersionCode=${{ github.run_number }}
         env:
           EULER_API_KEY: ${{ secrets.EULER_API_KEY }}
@@ -25,7 +29,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Judul commit terakhir menjadi "Perubahan terbaru" di dialog pembaruan.
           git log -5 --no-merges --pretty=%s > notes.txt
           n=${{ github.run_number }}
           gh release create "build-${{ github.run_number }}" app/build/outputs/apk/debug/app-debug.apk notes.txt \
