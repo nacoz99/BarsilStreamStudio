@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "943173028477",
+    "project_id": "barsilstreamstudio-e0b58",
+    "storage_bucket": "barsilstreamstudio-e0b58.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:943173028477:android:5300e6b624f50c0278bf14",
+        "android_client_info": {
+          "package_name": "id.barsil.streamstudio"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEI73zB1a_6WNoME_iZoO3F95yX9DPXNI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
