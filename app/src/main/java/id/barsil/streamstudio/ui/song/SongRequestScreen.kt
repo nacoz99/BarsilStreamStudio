@@ -84,6 +84,43 @@ private fun Controls(s: SongState) {
     }
 }
 
+/** Lagu YouTube yang sedang diputar: sampul, judul, status, progres, dan menit:detik yang berjalan. */
+@Composable
+private fun YoutubeNow(coverSize: Dp) {
+    val track by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
+    val pos by SongRequest.youtubePositionMs.collectAsStateWithLifecycle()
+    val dur by SongRequest.youtubeDurationMs.collectAsStateWithLifecycle()
+    val playing by SongRequest.youtubePlaying.collectAsStateWithLifecycle()
+    val t = track
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Cover(if (t == null) "" else "https://i.ytimg.com/vi/${t.id}/hqdefault.jpg", coverSize)
+        Column(Modifier.weight(1f)) {
+            Text(t?.title ?: tr("Belum ada lagu", "No song yet"), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(t?.channel ?: tr("Penonton mengetik !play judul lagu", "Viewers type !play song title"),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (t == null) tr("Menunggu request", "Waiting for requests") else if (playing) tr("Diputar", "Playing") else tr("Siap diputar", "Ready"),
+                color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    LinearProgressIndicator(progress = { if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(clock(pos), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+        Text(clock(dur), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** Play/Pause dipegang pemutar YouTube sendiri (tombol di pemutarnya), jadi di sini hanya Sebelumnya, Berikutnya, Stop. */
+@Composable
+private fun YoutubeControls() {
+    val track by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ SongRequest.previous() }) { Icon(Icons.Default.SkipPrevious, tr("Sebelumnya", "Previous")) }
+        IconButton({ SongRequest.next() }, enabled = track != null) { Icon(Icons.Default.SkipNext, tr("Berikutnya (skip)", "Next (skip)")) }
+        IconButton({ SongRequest.stop() }, enabled = track != null) { Icon(Icons.Default.Stop, "Stop") }
+    }
+}
+
 /** Kartu ringkas di layar Studio. */
 @Composable
 fun SongStudioCard(onOpen: () -> Unit) {
@@ -91,6 +128,11 @@ fun SongStudioCard(onOpen: () -> Unit) {
     DockPanel("Song Request", action = { TextButton(onOpen) { Text(if (set.enabled) tr("ATUR", "MANAGE") else tr("BUKA", "OPEN")) } }) {
         if (!set.enabled) Box(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
             HintText(tr("Mati. Penonton bisa minta lagu lewat chat TikTok.", "Off. Let viewers request songs from TikTok chat."))
+        } else if (set.source == "youtube") {
+            val ytQueue by SongRequest.youtubeQueue.collectAsStateWithLifecycle()
+            YoutubeNow(56.dp)
+            YoutubeControls()
+            Text(tr("Antrean: ${ytQueue.size}", "Queue: ${ytQueue.size}"), color = BarsilColors.Muted, style = MaterialTheme.typography.labelMedium)
         } else {
             val s by SongRequest.state.collectAsStateWithLifecycle()
             NowPlaying(s, 56.dp)
@@ -235,7 +277,6 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
 
         if (set.enabled && set.source == "youtube") {
             val ytQueue by SongRequest.youtubeQueue.collectAsStateWithLifecycle()
-            val ytTrack by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
             val ytNotice by SongRequest.youtubeNotice.collectAsStateWithLifecycle()
             DockPanel("YouTube · Song Request") {
                 HintText("Penonton bisa mengetik !play judul lagu. Jika YouTube menolak autoplay, tekan tombol Play satu kali pada pemutar.")
@@ -246,8 +287,8 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                 }
                 if (ytNotice.isNotBlank()) Text(ytNotice, color = BarsilColors.Cyan, style = MaterialTheme.typography.bodySmall)
                 Text("Sedang diputar", style = MaterialTheme.typography.titleSmall)
-                Text(ytTrack?.let { "${it.title} · ${it.channel}" } ?: "Belum ada video dipilih.",
-                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                YoutubeNow(72.dp)
+                YoutubeControls()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Antrean (${ytQueue.size}/${set.maxQueue})", style = MaterialTheme.typography.titleSmall)
                     TextButton(onClick = { SongRequest.clearYouTubeQueue() }, enabled = ytQueue.isNotEmpty()) { Text("KOSONGKAN") }

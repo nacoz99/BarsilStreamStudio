@@ -170,9 +170,13 @@ object SongRequest {
             }
         }
         scope.launch {
+            // Musik (Audius/Spotify atau video YouTube) sedang bunyi: mic jangan sampai diredam terus.
+            combine(controller.state.map { it.phase == SongPhase.PLAYING }, _youtubePlaying) { a, b -> a || b }
+                .distinctUntilChanged().collect { AudioLevels.musicSound = it }
+        }
+        scope.launch {
             controller.state.map { it.phase }.distinctUntilChanged().collectLatest { phase ->
                 val active = phase == SongPhase.LOADING || phase == SongPhase.PLAYING
-                AudioLevels.musicSound = phase == SongPhase.PLAYING // musik jangan sampai membuat mic diredam terus
                 if (active) {
                     // Start while the app is visible / while its stream foreground service is active.
                     runCatching { ContextCompat.startForegroundService(c, Intent(c, SongPlaybackService::class.java)) }
