@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -155,69 +156,49 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader("Studio") {
             IconButton({ editLayout = true }) { Icon(Icons.Default.Tune, tr("Atur tampilan", "Customize layout"), tint = BarsilColors.Muted) }
             StatusPill(when { live && state.recordOnly -> "REC"; live -> "LIVE"; busy -> tr("MENGHUBUNGKAN", "CONNECTING"); else -> "OFFLINE" },
                 when { live -> BarsilColors.Live; busy -> BarsilColors.Accent; else -> BarsilColors.Muted })
         }
-        if (withKey) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
-            DurationStat(state.startedAtMs, Modifier.weight(1f))
-        }
         if (withKey) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button({ soundOpen = !soundOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (soundOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                        contentColor = if (soundOpen) Color.Black else BarsilColors.Cyan)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, if (soundOpen) tr("Tutup soundboard", "Close soundboard") else tr("Buka soundboard", "Open soundboard"))
-                        Text("Soundboard", fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
+            // Pusat kendali: status siaran, tombol utama, lalu tiga alat cepat dengan ukuran yang sama.
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(BarsilColors.Panel).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
+                    DurationStat(state.startedAtMs, Modifier.weight(1f))
                 }
-                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
                              else ButtonDefaults.buttonColors()) {
                     Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM", fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM",
+                        fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP.
-                if (!busy) OutlinedButton({ startClicked(record = true) }, Modifier.size(width = 54.dp, height = 52.dp),
-                    shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(0.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.FiberManualRecord, tr("Rekam tanpa streaming", "Record without streaming"), tint = BarsilColors.Live)
-                        Text(tr("Rekam", "Record"), fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
-                }
-                Button({ dockOpen = !dockOpen }, Modifier.size(width = 66.dp, height = 52.dp), shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (dockOpen) BarsilColors.Cyan else BarsilColors.Panel,
-                        contentColor = if (dockOpen) Color.Black else BarsilColors.Cyan)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Forum, if (dockOpen) tr("Tutup dock chat", "Close chat dock") else tr("Buka dock chat", "Open chat dock"))
-                        Text("Chat", fontSize = 10.sp, maxLines = 1, softWrap = false)
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP.
+                    ToolTile(Icons.Default.FiberManualRecord, tr("Rekam", "Record"), false, !busy, Modifier.weight(1f),
+                        iconTint = BarsilColors.Live) { startClicked(record = true) }
+                    ToolTile(Icons.Default.LibraryMusic, "Soundboard", soundOpen, true, Modifier.weight(1f)) { soundOpen = !soundOpen }
+                    ToolTile(Icons.Default.Forum, "Chat", dockOpen, true, Modifier.weight(1f)) { dockOpen = !dockOpen }
                 }
             }
-            RecordingCard(busy)
-            FloatingPanelSwitch()
+            (localError ?: state.message)?.let { note ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BarsilColors.PanelHigh).padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
+                    Text(note, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
+            RecordingCard(busy)
         } else OverlayModeCard(busy)
-        SongStudioCard(onOpenSong)
 
-        (localError ?: state.message)?.takeIf { withKey }?.let { note ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.PanelHigh).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.Bolt, null, tint = BarsilColors.Accent, modifier = Modifier.size(20.dp))
-                Text(note, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
         layout.order.filter { it !in layout.hidden && (withKey || it == StudioPart.SCENE) }.forEach { part ->
             key(part) {
                 when (part) {
@@ -278,6 +259,8 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                 }
             }
         }
+        SongStudioCard(onOpenSong)
+        if (withKey) FloatingPanelSwitch()
         StudioTips()   // selalu paling bawah
     }
     if (editLayout) LayoutDialog(layout, { layout = it; it.save(ctx) }) { editLayout = false }
@@ -320,8 +303,24 @@ private fun DurationStat(startedAtMs: Long?, modifier: Modifier) {
 
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier) =
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(horizontal = 12.dp, vertical = 6.dp),
+    Row(modifier.clip(RoundedCornerShape(12.dp)).background(BarsilColors.PanelHigh).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
+
+/** Tombol alat cepat: ikon di atas, nama di bawah. Menyala (warna aksen) saat panelnya terbuka. */
+@Composable
+private fun ToolTile(icon: ImageVector, label: String, selected: Boolean, enabled: Boolean, modifier: Modifier,
+                     iconTint: Color? = null, onClick: () -> Unit) {
+    val tint = if (selected) BarsilColors.Accent else (iconTint ?: BarsilColors.Muted)
+    Column(modifier.height(56.dp).clip(RoundedCornerShape(14.dp))
+        .background(if (selected) BarsilColors.Accent.copy(alpha = 0.16f) else BarsilColors.PanelHigh)
+        .clickable(enabled = enabled, onClick = onClick),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) tint else tint.copy(alpha = 0.35f))
+        Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = (if (selected) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled) 1f else 0.4f))
+    }
+}
