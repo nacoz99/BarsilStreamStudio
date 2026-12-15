@@ -1,4 +1,4 @@
 <resources><style name="Theme.Barsil" parent="android:Theme.Material.NoActionBar">
-<item name="android:windowBackground">#0B0F19</item>
-<item name="android:statusBarColor">#0B0F19</item>
-<item name="android:navigationBarColor">#0B0F19</item></style></resources>
+<item name="android:windowBackground">@color/barsil_bg</item>
+<item name="android:statusBarColor">@color/barsil_bg</item>
+<item name="android:navigationBarColor">@color/barsil_bg</item></style></resources>

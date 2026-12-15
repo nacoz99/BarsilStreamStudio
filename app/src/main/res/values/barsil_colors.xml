@@ -1,0 +1,6 @@
+<resources>
+    <color name="barsil_bg">#FFFFFF</color>
+    <color name="barsil_accent">#FF0033</color>
+    <color name="barsil_live">#C2001F</color>
+    <color name="barsil_icon_bg">#0F0F13</color>
+</resources>

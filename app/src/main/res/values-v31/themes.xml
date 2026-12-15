@@ -1,0 +1,6 @@
+<resources><style name="Theme.Barsil" parent="android:Theme.Material.NoActionBar">
+<item name="android:windowBackground">@color/barsil_bg</item>
+<item name="android:statusBarColor">@color/barsil_bg</item>
+<item name="android:navigationBarColor">@color/barsil_bg</item>
+<item name="android:windowSplashScreenBackground">@color/barsil_bg</item>
+<item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item></style></resources>
