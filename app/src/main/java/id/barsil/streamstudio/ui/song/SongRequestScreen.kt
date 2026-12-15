@@ -271,7 +271,10 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                             catch (e: Exception) { youtubeError = e.message ?: "Pencarian gagal." }
                             finally { youtubeBusy = false }
                         }
-                    }, onSelect = { youtubeSelected = it }
+                    }, onSelect = {
+                        youtubeSelected = it
+                        SongRequest.selectYouTube(it)
+                    }
                 )
                 else -> HintText(tr("Audius: katalog terbuka, kebanyakan musisi independen, diputar langsung oleh aplikasi ini.",
                     "Audius: an open catalogue, mostly independent artists, played by this app."))

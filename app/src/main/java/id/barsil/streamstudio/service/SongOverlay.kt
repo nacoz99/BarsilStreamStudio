@@ -24,6 +24,7 @@ import android.widget.TextView
 import id.barsil.streamstudio.R
 import id.barsil.streamstudio.data.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
 
 /**
  * Pemutar Song Request melayang di atas aplikasi lain: sampul, judul, progres, tombol Sebelumnya /
@@ -136,12 +137,14 @@ object SongOverlay {
         var coverUrl: String? = null
         fun clock(ms: Int) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
         sc.launch {
-            SongRequest.state.collect { s ->
+            combine(SongRequest.state, SongRequest.youtubeTrack) { s, yt -> s to yt }
+                .collect { (s, yt) ->
                 val item = s.current
-                title.text = item?.track?.title ?: tr("Belum ada lagu", "No song yet")
-                artist.text = item?.track?.artist ?: tr("Ketik !play judul lagu", "Type !play song title")
-                who.text = if (item == null) SongRequest.phaseLabel(s.phase) else "@${item.requester} · ${SongRequest.phaseLabel(s.phase)}"
-                val url = item?.track?.cover.orEmpty()
+                val isYouTube = SongRequest.settings.value.source == "youtube" && yt != null
+                title.text = if (isYouTube) yt!!.title else item?.track?.title ?: tr("Belum ada lagu", "No song yet")
+                artist.text = if (isYouTube) yt!!.channel else item?.track?.artist ?: tr("Ketik !play judul lagu", "Type !play song title")
+                who.text = if (isYouTube) "YouTube · Video dipilih" else if (item == null) SongRequest.phaseLabel(s.phase) else "@${item.requester} · ${SongRequest.phaseLabel(s.phase)}"
+                val url = if (isYouTube) "https://i.ytimg.com/vi/${yt!!.id}/hqdefault.jpg" else item?.track?.cover.orEmpty()
                 if (url != coverUrl) {
                     coverUrl = url
                     cover.setImageResource(R.drawable.fp_music_note)

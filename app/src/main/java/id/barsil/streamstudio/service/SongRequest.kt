@@ -63,6 +63,11 @@ object SongRequest {
     private lateinit var controller: SongController
     private val _settings = MutableStateFlow(SongSettings())
     val settings: StateFlow<SongSettings> = _settings
+    /** Metadata video YouTube yang dipilih; terpisah dari antrean audio Audius/Spotify. */
+    private val _youtubeTrack = MutableStateFlow<YouTubeTrack?>(null)
+    val youtubeTrack: StateFlow<YouTubeTrack?> = _youtubeTrack
+
+    fun selectYouTube(track: YouTubeTrack?) { _youtubeTrack.value = track }
     val state: StateFlow<SongState> get() = controller.state
 
     fun init(context: Context) {
@@ -115,7 +120,10 @@ object SongRequest {
         val c = app ?: return
         val before = _settings.value
         val n = f(before)
-        if (n.source != before.source) controller.reset()   // ganti sumber: hentikan lagu lama dan kosongkan antrean
+        if (n.source != before.source) {
+            controller.reset()   // ganti sumber: hentikan lagu lama dan kosongkan antrean
+            if (n.source != "youtube") _youtubeTrack.value = null
+        }
         _settings.value = n
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", n.enabled).putFloat("volume", n.volume)
             .putInt("maxQueue", n.maxQueue).putInt("cooldown", n.cooldownSec).putInt("maxDuration", n.maxDurationSec)
@@ -153,12 +161,20 @@ object SongRequest {
         if (app == null) return o
         val s = state.value
         val set = _settings.value
+        val yt = _youtubeTrack.value?.takeIf { set.source == "youtube" }
         val now = System.currentTimeMillis()
         fun item(i: SongItem) = JSONObject().put("title", i.track.title).put("artist", i.track.artist)
             .put("requester", i.requester).put("cover", i.track.cover)
-        o.put("current", s.current?.let(::item) ?: JSONObject.NULL)
-        o.put("phase", s.phase.name).put("status", phaseLabel(s.phase))
-        o.put("position", s.positionMs / 1000).put("duration", s.durationMs / 1000)
+        val current = when {
+            yt != null -> JSONObject().put("title", yt.title).put("artist", yt.channel)
+                .put("requester", "YouTube").put("cover", "https://i.ytimg.com/vi/${yt.id}/hqdefault.jpg")
+            else -> s.current?.let(::item)
+        }
+        o.put("current", current ?: JSONObject.NULL)
+        o.put("phase", if (yt != null) "SELECTED" else s.phase.name)
+            .put("status", if (yt != null) "YouTube" else phaseLabel(s.phase))
+        o.put("position", if (yt != null) 0 else s.positionMs / 1000)
+            .put("duration", if (yt != null) 0 else s.durationMs / 1000)
         o.put("queue", JSONArray().also { a -> s.queue.take(5).forEach { a.put(item(it)) } }).put("count", s.queue.size)
         o.put("notice", s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text ?: "")
         o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)
