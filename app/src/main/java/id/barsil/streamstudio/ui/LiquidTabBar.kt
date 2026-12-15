@@ -12,9 +12,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -64,18 +67,20 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
 
         Canvas(Modifier.fillMaxSize()) {
             val nx = notchX
-            val p = Path().apply {
-                moveTo(0f, top + corner)
-                quadraticBezierTo(0f, top, corner, top)
+            // Bilah penuh dipotong oleh cetakan lekukan. Memotong (bukan menyambung garis) membuat bentuknya
+            // tetap utuh saat lekukan menyentuh atau melewati tepi layar di menu pertama dan terakhir.
+            val barShape = Path().apply {
+                addRoundRect(RoundRect(0f, top, width, top + barH + 400f, CornerRadius(corner)))
+            }
+            val cutter = Path().apply {
+                moveTo(nx - w, top - 30 * px)
                 lineTo(nx - w, top)
                 cubicTo(nx - w * 0.5f, top, nx - rg * 0.9f, top + depth, nx, top + depth)
                 cubicTo(nx + rg * 0.9f, top + depth, nx + w * 0.5f, top, nx + w, top)
-                lineTo(width - corner, top)
-                quadraticBezierTo(width, top, width, top + corner)
-                lineTo(width, top + barH + 400f)
-                lineTo(0f, top + barH + 400f)
+                lineTo(nx + w, top - 30 * px)
                 close()
             }
+            val p = Path.combine(PathOperation.Difference, barShape, cutter)
             drawPath(p, bar)
             drawCircle(bar, r, Offset(bubbleX, cy))
         }
