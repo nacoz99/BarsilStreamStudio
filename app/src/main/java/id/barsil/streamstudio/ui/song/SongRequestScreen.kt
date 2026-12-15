@@ -97,14 +97,16 @@ fun SongStudioCard(onOpen: () -> Unit) {
 
 /** Kenapa suara musik tidak (atau belum pasti) masuk siaran; null bila masuk. */
 @Composable
-private fun routeProblem(audio: AudioSettings?): String? {
+private fun routeProblem(audio: AudioSettings?, spotify: Boolean): String? {
     val stream by StreamStateHolder.state.collectAsStateWithLifecycle()
     val capture by AudioLevels.playback.collectAsStateWithLifecycle()
     val busy = stream.status != StreamStatus.OFFLINE && stream.status != StreamStatus.ERROR
     return when {
         Build.VERSION.SDK_INT < 29 -> tr("HP ini di bawah Android 10: suara lagu tidak bisa masuk siaran lewat aplikasi.",
             "This phone is below Android 10: song audio cannot be added to the stream by the app.")
-        audio?.alertOn == false -> tr("Jalur \"Alert & Soundboard\" sedang MATI, jadi lagu tidak terdengar penonton.",
+        spotify && audio?.internalOn == false -> tr("Jalur \"Suara HP\" sedang MATI, jadi lagu Spotify tidak terdengar penonton.",
+            "The \"Phone audio\" channel is OFF, so viewers will not hear Spotify.")
+        !spotify && audio?.alertOn == false -> tr("Jalur \"Alert & Soundboard\" sedang MATI, jadi lagu tidak terdengar penonton.",
             "The \"Alerts & Soundboard\" channel is OFF, so viewers will not hear the song.")
         busy && !capture -> tr("Siaran ini dimulai tanpa izin tangkap suara. Stop lalu mulai lagi dan izinkan rekam layar.",
             "This stream started without audio capture permission. Stop, start again, and allow screen capture.")
@@ -156,13 +158,14 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                         TikTokChatHub.ensure(account, BuildConfig.EULER_API_KEY)
                     }, Modifier.fillMaxWidth()) { Text(tr("SAMBUNGKAN CHAT SEKARANG", "CONNECT CHAT NOW")) }
                 }
-                routeProblem(audio)?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
-                if (audio?.alertOn == false) OutlinedButton({
+                routeProblem(audio, set.source == "spotify")?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                val spot = set.source == "spotify"
+                if ((spot && audio?.internalOn == false) || (!spot && audio?.alertOn == false)) OutlinedButton({
                     scope.launch {
                         val repo = AudioRepository(ctx.applicationContext)
-                        audio?.let { repo.save(it.copy(alertOn = true)) }
+                        audio?.let { repo.save(if (spot) it.copy(internalOn = true) else it.copy(alertOn = true)) }
                     }
-                }, Modifier.fillMaxWidth()) { Text(tr("NYALAKAN JALUR ALERT", "TURN ON ALERT CHANNEL")) }
+                }, Modifier.fillMaxWidth()) { Text(if (spot) tr("NYALAKAN JALUR SUARA HP", "TURN ON PHONE AUDIO") else tr("NYALAKAN JALUR ALERT", "TURN ON ALERT CHANNEL")) }
                 HintText(tr("Pakai headset agar lagu tidak masuk lagi lewat mic (gema).",
                     "Use headphones so the music is not picked up again by the mic (echo)."))
             }
@@ -230,9 +233,16 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                 SongRequest.update { it.copy(maxDurationSec = Math.round(v / 30f) * 30) } }
             SwitchRow(tr("Pemberitahuan request di overlay", "Request notices on the overlay"), set.notify, { on ->
                 SongRequest.update { it.copy(notify = on) } })
-            Text(tr("Sumber lagu: Audius", "Song source: Audius"), style = MaterialTheme.typography.titleSmall)
-            HintText(tr("Katalog terbuka, kebanyakan musisi independen. Lagu label besar sering tidak ada. TikTok tetap bisa membatasi siaran karena hak cipta.",
-                "An open catalogue, mostly independent artists. Major-label songs are often missing. TikTok may still restrict a stream over copyright."))
+            Text(tr("Sumber lagu", "Song source"), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(set.source == "audius", { SongRequest.update { it.copy(source = "audius") } }, { Text("Audius") })
+                FilterChip(set.source == "spotify", { SongRequest.update { it.copy(source = "spotify") } }, { Text("Spotify") })
+            }
+            if (set.source == "spotify") SpotifySetup()
+            else HintText(tr("Audius: katalog terbuka, kebanyakan musisi independen, diputar langsung oleh aplikasi ini.",
+                "Audius: an open catalogue, mostly independent artists, played by this app."))
+            HintText(tr("Mengganti sumber menghentikan lagu dan mengosongkan antrean. TikTok tetap bisa membatasi siaran karena hak cipta.",
+                "Changing the source stops the song and clears the queue. TikTok may still restrict a stream over copyright."))
         }
     }
 }
@@ -246,4 +256,29 @@ private fun Setting(label: String, value: String, current: Float, range: ClosedF
         }
         Slider(current, onChange, valueRange = range, steps = steps)
     }
+}
+
+/** Spotify: Client ID buatan pengguna sendiri (gratis), login lewat browser. Tidak ada secret di aplikasi. */
+@Composable
+private fun SpotifySetup() {
+    val ctx = LocalContext.current
+    val linked by SpotifyApi.linked.collectAsStateWithLifecycle()
+    val msg by SpotifyApi.message.collectAsStateWithLifecycle()
+    var client by remember { mutableStateOf(SpotifyApi.clientId) }
+    HintText(tr("Lagu diputar oleh aplikasi Spotify di HP ini (wajib Spotify Premium, aplikasinya harus terpasang dan pernah diputar). Suaranya masuk siaran lewat jalur Suara HP.",
+        "Songs are played by the Spotify app on this phone (Spotify Premium required; the app must be installed and have played something). The sound reaches the stream through the Phone audio channel."))
+    if (linked) {
+        Text(tr("Spotify tersambung", "Spotify connected"), color = BarsilColors.Cyan, style = MaterialTheme.typography.titleSmall)
+        OutlinedButton({ SpotifyApi.logout() }, Modifier.fillMaxWidth()) { Text(tr("PUTUSKAN SPOTIFY", "DISCONNECT SPOTIFY")) }
+    } else {
+        HintText(tr("1. Buka developer.spotify.com/dashboard, buat app (gratis).\n2. Isi Redirect URI persis: ${SpotifyApi.REDIRECT}\n3. Salin Client ID ke bawah, lalu tekan Hubungkan.",
+            "1. Open developer.spotify.com/dashboard and create an app (free).\n2. Set the Redirect URI exactly: ${SpotifyApi.REDIRECT}\n3. Paste the Client ID below, then tap Connect."))
+        OutlinedTextField(client, { client = it.trim().take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Client ID") })
+        Button({
+            SpotifyApi.clientId = client
+            val url = SpotifyApi.loginUrl()
+            if (url != null) ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }, Modifier.fillMaxWidth(), enabled = client.length == 32) { Text(tr("HUBUNGKAN SPOTIFY", "CONNECT SPOTIFY")) }
+    }
+    if (msg.isNotBlank()) HintText(msg)
 }

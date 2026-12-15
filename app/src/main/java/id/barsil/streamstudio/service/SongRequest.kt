@@ -69,8 +69,22 @@ object SongRequest {
         if (app != null) return
         val c = context.applicationContext
         app = c
-        controller = SongController(MediaSongPlayer(c), AudiusApi::search, scope, text = { id, en -> tr(id, en) })
+        SpotifyApi.init(c)
         _settings.value = load(c)
+        val audius = MediaSongPlayer(c)
+        val spotify = SpotifyPlayer(scope)
+        val route = object : SongPlayer {
+            private val cur get() = if (_settings.value.source == "spotify") spotify else audius
+            override fun load(url: String, onReady: (Int) -> Unit, onDone: () -> Unit, onError: () -> Unit) = cur.load(url, onReady, onDone, onError)
+            override fun play() = cur.play()
+            override fun pause() = cur.pause()
+            override fun restart() = cur.restart()
+            override fun positionMs() = cur.positionMs()
+            override fun setVolume(v: Float) = audius.setVolume(v)
+            override fun release() { audius.release(); spotify.release() }
+        }
+        controller = SongController(route, { q -> if (_settings.value.source == "spotify") SpotifyApi.search(q) else AudiusApi.search(q) },
+            scope, text = { id, en -> tr(id, en) })
         controller.apply(_settings.value)
         scope.launch {
             var seen = -1L
@@ -91,16 +105,18 @@ object SongRequest {
         val d = SongSettings()
         return SongSettings(p.getBoolean("enabled", d.enabled), p.getFloat("volume", d.volume).coerceIn(0f, 1f),
             p.getInt("maxQueue", d.maxQueue), p.getInt("cooldown", d.cooldownSec), p.getInt("maxDuration", d.maxDurationSec),
-            p.getBoolean("notify", d.notify))
+            notify = p.getBoolean("notify", d.notify), source = p.getString("source", d.source).orEmpty().let { if (it == "spotify") it else "audius" })
     }
 
     fun update(f: (SongSettings) -> SongSettings) {
         val c = app ?: return
-        val n = f(_settings.value)
+        val before = _settings.value
+        val n = f(before)
+        if (n.source != before.source) controller.reset()   // ganti sumber: hentikan lagu lama dan kosongkan antrean
         _settings.value = n
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", n.enabled).putFloat("volume", n.volume)
             .putInt("maxQueue", n.maxQueue).putInt("cooldown", n.cooldownSec).putInt("maxDuration", n.maxDurationSec)
-            .putBoolean("notify", n.notify).apply()
+            .putBoolean("notify", n.notify).putString("source", n.source).apply()
         controller.apply(n)
     }
 

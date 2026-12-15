@@ -26,6 +26,8 @@ data class SongSettings(
     val maxQueue: Int = 10,
     val cooldownSec: Int = 60,
     val maxDurationSec: Int = 420,
+    /** "audius" (diputar aplikasi ini) atau "spotify" (diputar aplikasi Spotify di HP). */
+    val source: String = "audius",
     /** Tampilkan pemberitahuan request di overlay siaran. */
     val notify: Boolean = true
 )
@@ -197,7 +199,7 @@ class SongController(
             lastRequest.remove(user)   // bukan salah penonton
             say(text("Pencarian gagal. Periksa koneksi internet.", "Search failed. Check the internet connection."), true); return
         }
-        if (found.isEmpty()) { say(text("Lagu \"$q\" tidak ditemukan di Audius", "\"$q\" was not found on Audius"), true); return }
+        if (found.isEmpty()) { say(text("Lagu \"$q\" tidak ditemukan", "\"$q\" was not found"), true); return }
         val fit = found.firstOrNull { it.durationSec in 1..settings.maxDurationSec }
         if (fit == null) { say(text("\"$q\" terlalu panjang", "\"$q\" is too long"), true); return }
         if (s.current?.track?.id == fit.id || s.queue.any { it.track.id == fit.id }) {

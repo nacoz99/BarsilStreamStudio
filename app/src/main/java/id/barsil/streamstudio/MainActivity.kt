@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import id.barsil.streamstudio.data.UiPrefs
+import kotlinx.coroutines.launch
 import id.barsil.streamstudio.service.ScreenSnapshot
 import id.barsil.streamstudio.ui.BarsilApp
 import id.barsil.streamstudio.ui.SplashIntro
@@ -32,6 +33,14 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         setContent { BarsilTheme { BarsilApp(); SplashIntro() } }
+        spotifyRedirect(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); spotifyRedirect(intent) }
+
+    private fun spotifyRedirect(i: android.content.Intent?) {
+        val uri = i?.data ?: return
+        if (uri.scheme == "barsilstream") kotlinx.coroutines.MainScope().launch { id.barsil.streamstudio.data.SpotifyApi.handleRedirect(uri) }
     }
     override fun onStart() { super.onStart(); ScreenSnapshot.appVisible = true }
     override fun onStop() { ScreenSnapshot.appVisible = false; super.onStop() }
