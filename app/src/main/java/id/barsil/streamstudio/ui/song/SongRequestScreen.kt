@@ -288,9 +288,9 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
 /** Persistent YouTube player hosted above NavHost so tab changes do not destroy its WebView. */
 @Composable
 fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
-    val settings by SongRequest.settings.collectAsStateWithLifecycle()
+    val playerSettings by SongRequest.settings.collectAsStateWithLifecycle()
     val selected by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
-    val track = selected?.takeIf { settings.source == "youtube" } ?: return
+    val track = selected?.takeIf { playerSettings.source == "youtube" } ?: return
     key(track.id) {
         Column(
             modifier = modifier.width(196.dp).clip(RoundedCornerShape(14.dp))
@@ -305,7 +305,7 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = true
+                    settings.mediaPlaybackRequiresUserGesture = false
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                             val target = request.url.toString()
