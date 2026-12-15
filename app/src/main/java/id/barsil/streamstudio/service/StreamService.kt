@@ -359,6 +359,7 @@ class StreamService : Service(), ConnectChecker {
         }
         lastAudio?.let { applyAudio(it) }
         paused.value = pauseFilter != null
+        SongRequest.setStreamPaused(paused.value)
         return paused.value
     }
 
@@ -727,6 +728,7 @@ class StreamService : Service(), ConnectChecker {
         closePreview()
         finishRecording()
         LiveSession.finish()
+        SongRequest.endSession()
         stopChat()
         id.barsil.streamstudio.data.DonationRelay.liveEnded("live")
         stopWebcam()

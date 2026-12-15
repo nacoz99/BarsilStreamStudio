@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import id.barsil.streamstudio.ui.chat.StudioDock
+import id.barsil.streamstudio.ui.song.SongStudioCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
-fun StudioScreen() {
+fun StudioScreen(onOpenSong: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val sceneRepo = remember { SceneRepository(ctx.applicationContext) }
@@ -118,7 +119,7 @@ fun StudioScreen() {
                             scene.sources.any { (it.type == SourceType.BROWSER || it.type == SourceType.VIDEO) && it.visible && !it.muted }
                         }
                         val hasPads = SoundboardRepository(appContext).load().isNotEmpty()
-                        wantPlayback = Build.VERSION.SDK_INT >= 29 && (audioSettings.internalOn || (audioSettings.alertOn && (hasAlert || hasPads)))
+                        wantPlayback = Build.VERSION.SDK_INT >= 29 && (audioSettings.internalOn || (audioSettings.alertOn && (hasAlert || hasPads || SongRequest.settings.value.enabled)))
                         val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
                         if (wantCamera) permissions += Manifest.permission.CAMERA
                         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
@@ -208,6 +209,7 @@ fun StudioScreen() {
             if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
         } else OverlayModeCard(busy)
+        SongStudioCard(onOpenSong)
 
         (localError ?: state.message)?.takeIf { withKey }?.let { note ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF15204A)).padding(horizontal = 12.dp, vertical = 10.dp),

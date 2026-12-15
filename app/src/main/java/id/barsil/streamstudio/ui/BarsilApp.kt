@@ -39,6 +39,7 @@ import id.barsil.streamstudio.ui.chat.KoneksiScreen
 import id.barsil.streamstudio.ui.donasi.DonasiScreen
 import id.barsil.streamstudio.ui.scenes.ScenesScreen
 import id.barsil.streamstudio.ui.settings.SettingsScreen
+import id.barsil.streamstudio.ui.song.SongRequestScreen
 import id.barsil.streamstudio.ui.sources.SourcesScreen
 import id.barsil.streamstudio.ui.studio.StudioScreen
 import id.barsil.streamstudio.ui.theme.BarsilColors
@@ -90,7 +91,7 @@ fun BarsilApp() {
                 NavHost(nav, "studio", Modifier.padding(top = pad.calculateTopPadding()).imePadding(),
                     enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
-                    composable("studio") { StudioScreen() }
+                    composable("studio") { StudioScreen(onOpenSong = { nav.navigate("song") { launchSingleTop = true } }) }
                     composable("settings") { SettingsScreen(updater) }
                     composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
                     composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
@@ -98,11 +99,14 @@ fun BarsilApp() {
                     composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },
                         onOpenDonasi = { nav.navigate("donasi") { launchSingleTop = true } }) }
                     composable("donasi") { DonasiScreen(onBack = { nav.popBackStack() }) }
+                    composable("song") { SongRequestScreen(onBack = { nav.popBackStack() },
+                        onConnect = { nav.navigate("koneksi") { popUpTo("studio"); launchSingleTop = true } }) }
                     composable("dock") { DockScreen(onBack = { nav.popBackStack() }) }
                 }
             }
             val tabs = Tab.values()
-            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) }
+            val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) ||
+                (it == Tab.Studio && current == "song") }
             // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
             if (current != "sources") GlassTabBar(tabs.map { it.label to it.icon }, sel, Modifier.align(Alignment.BottomCenter)) { i ->
                 nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true }

@@ -30,7 +30,7 @@ object ElementFeed {
         val chat = JSONArray()
         lines.forEach { chat.put(JSONObject().put("id", it.id).put("user", it.user).put("text", it.text).put("avatar", it.avatar)) }
         return JSONObject().put("viewers", viewers ?: JSONObject.NULL).put("peak", TikTokChatHub.peak.value)
-            .put("chat", chat).put("demo", demo && lines.isEmpty() && viewers == null).toString()
+            .put("chat", chat).put("demo", demo && lines.isEmpty() && viewers == null).put("songs", SongRequest.feed()).toString()
     }
 
     /** Karakter: level mic dikirim cepat supaya mulutnya seirama. Level hanya ada selagi siaran atau rekaman. */

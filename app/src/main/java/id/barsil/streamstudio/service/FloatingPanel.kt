@@ -324,6 +324,9 @@ class FloatingPanel(
             prefs.edit().putBoolean("comments", comments).apply()
             if (!comments) hideComment()
         }
+        if (SongRequest.settings.value.enabled) item(R.drawable.fp_song, tr("Lagu", "Songs"), SongOverlay.shown) {
+            SongOverlay.toggle(ctx)
+        }
         if (canSwitchCamera) item(R.drawable.fp_cameraswitch, tr("Kamera", "Camera"), false) { onSwitchCamera() }
         item(R.drawable.fp_chevron_down, tr("Ciutkan", "Collapse"), false) { setCollapsed(true) }
         showMenu(row, panelWidth(), WindowManager.LayoutParams.WRAP_CONTENT)

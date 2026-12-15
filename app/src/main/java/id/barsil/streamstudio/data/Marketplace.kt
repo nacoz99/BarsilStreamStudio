@@ -55,6 +55,7 @@ object Market {
         el("chat_box_fluid", "html", "Chat Box Fluid Glass", "quote", .55f, .38f, .42f, .40f, .05f, .66f, .90f, .22f),
         el("chat_classic", "chat", "Chat Klasik Bersih", "classic", .03f, .40f, .30f, .56f, .04f, .58f, .90f, .36f),
         el("chat_ticker", "chat", "Chat Ticker Satu Baris", "ticker", .05f, .88f, .90f, .08f, .04f, .92f, .92f, .05f),
+        el("song_player", "song", "Song Request Player", "now", .03f, .05f, .36f, .46f, .04f, .06f, .92f, .34f),
         el("song_queue", "song", "Song Request Antrean", "queue", .66f, .06f, .31f, .50f, .04f, .06f, .92f, .30f),
         el("song_now", "song", "Song Request Sedang Diputar", "now", .03f, .06f, .34f, .20f, .04f, .06f, .92f, .12f),
 
@@ -95,7 +96,7 @@ object Market {
             "s_game" -> listOf(main(SourceType.SCREEN, "Screen Capture"), e("viewer_counter"), e("chat_card_glass"))
             "s_talk" -> listOf(main(SourceType.CAMERA_FRONT, "Front Camera"), e("viewer_counter"), e("chat_bubble_glass"))
             "s_podcast" -> listOf(main(SourceType.CAMERA_FRONT, "Front Camera"), e("brand_wheel"), e("chat_box_fluid"))
-            else -> listOf(main(SourceType.SCREEN, "Screen Capture"), e("song_queue"), e("chat_ticker"))
+            else -> listOf(main(SourceType.SCREEN, "Screen Capture"), e("song_player"), e("chat_ticker"))
         }
     }
 }

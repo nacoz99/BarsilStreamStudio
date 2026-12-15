@@ -9,6 +9,7 @@ class BarsilApplication : Application() {
         super.onCreate()
         UiPrefs.load(this)
         id.barsil.streamstudio.data.AppCache.start(this)
+        id.barsil.streamstudio.service.SongRequest.init(this)
         id.barsil.streamstudio.data.CrashLog.install(this)
         id.barsil.streamstudio.update.UpdateCheck.schedule(this)
     }
