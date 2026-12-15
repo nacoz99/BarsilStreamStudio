@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -127,6 +130,12 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
     val connected by TikTokChatHub.activeFlow.collectAsStateWithLifecycle()
     val chatStatus by TikTokChatHub.status.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
+    var youtubeQuery by remember { mutableStateOf("") }
+    var youtubeResults by remember { mutableStateOf(emptyList<YouTubeTrack>()) }
+    var youtubeSelected by remember { mutableStateOf<YouTubeTrack?>(null) }
+    var youtubeBusy by remember { mutableStateOf(false) }
+    var youtubeError by remember { mutableStateOf("") }
+    var youtubeKey by remember { mutableStateOf(YouTubeApi.key(ctx)) }
     var floating by remember { mutableStateOf(SongOverlay.shown) }
     val account = chat?.sources?.firstOrNull { it.platform == ChatPlatform.TIKTOK && it.enabled }?.ref
     val scene = scenes?.let { st -> st.scenes.firstOrNull { it.id == st.activeId } }
@@ -158,20 +167,20 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                         TikTokChatHub.ensure(account, BuildConfig.EULER_API_KEY)
                     }, Modifier.fillMaxWidth()) { Text(tr("SAMBUNGKAN CHAT SEKARANG", "CONNECT CHAT NOW")) }
                 }
-                routeProblem(audio, set.source == "spotify")?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
+                if (set.source != "youtube") routeProblem(audio, set.source == "spotify")?.let { Text(it, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall) }
                 val spot = set.source == "spotify"
-                if ((spot && audio?.internalOn == false) || (!spot && audio?.alertOn == false)) OutlinedButton({
+                if (set.source != "youtube" && ((spot && audio?.internalOn == false) || (!spot && audio?.alertOn == false))) OutlinedButton({
                     scope.launch {
                         val repo = AudioRepository(ctx.applicationContext)
                         audio?.let { repo.save(if (spot) it.copy(internalOn = true) else it.copy(alertOn = true)) }
                     }
                 }, Modifier.fillMaxWidth()) { Text(if (spot) tr("NYALAKAN JALUR SUARA HP", "TURN ON PHONE AUDIO") else tr("NYALAKAN JALUR ALERT", "TURN ON ALERT CHANNEL")) }
-                HintText(tr("Pakai headset agar lagu tidak masuk lagi lewat mic (gema).",
+                if (set.source != "youtube") HintText(tr("Pakai headset agar lagu tidak masuk lagi lewat mic (gema).",
                     "Use headphones so the music is not picked up again by the mic (echo)."))
             }
         }
 
-        if (set.enabled) {
+        if (set.enabled && set.source != "youtube") {
             DockPanel(tr("Sedang diputar", "Now playing")) {
                 NowPlaying(s, 96.dp)
                 Controls(s)
@@ -222,6 +231,13 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
             }
         }
 
+        if (set.enabled && set.source == "youtube") {
+            DockPanel("YouTube") {
+                HintText(tr("Mode YouTube adalah pencarian dan pemutar video resmi di aplikasi. Request chat !play dan antrean audio belum tersedia untuk sumber ini.",
+                    "YouTube mode provides search and the official in-app video player. Chat !play requests and the audio queue are not available for this source yet."))
+            }
+        }
+
         DockPanel(tr("Pengaturan", "Settings")) {
             Setting(tr("Volume musik", "Music volume"), "${(set.volume * 100).toInt()}%", set.volume, 0f..1f, 0) { v ->
                 SongRequest.update { it.copy(volume = v) } }
@@ -237,12 +253,93 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(set.source == "audius", { SongRequest.update { it.copy(source = "audius") } }, { Text("Audius") })
                 FilterChip(set.source == "spotify", { SongRequest.update { it.copy(source = "spotify") } }, { Text("Spotify") })
+                FilterChip(set.source == "youtube", { SongRequest.update { it.copy(source = "youtube") } }, { Text("YouTube") })
             }
-            if (set.source == "spotify") SpotifySetup()
-            else HintText(tr("Audius: katalog terbuka, kebanyakan musisi independen, diputar langsung oleh aplikasi ini.",
-                "Audius: an open catalogue, mostly independent artists, played by this app."))
+            when (set.source) {
+                "spotify" -> SpotifySetup()
+                "youtube" -> YouTubeSetup(
+                    apiKey = youtubeKey, onApiKeyChange = { youtubeKey = it },
+                    query = youtubeQuery, onQueryChange = { youtubeQuery = it },
+                    results = youtubeResults, selected = youtubeSelected,
+                    busy = youtubeBusy, error = youtubeError,
+                    onSaveKey = { YouTubeApi.saveKey(ctx, youtubeKey) },
+                    onSearch = {
+                        scope.launch {
+                            youtubeBusy = true; youtubeError = ""
+                            try { youtubeResults = YouTubeApi.search(ctx, youtubeQuery); if (youtubeResults.isEmpty()) youtubeError = tr("Tidak ada hasil.", "No results.") }
+                            catch (e: Exception) { youtubeError = e.message ?: "Pencarian gagal." }
+                            finally { youtubeBusy = false }
+                        }
+                    }, onSelect = { youtubeSelected = it }
+                )
+                else -> HintText(tr("Audius: katalog terbuka, kebanyakan musisi independen, diputar langsung oleh aplikasi ini.",
+                    "Audius: an open catalogue, mostly independent artists, played by this app."))
+            }
             HintText(tr("Mengganti sumber menghentikan lagu dan mengosongkan antrean. TikTok tetap bisa membatasi siaran karena hak cipta.",
                 "Changing the source stops the song and clears the queue. TikTok may still restrict a stream over copyright."))
+        }
+    }
+}
+
+@Composable
+private fun YouTubeSetup(
+    apiKey: String, onApiKeyChange: (String) -> Unit,
+    query: String, onQueryChange: (String) -> Unit,
+    results: List<YouTubeTrack>, selected: YouTubeTrack?, busy: Boolean, error: String,
+    onSaveKey: () -> Unit, onSearch: () -> Unit, onSelect: (YouTubeTrack) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HintText(tr(
+            "YouTube memakai pemutar resmi yang terlihat di aplikasi. Video YouTube tidak diekstrak menjadi audio dan tidak otomatis masuk ke siaran TikTok. Untuk pencarian, buat API key YouTube Data API v3 di Google Cloud Console.",
+            "YouTube uses its official visible player. YouTube video is not extracted into audio and is not automatically sent to TikTok LIVE. Search requires a YouTube Data API v3 key from Google Cloud Console."
+        ))
+        OutlinedTextField(apiKey, onApiKeyChange, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("YouTube Data API Key") })
+        OutlinedButton(onSaveKey, Modifier.fillMaxWidth()) { Text(tr("SIMPAN API KEY", "SAVE API KEY")) }
+        OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text(tr("Cari video YouTube", "Search YouTube videos")) })
+        Button(onSearch, Modifier.fillMaxWidth(), enabled = query.trim().length >= 2 && !busy && apiKey.isNotBlank()) {
+            Text(if (busy) tr("MENCARI…", "SEARCHING…") else tr("CARI DI YOUTUBE", "SEARCH YOUTUBE"))
+        }
+        if (error.isNotBlank()) Text(error, color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
+        selected?.let { track ->
+            Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            AndroidView(
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        webViewClient = WebViewClient()
+                        loadDataWithBaseURL(
+                            "https://www.youtube.com",
+                            """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                            <body style="margin:0;background:#000"><iframe width="100%" height="220"
+                            src="https://www.youtube.com/embed/${track.id}?playsinline=1"
+                            title="YouTube video player" frameborder="0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
+                            "text/html", "UTF-8", null
+                        )
+                    }
+                },
+                update = { },
+                modifier = Modifier.fillMaxWidth().height(220.dp)
+            )
+        }
+        results.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(BarsilColors.PanelHigh).clickable { onSelect(item) }.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Cover("https://i.ytimg.com/vi/${item.id}/hqdefault.jpg", 64.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(item.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
         }
     }
 }

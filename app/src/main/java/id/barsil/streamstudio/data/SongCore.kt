@@ -26,7 +26,7 @@ data class SongSettings(
     val maxQueue: Int = 10,
     val cooldownSec: Int = 60,
     val maxDurationSec: Int = 420,
-    /** "audius" (diputar aplikasi ini) atau "spotify" (diputar aplikasi Spotify di HP). */
+    /** "audius", "spotify", atau "youtube" (pemutar resmi YouTube di layar). */
     val source: String = "audius",
     /** Tampilkan pemberitahuan request di overlay siaran. */
     val notify: Boolean = true

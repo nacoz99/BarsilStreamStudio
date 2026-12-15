@@ -89,7 +89,10 @@ object SongRequest {
         scope.launch {
             var seen = -1L
             TikTokChatHub.lines.collect { lines ->
-                lines.forEach { if (it.id > seen) { seen = it.id; controller.onChat(it.user, it.text, it.avatar) } }
+                lines.forEach { if (it.id > seen) {
+                    seen = it.id
+                    if (_settings.value.source != "youtube") controller.onChat(it.user, it.text, it.avatar)
+                } }
             }
         }
         scope.launch {
@@ -105,7 +108,7 @@ object SongRequest {
         val d = SongSettings()
         return SongSettings(p.getBoolean("enabled", d.enabled), p.getFloat("volume", d.volume).coerceIn(0f, 1f),
             p.getInt("maxQueue", d.maxQueue), p.getInt("cooldown", d.cooldownSec), p.getInt("maxDuration", d.maxDurationSec),
-            notify = p.getBoolean("notify", d.notify), source = p.getString("source", d.source).orEmpty().let { if (it == "spotify") it else "audius" })
+            notify = p.getBoolean("notify", d.notify), source = p.getString("source", d.source).orEmpty().let { if (it in setOf("spotify", "youtube")) it else "audius" })
     }
 
     fun update(f: (SongSettings) -> SongSettings) {
@@ -122,6 +125,7 @@ object SongRequest {
 
     /** Request yang diketik streamer sendiri, juga untuk mencoba tanpa penonton. */
     fun requestFromHost(query: String) {
+        if (_settings.value.source == "youtube") return
         val cmd = parseSongCommand(query)
         controller.request((cmd as? SongCommand.Play)?.query ?: query, "host", host = true)
     }
