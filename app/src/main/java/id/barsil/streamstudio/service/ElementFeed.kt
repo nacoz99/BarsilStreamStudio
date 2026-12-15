@@ -15,12 +15,17 @@ import org.json.JSONObject
  */
 object ElementFeed {
     private val ID = Regex("asset://el/([a-z0-9_]{1,40})")
+    private val THEMED = Regex("(song_(?:player|now|queue))_(neon|sunset|glass|light|minimal|tiktok)")
 
     fun isAsset(url: String) = ID.matches(url)
 
     private fun html(ctx: Context, url: String): String? {
         val id = ID.matchEntire(url)?.groupValues?.get(1) ?: return null
-        return runCatching { ctx.assets.open("el/$id.html").bufferedReader().use { it.readText() } }.getOrNull()
+        // Varian tema Song Request: song_player_neon dst. memakai berkas dasar, temanya diberikan lewat window.BARSIL_THEME.
+        val v = THEMED.matchEntire(id)
+        val file = v?.groupValues?.get(1) ?: id
+        val page = runCatching { ctx.assets.open("el/$file.html").bufferedReader().use { it.readText() } }.getOrNull() ?: return null
+        return if (v == null) page else page.replaceFirst("<head>", "<head><script>window.BARSIL_THEME=\"${v.groupValues[2]}\"</script>")
     }
 
     /** Keadaan terkini untuk halaman. [demo] = tampilkan contoh bila belum ada data (hanya untuk pratinjau, tidak pernah untuk siaran). */

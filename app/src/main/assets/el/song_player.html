@@ -36,7 +36,7 @@ function cover(c,size){var im=(c&&/^https:\/\//.test(c))?'<img src="'+esc(c)+'" 
 function note(){return S.songs.notice?'<div class="note one">'+esc(S.songs.notice)+'</div>':''}
 var root=document.getElementById('root'),lastKey=null;
 /* Isi hanya dibangun ulang bila berubah, supaya sampul tidak berkedip; progres diperbarui sendiri. */
-function render(){var s=S.songs;document.documentElement.setAttribute("data-th",s.theme||"dark");var key=JSON.stringify([s.current,s.queue,s.count,s.notice,s.status,s.showQueue,s.showSong,s.l]);
+function render(){var s=S.songs;document.documentElement.setAttribute("data-th",window.BARSIL_THEME||"dark");var key=JSON.stringify([s.current,s.queue,s.count,s.notice,s.status,s.showQueue,s.showSong,s.l]);
 if(key!==lastKey){lastKey=key;root.innerHTML=build(s)}
 var b=document.getElementById('pg'),t=document.getElementById('ps');
 if(b)b.style.width=(s.duration?Math.min(100,(s.position||0)*100/s.duration):0)+'%';

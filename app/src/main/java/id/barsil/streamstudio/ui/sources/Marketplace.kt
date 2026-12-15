@@ -184,8 +184,23 @@ private fun Dot(size: Int, seed: String) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(c))
 }
 
+private class SongPal(val bg: Color, val border: Color, val accent: Color, val head: Color, val text: Color, val sub: Color)
+
+/** Warna kartu pratinjau; harus sejalan dengan tema di assets/el/song_*.html. */
+private fun songPalette(theme: String) = when (theme) {
+    "neon" -> SongPal(Color(0xE00E061E), Color(0xFFD946EF), Color(0xFFE879F9), Color(0xFFC4B5FD), Color.White, Color(0xFFE9D5FF))
+    "sunset" -> SongPal(Color(0xE62C101A), Color(0x73FB923C), Color(0xFFFB923C), Color(0xFFFDBA74), Color.White, Color(0xFFFED7AA))
+    "glass" -> SongPal(Color(0x40FFFFFF), Color(0x61FFFFFF), Color.White, Color.White, Color.White, Color(0xFFF1F5F9))
+    "light" -> SongPal(Color(0xF5FFFFFF), Color(0x1A000000), Color(0xFF2563EB), Color(0xFF2563EB), Color(0xFF111827), Color(0xFF4B5563))
+    "minimal" -> SongPal(Color.Transparent, Color.Transparent, Color(0xFF22D3EE), Color(0xFF8AB4FF), Color.White, Color(0xFFF1F5F9))
+    "tiktok" -> SongPal(Color(0xEB000000), Color(0xFF25F4EE), Color(0xFFFE2C55), Color(0xFF25F4EE), Color.White, Color(0xFFC6CCD8))
+    else -> SongPal(Color(0xE61D1736), Color(0x55BE96FF), Color(0xFFC084FC), Color(0xFFD8C4FF), Color.White, Color(0xFFAEB4C6))
+}
+
 @Composable
-private fun Thumb(kind: String) {
+private fun Thumb(fullKind: String) {
+    val kind = fullKind.substringBefore(':')
+    val pal = songPalette(fullKind.substringAfter(':', ""))
     when (kind) {
         "avatar_m", "avatar_f", "avatar_m2", "avatar_f2" -> androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(when (kind) {
@@ -271,24 +286,24 @@ private fun Thumb(kind: String) {
             }
         }
         "queue" -> Box(Modifier.fillMaxSize().padding(10.dp)) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color(0xE61D1736)).border(0.8.dp, Color(0x55BE96FF), RoundedCornerShape(9.dp)).padding(8.dp),
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(pal.bg).border(0.8.dp, pal.border, RoundedCornerShape(9.dp)).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("\u266B SONG REQUEST", fontSize = 6.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD8C4FF))
+                Text("\u266B SONG REQUEST", fontSize = 6.sp, fontWeight = FontWeight.ExtraBold, color = pal.head)
                 listOf("Lathi - Weird Genius", "Sial - Mahalini", "Komang - Raim Laode").forEachIndexed { i, s ->
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (i == 0) Color(0xFFC084FC) else Color(0x55BE96FF)), Alignment.Center) { Text("${i + 1}", fontSize = 5.sp, fontWeight = FontWeight.Bold) }
-                        Text(s, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (i == 0) pal.accent else pal.border), Alignment.Center) { Text("${i + 1}", fontSize = 5.sp, fontWeight = FontWeight.Bold) }
+                        Text(s, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = pal.text)
                     }
                 }
             }
         }
         "now" -> Box(Modifier.fillMaxSize().padding(12.dp), Alignment.Center) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xE61D1736)).border(0.8.dp, Color(0x55BE96FF), RoundedCornerShape(10.dp)).padding(8.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(pal.bg).border(0.8.dp, pal.border, RoundedCornerShape(10.dp)).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(24.dp).clip(CircleShape).background(Brush.sweepGradient(listOf(Color(0xFFC084FC), Color(0xFFF472B6), Color(0xFFFB923C), Color(0xFFC084FC)))), Alignment.Center) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(Brush.sweepGradient(listOf(pal.accent, pal.head, pal.accent))), Alignment.Center) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF12101E))) }
-                Column { Text("NOW PLAYING", fontSize = 5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD8C4FF)); Text("Lathi - Weird Genius", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    Text("Berikutnya: Sial", fontSize = 6.sp, color = Color(0xFFAEB4C6)) }
+                Column { Text("NOW PLAYING", fontSize = 5.sp, fontWeight = FontWeight.ExtraBold, color = pal.head); Text("Lathi - Weird Genius", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, color = pal.text)
+                    Text("Berikutnya: Sial", fontSize = 6.sp, color = pal.sub) }
             }
         }
         "alert" -> IconNote(Icons.Default.CardGiftcard, "Budi donasi Rp 10.000", Color(0xFFFBBF24))

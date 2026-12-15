@@ -23,6 +23,7 @@ object Market {
         "karakter" -> tr("Karakter", "Character")
         "html" -> "Custom HTML"
         "song" -> "Song Request"
+        "songtema" -> tr("Tema Song", "Song Themes")
         "chat" -> tr("Pesan Chat", "Chat")
         "feed" -> "Event Feed"
         "donasi" -> tr("Donasi", "Donations")
@@ -39,6 +40,18 @@ object Market {
     private fun el(id: String, cat: String, title: String, kind: String, x: Float, y: Float, w: Float, h: Float,
                    px: Float, py: Float, pw: Float, ph: Float) =
         MarketItem(id, MarketTab.ELEMENT, cat, title, "Platform · " + catLabel(cat), kind, x, y, w, h, px, py, pw, ph)
+
+    private fun songThemes(): List<MarketItem> {
+        val names = listOf("neon" to "Neon", "sunset" to "Sunset", "glass" to tr("Kaca", "Glass"),
+            "light" to tr("Terang", "Light"), "minimal" to "Minimal", "tiktok" to "TikTok")
+        val base = listOf(
+            Triple("player", "Song Request Player", floatArrayOf(.03f, .05f, .36f, .46f, .04f, .06f, .92f, .34f)),
+            Triple("queue", "Song Request " + tr("Antrean", "Queue"), floatArrayOf(.66f, .06f, .31f, .50f, .04f, .06f, .92f, .30f)),
+            Triple("now", "Song Request " + tr("Sedang Diputar", "Now Playing"), floatArrayOf(.03f, .06f, .34f, .20f, .04f, .06f, .92f, .12f)))
+        return names.flatMap { (t, label) -> base.map { (e, title, p) ->
+            el("song_${e}_$t", "songtema", "$title · $label", (if (e == "queue") "queue" else "now") + ":" + t,
+                p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]) } }
+    }
 
     /** Dibuat ulang tiap dibaca supaya teksnya ikut bahasa yang sedang dipakai. */
     val items: List<MarketItem> get() = listOf(
@@ -58,6 +71,9 @@ object Market {
         el("song_player", "song", "Song Request Player", "now", .03f, .05f, .36f, .46f, .04f, .06f, .92f, .34f),
         el("song_queue", "song", "Song Request Antrean", "queue", .66f, .06f, .31f, .50f, .04f, .06f, .92f, .30f),
         el("song_now", "song", "Song Request Sedang Diputar", "now", .03f, .06f, .34f, .20f, .04f, .06f, .92f, .12f),
+
+        // Tema Song Request: elemen yang sama dengan warna berbeda (kartu pratinjau memakai tema yang sama).
+        *songThemes().toTypedArray(),
 
         // ---- Widget (butuh link overlay dari layanan masing-masing) ----
         MarketItem("w_saweria", MarketTab.WIDGET, "donasi", "Alert Saweria", "Platform · " + catLabel("donasi"), "alert", needsLink = true,

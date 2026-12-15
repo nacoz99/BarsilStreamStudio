@@ -12,7 +12,7 @@ import id.barsil.streamstudio.data.UiPrefs
 import kotlinx.coroutines.launch
 import id.barsil.streamstudio.service.ScreenSnapshot
 import id.barsil.streamstudio.ui.BarsilApp
-import id.barsil.streamstudio.ui.SplashIntro
+import id.barsil.streamstudio.ui.WithIntro
 import id.barsil.streamstudio.ui.theme.BarsilTheme
 
 class MainActivity : ComponentActivity() {
@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { BarsilTheme { BarsilApp(); SplashIntro() } }
+        setContent { BarsilTheme { WithIntro { BarsilApp() } } }
         spotifyRedirect(intent)
     }
 
