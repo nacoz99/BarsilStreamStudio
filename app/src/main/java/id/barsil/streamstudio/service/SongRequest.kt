@@ -117,6 +117,8 @@ object SongRequest {
             if (found.isEmpty()) { setYouTubeNotice("Lagu/video '$q' tidak ditemukan atau tidak boleh diputar di luar YouTube.", true); return }
             val maxSec = _settings.value.maxDurationSec
             val track = found.firstOrNull { it.durationSec in 1..maxSec } ?: run { setYouTubeNotice("'$q' terlalu panjang.", true); return }
+            val others = found.filter { it.id != track.id && it.durationSec in 1..maxSec }.take(4)
+            if (others.isNotEmpty()) youtubeAlts[track.id] = others
             if (_youtubeTrack.value?.id == track.id || _youtubeQueue.value.any { it.track.id == track.id }) {
                 setYouTubeNotice("${track.title} sudah ada di antrean.", true); return
             }
@@ -133,8 +135,17 @@ object SongRequest {
         _youtubeNotice.value = message
     }
     /** YouTube menolak memutar video ini (mis. kode 150/152/153): beri tahu lalu lanjut ke lagu berikutnya. */
+    private val youtubeAlts = HashMap<String, List<YouTubeTrack>>()
     fun onYouTubeError(code: Int) {
-        val title = _youtubeTrack.value?.title.orEmpty()
+        val cur = _youtubeTrack.value
+        // Coba hasil pencarian lain untuk permintaan yang sama dulu, baru dilewati.
+        val alts = cur?.let { youtubeAlts.remove(it.id) }.orEmpty()
+        if (cur != null && alts.isNotEmpty()) {
+            youtubeAlts[alts.first().id] = alts.drop(1)
+            selectYouTube(alts.first())
+            return
+        }
+        val title = cur?.title.orEmpty()
         setYouTubeNotice("\"$title\" tidak bisa diputar di luar YouTube (kode $code), dilewati.", true)
         onYouTubeEnded()
     }

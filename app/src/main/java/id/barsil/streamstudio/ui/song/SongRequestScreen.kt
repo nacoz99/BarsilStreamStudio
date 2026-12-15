@@ -399,13 +399,13 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                         @JavascriptInterface fun failed(code: Int) { SongRequest.onYouTubeError(code) }
                         @JavascriptInterface fun stateChanged(state: Int) { SongRequest.updateYouTubePlaying(state == 1) }
                     }, "BarsilPlayer")
-                    loadDataWithBaseURL("https://www.youtube.com", """<!doctype html><html><head>
+                    loadDataWithBaseURL("https://streamstudio.barsil.id", """<!doctype html><html><head>
                         <meta name="viewport" content="width=device-width,initial-scale=1">
                         <style>html,body,#player{margin:0;width:100%;height:200px;background:#000;overflow:hidden}</style>
                         <script src="https://www.youtube.com/iframe_api"></script></head>
                         <body><div id="player"></div><script>
                         var yt; function onYouTubeIframeAPIReady(){ yt=new YT.Player('player',{height:'200',width:'100%',videoId:'${track.id}',
-                          playerVars:{autoplay:1,playsinline:1,controls:1,rel:0},events:{onReady:function(e){e.target.playVideo();setInterval(function(){try{BarsilPlayer.progress(yt.getCurrentTime()||0,yt.getDuration()||0)}catch(e){}},500)},
+                          playerVars:{autoplay:1,playsinline:1,controls:1,rel:0,origin:'https://streamstudio.barsil.id'},events:{onReady:function(e){e.target.playVideo();setInterval(function(){try{BarsilPlayer.progress(yt.getCurrentTime()||0,yt.getDuration()||0)}catch(e){}},500)},
                           onStateChange:function(e){try{BarsilPlayer.stateChanged(e.data)}catch(x){} if(e.data===YT.PlayerState.ENDED)BarsilPlayer.ended()},onError:function(e){try{BarsilPlayer.failed(e.data)}catch(x){}}}}); }
                         </script></body></html>""", "text/html", "UTF-8", null)
                 }
