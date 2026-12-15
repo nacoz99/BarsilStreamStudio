@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -233,9 +234,34 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
         }
 
         if (set.enabled && set.source == "youtube") {
-            DockPanel("YouTube") {
-                HintText(tr("Mode YouTube adalah pencarian dan pemutar video resmi di aplikasi. Request chat !play dan antrean audio belum tersedia untuk sumber ini.",
-                    "YouTube mode provides search and the official in-app video player. Chat !play requests and the audio queue are not available for this source yet."))
+            val ytQueue by SongRequest.youtubeQueue.collectAsStateWithLifecycle()
+            val ytTrack by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
+            val ytNotice by SongRequest.youtubeNotice.collectAsStateWithLifecycle()
+            DockPanel("YouTube · Song Request") {
+                HintText("Penonton bisa mengetik !play judul lagu di chat TikTok. Video diputar melalui pemutar YouTube resmi.")
+                OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("!play judul lagu") })
+                Button({ SongRequest.requestFromHost(query); query = "" }, Modifier.fillMaxWidth(), enabled = query.trim().length >= 2) {
+                    Text("COBA REQUEST")
+                }
+                if (ytNotice.isNotBlank()) Text(ytNotice, color = BarsilColors.Cyan, style = MaterialTheme.typography.bodySmall)
+                Text("Sedang diputar", style = MaterialTheme.typography.titleSmall)
+                Text(ytTrack?.let { "${it.title} · ${it.channel}" } ?: "Belum ada video dipilih.",
+                    color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Antrean (${ytQueue.size}/${set.maxQueue})", style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { SongRequest.clearYouTubeQueue() }, enabled = ytQueue.isNotEmpty()) { Text("KOSONGKAN") }
+                }
+                ytQueue.forEachIndexed { index, entry ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}.", color = BarsilColors.Muted)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                            Text(entry.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${entry.track.channel} · @${entry.requester}", color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { SongRequest.removeYouTubeQueue(index) }) { Icon(Icons.Default.Close, "Hapus") }
+                    }
+                }
             }
         }
 
@@ -252,7 +278,6 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                 SongRequest.update { it.copy(notify = on) } })
             Text(tr("Sumber lagu", "Song source"), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(set.source == "audius", { SongRequest.update { it.copy(source = "audius") } }, { Text("Audius") })
                 FilterChip(set.source == "spotify", { SongRequest.update { it.copy(source = "spotify") } }, { Text("Spotify") })
                 FilterChip(set.source == "youtube", { SongRequest.update { it.copy(source = "youtube") } }, { Text("YouTube") })
             }
@@ -322,13 +347,21 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                             return !(target.startsWith("https://") || target.startsWith("http://"))
                         }
                     }
+                    addJavascriptInterface(object {
+                        @JavascriptInterface fun progress(position: Double, duration: Double) {
+                            SongRequest.updateYouTubeProgress((position * 1000).toInt(), (duration * 1000).toInt())
+                        }
+                        @JavascriptInterface fun ended() { SongRequest.nextYouTube() }
+                    }, "BarsilPlayer")
                     loadDataWithBaseURL("https://www.youtube.com", """<!doctype html><html><head>
-                        <meta name="viewport" content="width=device-width,initial-scale=1"></head>
-                        <body style="margin:0;background:#000"><iframe width="100%" height="110"
-                        src="https://www.youtube.com/embed/${track.id}?playsinline=1" title="YouTube video player"
-                        frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></body></html>""",
-                        "text/html", "UTF-8", null)
+                        <meta name="viewport" content="width=device-width,initial-scale=1">
+                        <style>html,body,#player{margin:0;width:100%;height:110px;background:#000;overflow:hidden}</style>
+                        <script src="https://www.youtube.com/iframe_api"></script></head>
+                        <body><div id="player"></div><script>
+                        var yt; function onYouTubeIframeAPIReady(){ yt=new YT.Player('player',{height:'110',width:'100%',videoId:'${track.id}',
+                          playerVars:{autoplay:1,playsinline:1,controls:1,rel:0},events:{onReady:function(e){e.target.playVideo();setInterval(function(){try{BarsilPlayer.progress(yt.getCurrentTime()||0,yt.getDuration()||0)}catch(e){}},500)},
+                          onStateChange:function(e){if(e.data===YT.PlayerState.ENDED)BarsilPlayer.ended()}}}); }
+                        </script></body></html>""", "text/html", "UTF-8", null)
                 }
             }, modifier = Modifier.fillMaxWidth().height(110.dp))
         }

@@ -27,7 +27,7 @@ data class SongSettings(
     val cooldownSec: Int = 60,
     val maxDurationSec: Int = 420,
     /** "audius", "spotify", atau "youtube" (pemutar resmi YouTube di layar). */
-    val source: String = "audius",
+    val source: String = "youtube",
     /** Tampilkan pemberitahuan request di overlay siaran. */
     val notify: Boolean = true
 )

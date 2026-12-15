@@ -57,6 +57,8 @@
             android:foregroundServiceType="mediaProjection"/>
         <service android:name=".service.ChatOverlayService" android:exported="false"
             android:foregroundServiceType="dataSync"/>
+        <service android:name=".service.SongPlaybackService" android:exported="false"
+            android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".service.SoundboardOverlayService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".service.RemoteService" android:exported="false"

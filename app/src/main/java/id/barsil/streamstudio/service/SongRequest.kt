@@ -1,12 +1,14 @@
 package id.barsil.streamstudio.service
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.PowerManager
 import id.barsil.streamstudio.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -66,8 +68,63 @@ object SongRequest {
     /** Metadata video YouTube yang dipilih; terpisah dari antrean audio Audius/Spotify. */
     private val _youtubeTrack = MutableStateFlow<YouTubeTrack?>(null)
     val youtubeTrack: StateFlow<YouTubeTrack?> = _youtubeTrack
+    data class YouTubeRequest(val track: YouTubeTrack, val requester: String)
+    private val _youtubeQueue = MutableStateFlow<List<YouTubeRequest>>(emptyList())
+    val youtubeQueue: StateFlow<List<YouTubeRequest>> = _youtubeQueue
+    private val _youtubePositionMs = MutableStateFlow(0)
+    val youtubePositionMs: StateFlow<Int> = _youtubePositionMs
+    private val _youtubeDurationMs = MutableStateFlow(0)
+    val youtubeDurationMs: StateFlow<Int> = _youtubeDurationMs
+    private val youtubeCooldown = HashMap<String, Long>()
+    private var youtubeSeq = 0L
 
-    fun selectYouTube(track: YouTubeTrack?) { _youtubeTrack.value = track }
+    fun selectYouTube(track: YouTubeTrack?) {
+        _youtubeTrack.value = track
+        _youtubePositionMs.value = 0
+        _youtubeDurationMs.value = 0
+        val c = app
+        if (c != null) {
+            if (track != null) runCatching { ContextCompat.startForegroundService(c, Intent(c, SongPlaybackService::class.java)) }
+            else runCatching { c.stopService(Intent(c, SongPlaybackService::class.java)) }
+        }
+    }
+    fun updateYouTubeProgress(positionMs: Int, durationMs: Int) {
+        _youtubePositionMs.value = positionMs.coerceAtLeast(0)
+        _youtubeDurationMs.value = durationMs.coerceAtLeast(0)
+    }
+    fun onYouTubeEnded() {
+        val next = _youtubeQueue.value.firstOrNull()
+        _youtubeQueue.value = _youtubeQueue.value.drop(1)
+        selectYouTube(next?.track)
+    }
+    private suspend fun requestYouTube(query: String, requester: String, host: Boolean = false) {
+        val c = app ?: return
+        val q = query.trim().take(80)
+        if (q.length < 2) return
+        if (!host) {
+            val until = (youtubeCooldown[requester] ?: 0L) - System.currentTimeMillis()
+            if (until > 0) { setYouTubeNotice("@$requester tunggu ${(until + 999) / 1000} detik lagi", true); return }
+            youtubeCooldown[requester] = System.currentTimeMillis() + _settings.value.cooldownSec * 1000L
+        }
+        if (_youtubeQueue.value.size >= _settings.value.maxQueue) { setYouTubeNotice("Antrean YouTube penuh.", true); return }
+        try {
+            val found = YouTubeApi.search(c, q)
+            val track = found.firstOrNull() ?: run { setYouTubeNotice("Lagu/video '$q' tidak ditemukan.", true); return }
+            if (_youtubeTrack.value?.id == track.id || _youtubeQueue.value.any { it.track.id == track.id }) {
+                setYouTubeNotice("${track.title} sudah ada di antrean.", true); return
+            }
+            if (_youtubeTrack.value == null) selectYouTube(track)
+            else _youtubeQueue.value = _youtubeQueue.value + YouTubeRequest(track, requester)
+            setYouTubeNotice("✓ ${track.title} · @$requester", false)
+        } catch (e: Exception) {
+            setYouTubeNotice(e.message ?: "Pencarian YouTube gagal.", true)
+        }
+    }
+    private fun setYouTubeNotice(message: String, error: Boolean) {
+        _youtubeNotice.value = message
+    }
+    private val _youtubeNotice = MutableStateFlow("")
+    val youtubeNotice: StateFlow<String> = _youtubeNotice
     val state: StateFlow<SongState> get() = controller.state
 
     fun init(context: Context) {
@@ -96,14 +153,31 @@ object SongRequest {
             TikTokChatHub.lines.collect { lines ->
                 lines.forEach { if (it.id > seen) {
                     seen = it.id
-                    if (_settings.value.source != "youtube") controller.onChat(it.user, it.text, it.avatar)
+                    if (_settings.value.source == "youtube") {
+                        if (_settings.value.enabled) when (val command = parseSongCommand(it.text)) {
+                            is SongCommand.Play -> requestYouTube(command.query, it.user)
+                            SongCommand.Queue -> _youtubeNotice.value = "Antrean YouTube: ${_youtubeQueue.value.size} lagu"
+                            SongCommand.Current -> _youtubeNotice.value = _youtubeTrack.value?.let { track -> "♪ ${track.title} — ${track.channel}" } ?: "Belum ada video diputar."
+                            null -> Unit
+                        }
+                    } else controller.onChat(it.user, it.text, it.avatar)
                 } }
             }
         }
         scope.launch {
-            controller.state.map { it.phase == SongPhase.PLAYING }.distinctUntilChanged().collectLatest { playing ->
-                AudioLevels.musicSound = playing   // musik jangan sampai membuat mic diredam terus
-                while (playing) { delay(500); controller.tick() }
+            controller.state.map { it.phase }.distinctUntilChanged().collectLatest { phase ->
+                val active = phase == SongPhase.LOADING || phase == SongPhase.PLAYING
+                AudioLevels.musicSound = phase == SongPhase.PLAYING // musik jangan sampai membuat mic diredam terus
+                if (active) {
+                    // Start while the app is visible / while its stream foreground service is active.
+                    runCatching { ContextCompat.startForegroundService(c, Intent(c, SongPlaybackService::class.java)) }
+                } else {
+                    runCatching { c.stopService(Intent(c, SongPlaybackService::class.java)) }
+                }
+                while (phase == SongPhase.PLAYING) {
+                    delay(400)
+                    controller.tick()
+                }
             }
         }
     }
@@ -113,7 +187,7 @@ object SongRequest {
         val d = SongSettings()
         return SongSettings(p.getBoolean("enabled", d.enabled), p.getFloat("volume", d.volume).coerceIn(0f, 1f),
             p.getInt("maxQueue", d.maxQueue), p.getInt("cooldown", d.cooldownSec), p.getInt("maxDuration", d.maxDurationSec),
-            notify = p.getBoolean("notify", d.notify), source = p.getString("source", d.source).orEmpty().let { if (it in setOf("spotify", "youtube")) it else "audius" })
+            notify = p.getBoolean("notify", d.notify), source = p.getString("source", "youtube").orEmpty().let { if (it in setOf("spotify", "youtube")) it else "youtube" })
     }
 
     fun update(f: (SongSettings) -> SongSettings) {
@@ -122,7 +196,7 @@ object SongRequest {
         val n = f(before)
         if (n.source != before.source) {
             controller.reset()   // ganti sumber: hentikan lagu lama dan kosongkan antrean
-            if (n.source != "youtube") _youtubeTrack.value = null
+            if (n.source != "youtube") { _youtubeTrack.value = null; _youtubeQueue.value = emptyList(); updateYouTubeProgress(0, 0) }
         }
         _settings.value = n
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", n.enabled).putFloat("volume", n.volume)
@@ -133,15 +207,19 @@ object SongRequest {
 
     /** Request yang diketik streamer sendiri, juga untuk mencoba tanpa penonton. */
     fun requestFromHost(query: String) {
-        if (_settings.value.source == "youtube") return
         val cmd = parseSongCommand(query)
-        controller.request((cmd as? SongCommand.Play)?.query ?: query, "host", host = true)
+        val q = (cmd as? SongCommand.Play)?.query ?: query.removePrefix("!play").trim()
+        if (_settings.value.source == "youtube") { scope.launch { requestYouTube(q, "host", host = true) }; return }
+        controller.request(q, "host", host = true)
     }
+    fun nextYouTube() = onYouTubeEnded()
+    fun clearYouTubeQueue() { _youtubeQueue.value = emptyList() }
+    fun removeYouTubeQueue(index: Int) { _youtubeQueue.value = _youtubeQueue.value.toMutableList().also { if (index in it.indices) it.removeAt(index) } }
 
-    fun playPause() = controller.playPause()
-    fun next() = controller.next()
-    fun previous() = controller.previous()
-    fun stop() = controller.stop()
+    fun playPause() { if (_settings.value.source == "youtube") return else controller.playPause() }
+    fun next() { if (_settings.value.source == "youtube") onYouTubeEnded() else controller.next() }
+    fun previous() { if (_settings.value.source == "youtube") { val prev = _youtubeQueue.value.lastOrNull(); if (prev != null) { _youtubeQueue.value = _youtubeQueue.value.dropLast(1); _youtubeTrack.value?.let { _youtubeQueue.value = listOf(YouTubeRequest(it, "queue")) + _youtubeQueue.value }; selectYouTube(prev.track) } } else controller.previous() }
+    fun stop() { if (_settings.value.source == "youtube") { selectYouTube(null); updateYouTubeProgress(0, 0) } else controller.stop() }
     fun remove(key: Long) = controller.remove(key)
     fun clearQueue() = controller.clearQueue()
     fun setStreamPaused(paused: Boolean) { if (app != null) controller.setStreamPaused(paused) }
@@ -173,8 +251,8 @@ object SongRequest {
         o.put("current", current ?: JSONObject.NULL)
         o.put("phase", if (yt != null) "SELECTED" else s.phase.name)
             .put("status", if (yt != null) "YouTube" else phaseLabel(s.phase))
-        o.put("position", if (yt != null) 0 else s.positionMs / 1000)
-            .put("duration", if (yt != null) 0 else s.durationMs / 1000)
+        o.put("position", if (yt != null) _youtubePositionMs.value / 1000 else s.positionMs / 1000)
+            .put("duration", if (yt != null) _youtubeDurationMs.value / 1000 else s.durationMs / 1000)
         o.put("queue", JSONArray().also { a -> s.queue.take(5).forEach { a.put(item(it)) } }).put("count", s.queue.size)
         o.put("notice", s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text ?: "")
         o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)

@@ -137,8 +137,13 @@ object SongOverlay {
         var coverUrl: String? = null
         fun clock(ms: Int) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
         sc.launch {
-            combine(SongRequest.state, SongRequest.youtubeTrack) { s, yt -> s to yt }
-                .collect { (s, yt) ->
+            combine(SongRequest.state, SongRequest.youtubeTrack, SongRequest.youtubePositionMs, SongRequest.youtubeDurationMs) { s, yt, ytPos, ytDur ->
+                arrayOf(s, yt, ytPos, ytDur)
+            }.collect { values ->
+                val s = values[0] as SongState
+                val yt = values[1] as YouTubeTrack?
+                val ytPos = values[2] as Int
+                val ytDur = values[3] as Int
                 val item = s.current
                 val isYouTube = SongRequest.settings.value.source == "youtube" && yt != null
                 title.text = if (isYouTube) yt!!.title else item?.track?.title ?: tr("Belum ada lagu", "No song yet")
@@ -150,8 +155,10 @@ object SongOverlay {
                     cover.setImageResource(R.drawable.fp_music_note)
                     if (url.isNotEmpty()) AvatarCache.load(url) { if (coverUrl == url) cover.setImageBitmap(it) }
                 }
-                bar.progress = if (s.durationMs > 0) (s.positionMs * 1000L / s.durationMs).toInt() else 0
-                time.text = "${clock(s.positionMs)} / ${clock(s.durationMs)}"
+                val position = if (isYouTube) ytPos else s.positionMs
+                val duration = if (isYouTube) ytDur else s.durationMs
+                bar.progress = if (duration > 0) (position * 1000L / duration).toInt() else 0
+                time.text = "${clock(position)} / ${clock(duration)}"
                 play.setImageResource(if (s.phase == SongPhase.PLAYING || s.phase == SongPhase.LOADING) R.drawable.fp_pause else R.drawable.fp_play_arrow)
                 val waiting = s.queue.take(3).mapIndexed { i, q -> "${i + 1}. ${q.track.title} · @${q.requester}" }
                 list.text = (listOf(tr("Antrean: ${s.queue.size}", "Queue: ${s.queue.size}")) + waiting).joinToString("\n")
