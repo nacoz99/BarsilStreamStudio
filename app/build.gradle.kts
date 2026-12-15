@@ -30,6 +30,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+implementation("com.google.firebase:firebase-auth")
+implementation("com.google.android.gms:play-services-auth:21.3.0")
+implementation("com.google.firebase:firebase-firestore")
     val bom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3")
