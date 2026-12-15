@@ -114,7 +114,9 @@ object SongRequest {
         if (_youtubeQueue.value.size >= _settings.value.maxQueue) { setYouTubeNotice("Antrean YouTube penuh.", true); return }
         try {
             val found = YouTubeApi.search(c, q)
-            val track = found.firstOrNull() ?: run { setYouTubeNotice("Lagu/video '$q' tidak ditemukan.", true); return }
+            if (found.isEmpty()) { setYouTubeNotice("Lagu/video '$q' tidak ditemukan atau tidak boleh diputar di luar YouTube.", true); return }
+            val maxSec = _settings.value.maxDurationSec
+            val track = found.firstOrNull { it.durationSec in 1..maxSec } ?: run { setYouTubeNotice("'$q' terlalu panjang.", true); return }
             if (_youtubeTrack.value?.id == track.id || _youtubeQueue.value.any { it.track.id == track.id }) {
                 setYouTubeNotice("${track.title} sudah ada di antrean.", true); return
             }
@@ -125,8 +127,16 @@ object SongRequest {
             setYouTubeNotice(e.message ?: "Pencarian YouTube gagal.", true)
         }
     }
+    private var youtubeNoticeAt = 0L
     private fun setYouTubeNotice(message: String, error: Boolean) {
+        youtubeNoticeAt = System.currentTimeMillis()
         _youtubeNotice.value = message
+    }
+    /** YouTube menolak memutar video ini (mis. kode 150/152/153): beri tahu lalu lanjut ke lagu berikutnya. */
+    fun onYouTubeError(code: Int) {
+        val title = _youtubeTrack.value?.title.orEmpty()
+        setYouTubeNotice("\"$title\" tidak bisa diputar di luar YouTube (kode $code), dilewati.", true)
+        onYouTubeEnded()
     }
     private val _youtubeNotice = MutableStateFlow("")
     val youtubeNotice: StateFlow<String> = _youtubeNotice
@@ -161,8 +171,8 @@ object SongRequest {
                     if (_settings.value.source == "youtube") {
                         if (_settings.value.enabled) when (val command = parseSongCommand(it.text)) {
                             is SongCommand.Play -> requestYouTube(command.query, it.user)
-                            SongCommand.Queue -> _youtubeNotice.value = "Antrean YouTube: ${_youtubeQueue.value.size} lagu"
-                            SongCommand.Current -> _youtubeNotice.value = _youtubeTrack.value?.let { track -> "♪ ${track.title} — ${track.channel}" } ?: "Belum ada video diputar."
+                            SongCommand.Queue -> setYouTubeNotice("Antrean YouTube: ${_youtubeQueue.value.size} lagu", false)
+                            SongCommand.Current -> setYouTubeNotice(_youtubeTrack.value?.let { track -> "♪ ${track.title} — ${track.channel}" } ?: "Belum ada video diputar.", false)
                             null -> Unit
                         }
                     } else controller.onChat(it.user, it.text, it.avatar)
@@ -268,7 +278,7 @@ object SongRequest {
         } else s.queue.take(5).map(::item)
         o.put("queue", JSONArray().also { a -> visibleQueue.forEach { a.put(it) } })
             .put("count", if (yt != null) _youtubeQueue.value.size else s.queue.size)
-        val notice = if (yt != null) _youtubeNotice.value else s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text.orEmpty()
+        val notice = if (set.source == "youtube") _youtubeNotice.value.takeIf { now - youtubeNoticeAt < 6000 }.orEmpty() else s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text.orEmpty()
         o.put("notice", notice.takeIf { set.notify } ?: "")
         o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)
         o.put("l", JSONObject().put("next", tr("Berikutnya", "Up next")).put("by", tr("request", "requested by"))
