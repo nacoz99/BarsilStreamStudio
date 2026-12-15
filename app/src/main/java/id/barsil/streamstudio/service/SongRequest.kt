@@ -75,6 +75,8 @@ object SongRequest {
     val youtubePositionMs: StateFlow<Int> = _youtubePositionMs
     private val _youtubeDurationMs = MutableStateFlow(0)
     val youtubeDurationMs: StateFlow<Int> = _youtubeDurationMs
+    private val _youtubePlaying = MutableStateFlow(false)
+    val youtubePlaying: StateFlow<Boolean> = _youtubePlaying
     private val youtubeCooldown = HashMap<String, Long>()
     private var youtubeSeq = 0L
 
@@ -82,6 +84,7 @@ object SongRequest {
         _youtubeTrack.value = track
         _youtubePositionMs.value = 0
         _youtubeDurationMs.value = 0
+        _youtubePlaying.value = false
         val c = app
         if (c != null) {
             if (track != null) runCatching { ContextCompat.startForegroundService(c, Intent(c, SongPlaybackService::class.java)) }
@@ -92,7 +95,9 @@ object SongRequest {
         _youtubePositionMs.value = positionMs.coerceAtLeast(0)
         _youtubeDurationMs.value = durationMs.coerceAtLeast(0)
     }
+    fun updateYouTubePlaying(playing: Boolean) { _youtubePlaying.value = playing }
     fun onYouTubeEnded() {
+        _youtubePlaying.value = false
         val next = _youtubeQueue.value.firstOrNull()
         _youtubeQueue.value = _youtubeQueue.value.drop(1)
         selectYouTube(next?.track)
@@ -249,12 +254,18 @@ object SongRequest {
             else -> s.current?.let(::item)
         }
         o.put("current", current ?: JSONObject.NULL)
-        o.put("phase", if (yt != null) "SELECTED" else s.phase.name)
-            .put("status", if (yt != null) "YouTube" else phaseLabel(s.phase))
+        o.put("phase", if (yt != null) { if (_youtubePlaying.value) "PLAYING" else "PAUSED" } else s.phase.name)
+            .put("status", if (yt != null) { if (_youtubePlaying.value) "Diputar" else "Siap diputar" } else phaseLabel(s.phase))
         o.put("position", if (yt != null) _youtubePositionMs.value / 1000 else s.positionMs / 1000)
             .put("duration", if (yt != null) _youtubeDurationMs.value / 1000 else s.durationMs / 1000)
-        o.put("queue", JSONArray().also { a -> s.queue.take(5).forEach { a.put(item(it)) } }).put("count", s.queue.size)
-        o.put("notice", s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text ?: "")
+        val visibleQueue = if (yt != null) _youtubeQueue.value.take(5).map { req ->
+            JSONObject().put("title", req.track.title).put("artist", req.track.channel)
+                .put("requester", req.requester).put("cover", "https://i.ytimg.com/vi/${req.track.id}/hqdefault.jpg")
+        } else s.queue.take(5).map(::item)
+        o.put("queue", JSONArray().also { a -> visibleQueue.forEach { a.put(it) } })
+            .put("count", if (yt != null) _youtubeQueue.value.size else s.queue.size)
+        val notice = if (yt != null) _youtubeNotice.value else s.notice?.takeIf { set.notify && now - it.atMs < 6000 }?.text.orEmpty()
+        o.put("notice", notice.takeIf { set.notify } ?: "")
         o.put("showQueue", now < s.showQueueUntil).put("showSong", now < s.showSongUntil)
         o.put("l", JSONObject().put("next", tr("Berikutnya", "Up next")).put("by", tr("request", "requested by"))
             .put("queue", tr("antrean", "in queue")).put("empty", tr("Belum ada lagu", "No song yet"))

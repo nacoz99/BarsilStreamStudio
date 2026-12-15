@@ -238,7 +238,7 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
             val ytTrack by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
             val ytNotice by SongRequest.youtubeNotice.collectAsStateWithLifecycle()
             DockPanel("YouTube · Song Request") {
-                HintText("Penonton bisa mengetik !play judul lagu di chat TikTok. Video diputar melalui pemutar YouTube resmi.")
+                HintText("Penonton bisa mengetik !play judul lagu. Jika YouTube menolak autoplay, tekan tombol Play satu kali pada pemutar.")
                 OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("!play judul lagu") })
                 Button({ SongRequest.requestFromHost(query); query = "" }, Modifier.fillMaxWidth(), enabled = query.trim().length >= 2) {
@@ -352,6 +352,7 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                             SongRequest.updateYouTubeProgress((position * 1000).toInt(), (duration * 1000).toInt())
                         }
                         @JavascriptInterface fun ended() { SongRequest.nextYouTube() }
+                        @JavascriptInterface fun stateChanged(state: Int) { SongRequest.updateYouTubePlaying(state == 1) }
                     }, "BarsilPlayer")
                     loadDataWithBaseURL("https://www.youtube.com", """<!doctype html><html><head>
                         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -360,7 +361,7 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                         <body><div id="player"></div><script>
                         var yt; function onYouTubeIframeAPIReady(){ yt=new YT.Player('player',{height:'110',width:'100%',videoId:'${track.id}',
                           playerVars:{autoplay:1,playsinline:1,controls:1,rel:0},events:{onReady:function(e){e.target.playVideo();setInterval(function(){try{BarsilPlayer.progress(yt.getCurrentTime()||0,yt.getDuration()||0)}catch(e){}},500)},
-                          onStateChange:function(e){if(e.data===YT.PlayerState.ENDED)BarsilPlayer.ended()}}}); }
+                          onStateChange:function(e){try{BarsilPlayer.stateChanged(e.data)}catch(x){} if(e.data===YT.PlayerState.ENDED)BarsilPlayer.ended()}}}); }
                         </script></body></html>""", "text/html", "UTF-8", null)
                 }
             }, modifier = Modifier.fillMaxWidth().height(110.dp))

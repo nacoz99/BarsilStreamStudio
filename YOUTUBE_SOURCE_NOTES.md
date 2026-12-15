@@ -1,11 +1,12 @@
 # YouTube source (Song Request)
 
-- Adds a third source tab: Audius, Spotify, YouTube.
-- YouTube search uses YouTube Data API v3 and requires the user's own API key.
-- Search results show video title, channel and thumbnail.
-- Playback uses the official, visible YouTube embedded player in a WebView.
-- YouTube is intentionally not passed into the app's audio-only SongPlayer. No audio extraction or background playback is implemented.
-- In this first iteration, YouTube mode is browse-and-watch only. TikTok chat `!play` requests and the native audio queue are not enabled for YouTube.
-- Audius and Spotify paths are retained.
+- YouTube Data API v3 searches public videos using the user's API key.
+- TikTok chat commands `!play <query>`, `!queue`, and `!song` are routed to the YouTube request queue when YouTube is selected and Song Request is enabled.
+- The first accepted request becomes the current video; later requests are queued FIFO.
+- Playback uses the official visible YouTube IFrame player inside a WebView. The player may require a user tap if Android/WebView or YouTube blocks autoplay.
+- The official YouTube player may show ads. This app does not block or remove YouTube ads.
+- Overlay feed now reports YouTube queue items/count and player state; progress/duration are supplied by the IFrame API while the player is running.
+- YouTube iframe playback is not guaranteed to continue when the app is backgrounded or the screen is locked.
+- No YouTube audio extraction is performed.
 
-Build verification: not run in this environment (Gradle executable/wrapper and Android SDK are not available).
+Build verification: not run in this environment (Android Gradle build unavailable).
