@@ -108,6 +108,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         }
 
         AccountCard()
+        ContactAdminCard()
 
         DockPanel(tr("Mode tampilan", "Appearance")) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
