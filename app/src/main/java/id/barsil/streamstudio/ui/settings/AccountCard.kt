@@ -64,11 +64,7 @@ fun AccountCard() {
                 color = if (active) Color.White else BarsilColors.Muted, style = MaterialTheme.typography.labelLarge)
         }
 
-        if (!active) Button({
-            val text = tr("Halo, saya mau mengaktifkan Pro di Barsil Stream Studio.\nID: ${me.publicId}\nEmail: ${me.email}",
-                "Hi, I'd like to activate Pro in Barsil Stream Studio.\nID: ${me.publicId}\nEmail: ${me.email}")
-            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-        }, Modifier.fillMaxWidth()) { Text(tr("KIRIM ID KE ADMIN UNTUK AKTIVASI PRO", "SEND ID TO ADMIN TO ACTIVATE PRO")) }
+        ContactAdminButtons()
 
         OutlinedButton({
             GoogleSignIn.getClient(ctx, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()

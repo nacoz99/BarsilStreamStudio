@@ -28,6 +28,8 @@ import java.util.Date
 import java.util.Locale
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -47,23 +49,32 @@ private fun openLink(ctx: Context, url: String) {
     }
 }
 
-/** Kartu kontak admin: tombol langsung membuka WhatsApp atau Telegram. */
+/** Satu baris tombol: langsung chat admin lewat WhatsApp atau Telegram, dengan ID dan email sudah terisi. */
 @Composable
-fun ContactAdminCard() {
+fun ContactAdminButtons() {
     val ctx = LocalContext.current
     val me by Account.user.collectAsState()
-    DockPanel(tr("Hubungi admin", "Contact admin")) {
-        Text(tr("Gratis: 3 scene, 7 elemen per scene, 4 transisi bawaan. Hubungi admin untuk Pro, bantuan, atau saran.",
-            "Free: 3 scenes, 7 elements per scene, 4 built-in transitions. Contact the admin for Pro, help, or feedback."),
-            color = BarsilColors.Muted)
-        Button({
-            val u = me
-            val hello = if (u != null)
-                tr("Halo admin, saya pengguna Barsil Stream Studio.\nID: ${u.publicId}\nEmail: ${u.email}",
-                    "Hi admin, I'm a Barsil Stream Studio user.\nID: ${u.publicId}\nEmail: ${u.email}")
-            else tr("Halo admin, saya pengguna Barsil Stream Studio.", "Hi admin, I'm a Barsil Stream Studio user.")
-            openLink(ctx, "https://wa.me/$WA_NUMBER?text=" + Uri.encode(hello))
-        }, Modifier.fillMaxWidth()) { Text("WHATSAPP") }
-        OutlinedButton({ openLink(ctx, "https://t.me/$TG_USER") }, Modifier.fillMaxWidth()) { Text("TELEGRAM") }
+    val pro by Account.pro.collectAsState()
+    val free = !pro.activeNow()
+    val hello = if (free)
+        tr("Halo admin, saya mau mengaktifkan Pro di Barsil Stream Studio.", "Hi admin, I'd like to activate Pro in Barsil Stream Studio.")
+    else tr("Halo admin, saya pengguna Barsil Stream Studio.", "Hi admin, I'm a Barsil Stream Studio user.")
+    val u = me
+    val msg = if (u != null) hello + "\nID: ${u.publicId}\nEmail: ${u.email}" else hello
+
+    Text(
+        if (free) tr("Chat admin untuk aktivasi Pro. Gratis: 3 scene, 7 elemen per scene, 4 transisi.",
+            "Chat the admin to activate Pro. Free: 3 scenes, 7 elements per scene, 4 transitions.")
+        else tr("Chat admin untuk bantuan atau saran.", "Chat the admin for help or feedback."),
+        color = BarsilColors.Muted
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ openLink(ctx, "https://wa.me/$WA_NUMBER?text=" + Uri.encode(msg)) }, Modifier.weight(1f)) { Text("WHATSAPP") }
+        OutlinedButton({
+            // Telegram tidak bisa mengisi pesan lewat tautan, jadi pesan disalin dan tinggal ditempel.
+            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pesan", msg))
+            Toast.makeText(ctx, tr("Pesan disalin. Tempel di chat Telegram.", "Message copied. Paste it in the Telegram chat."), Toast.LENGTH_LONG).show()
+            openLink(ctx, "https://t.me/$TG_USER")
+        }, Modifier.weight(1f)) { Text("TELEGRAM") }
     }
 }
