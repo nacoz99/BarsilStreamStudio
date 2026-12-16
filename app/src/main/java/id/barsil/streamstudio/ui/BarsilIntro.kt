@@ -1,8 +1,7 @@
 package id.barsil.streamstudio.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,7 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,53 +40,111 @@ fun WithIntro(content: @Composable () -> Unit) {
     }
 }
 
+private const val TOTAL = 4100f
+
+private fun seg(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
+private fun smooth(x: Float) = x * x * (3f - 2f * x)
+/** Melampaui 1 sedikit lalu kembali (pantulan). */
+private fun overshoot(x: Float): Float { val c = 1.9f; val y = x - 1f; return 1f + (c + 1f) * y * y * y + c * y * y }
+
+/**
+ * Urutan (ms): logo diam -> B berputar mengecil ke dalam titik dengan cincin berputar -> titik melompat ke tengah ->
+ * B tumbuh keluar dari titik dengan pantulan, titik kembali ke tempatnya -> diam -> B menyusut, titik membesar menutupi layar.
+ */
 @Composable
 fun BarsilIntro(onDone: () -> Unit) {
     val bPath = remember { PathParser().parsePathString(B_PATH).toPath().apply { fillType = PathFillType.EvenOdd } }
     val dot = remember { PathParser().parsePathString(DOT_PATH).toPath().getBounds() }
-    val collapse = remember { Animatable(0f) }   // 0 = logo utuh, 1 = tinggal titik di tengah
-    val pop = remember { Animatable(1f) }
-    val reveal = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
+    val clock = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        delay(350)
-        collapse.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-        pop.animateTo(1.25f, tween(110)); pop.animateTo(1f, tween(110))
-        collapse.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f))
-        delay(550)
-        collapse.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
-        reveal.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
-        fade.animateTo(0f, tween(220))
+        clock.animateTo(TOTAL, tween(TOTAL.toInt(), easing = LinearEasing))
         onDone()
     }
 
     Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDone() } }) {
-        val a = fade.value
+        val t = clock.value
+        val fade = 1f - smooth(seg(t, 3750f, TOTAL))
         val accent = BarsilColors.Accent
         val live = BarsilColors.Live
-        drawRect(BarsilColors.Background, alpha = a)
+        drawRect(BarsilColors.Background, alpha = fade)
 
         val u = size.minDimension * 0.7f / 108f
-        val c = collapse.value
-        val s = 1f - c
-        val dotR = dot.width / 2f * u * pop.value * (1f + 0.6f * c)
+        val home = Offset(dot.center.x, dot.center.y)   // tempat titik di logo
+        val mid = Offset(54f, 54f)
+
+        // --- B: ukuran dan putaran ---
+        val shrink1 = smooth(seg(t, 450f, 1050f))
+        val grow = overshoot(seg(t, 1950f, 2650f))
+        val shrink2 = smooth(seg(t, 3150f, 3550f))
+        val bScale = when {
+            t < 1950f -> 1f - shrink1
+            t < 3150f -> grow
+            else -> 1f - shrink2
+        }
+        val bRot = when {
+            t < 1950f -> -300f * shrink1
+            t < 3150f -> -180f * (1f - grow.coerceAtMost(1f))
+            else -> -120f * shrink2
+        }
+        // Saat tumbuh B berasal dari tengah; saat mengecil ia tertarik ke titik.
+        val bPivot = if (t in 1950f..3150f) mid else home
+
+        // --- Titik: posisi dan ukuran ---
+        val toMid1 = smooth(seg(t, 1050f, 1600f))
+        val back = smooth(seg(t, 1950f, 2500f))
+        val toMid2 = smooth(seg(t, 3350f, 3700f))
+        var p: Offset
+        var r = dot.width / 2f
+        var lift = 0f
+        when {
+            t < 1950f -> {
+                p = Offset(home.x + (mid.x - home.x) * toMid1, home.y + (mid.y - home.y) * toMid1)
+                lift = kotlin.math.sin(Math.PI.toFloat() * toMid1) * 10f
+                r *= 1f + 0.55f * toMid1 + 0.5f * smooth(seg(t, 880f, 1050f)) * (1f - toMid1)
+                // Berdenyut pelan saat menunggu di tengah.
+                r *= 1f + 0.08f * kotlin.math.sin(seg(t, 1600f, 1950f) * 2f * Math.PI.toFloat())
+            }
+            t < 3350f -> {
+                p = Offset(mid.x + (home.x - mid.x) * back, mid.y + (home.y - mid.y) * back)
+                lift = kotlin.math.sin(Math.PI.toFloat() * back) * 8f
+                r *= 1.55f - 0.55f * back
+            }
+            else -> {
+                p = Offset(home.x + (mid.x - home.x) * toMid2, home.y + (mid.y - home.y) * toMid2)
+                r *= 1f + 0.55f * toMid2
+            }
+        }
+        p = Offset(p.x, p.y - lift)
+
         withTransform({
             translate(size.width / 2f - 54f * u, size.height / 2f - 54f * u)
             scale(u, u, Offset.Zero)
         }) {
-            if (s > 0.001f) {
-                withTransform({ scale(s, s, Offset(54f, 54f)) }) { drawPath(bPath, accent, alpha = a) }
+            if (bScale > 0.002f) {
+                withTransform({
+                    rotate(bRot, bPivot)
+                    scale(bScale, bScale, bPivot)
+                }) { drawPath(bPath, accent, alpha = fade) }
             }
-            val cx = dot.center.x + (54f - dot.center.x) * c
-            val cy = dot.center.y + (54f - dot.center.y) * c
-            drawCircle(live, radius = dotR / u, center = Offset(cx, cy), alpha = a)
+            // Cincin berputar yang menelan B saat ia masuk ke titik.
+            val ring = seg(t, 450f, 1150f)
+            if (ring > 0f && ring < 1f) {
+                val sweep = kotlin.math.sin(Math.PI.toFloat() * ring) * 270f
+                val rr = r + 5f
+                drawArc(accent, startAngle = ring * 720f - 90f, sweepAngle = sweep, useCenter = false,
+                    topLeft = Offset(home.x - rr, home.y - rr), size = Size(rr * 2f, rr * 2f),
+                    alpha = fade, style = Stroke(width = 2.4f, cap = StrokeCap.Round))
+            }
+            drawCircle(live, radius = r, center = p, alpha = fade)
         }
 
-        if (reveal.value > 0f) {
+        // Titik membesar menutupi layar.
+        val reveal = smooth(seg(t, 3600f, 4000f))
+        if (reveal > 0f) {
             val maxR = hypot(size.width, size.height) / 2f
-            val r = dotR + reveal.value * (maxR - dotR)
-            drawCircle(live, radius = r, center = Offset(size.width / 2f, size.height / 2f), alpha = a)
+            val r0 = dot.width / 2f * u * 1.55f
+            drawCircle(live, radius = r0 + reveal * (maxR - r0), center = Offset(size.width / 2f, size.height / 2f), alpha = fade)
         }
     }
 }
