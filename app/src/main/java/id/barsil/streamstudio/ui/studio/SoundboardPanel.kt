@@ -68,7 +68,7 @@ fun SoundboardPanel(onClose: () -> Unit) {
     fun toggleFloating() {
         when {
             floating -> SoundboardOverlayService.stop(ctx)
-            Settings.canDrawOverlays(ctx) -> SoundboardOverlayService.start(ctx)
+            Settings.canDrawOverlays(ctx) -> id.barsil.streamstudio.data.ProLock.ifPro(ctx) { SoundboardOverlayService.start(ctx) }
             else -> {
                 Toast.makeText(ctx, tr("Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.",
                     "Turn on \"Display over other apps\", then come back and tap this button again."), Toast.LENGTH_LONG).show()

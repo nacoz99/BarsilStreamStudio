@@ -81,7 +81,7 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
 internal fun toggleFloatingChat(ctx: Context, floating: Boolean) {
     when {
         floating -> ChatOverlayService.stop(ctx)
-        Settings.canDrawOverlays(ctx) -> ChatOverlayService.start(ctx)
+        Settings.canDrawOverlays(ctx) -> id.barsil.streamstudio.data.ProLock.ifPro(ctx) { ChatOverlayService.start(ctx) }
         else -> {
             Toast.makeText(ctx, tr("Aktifkan \"Tampilkan di atas aplikasi lain\", lalu kembali dan tekan tombol ini lagi.", "Enable \"Display over other apps\", then come back and tap this button again."),
                 Toast.LENGTH_LONG).show()

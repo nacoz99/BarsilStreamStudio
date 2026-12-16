@@ -69,7 +69,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
     fun start(code: Int, data: android.content.Intent?) {
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING,
             message = if (wantRecord) tr("Menyiapkan rekaman…", "Preparing the recording…") else tr("Menghubungkan…", "Connecting…")))
-        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera, record = wantRecord))
+        ContextCompat.startForegroundService(ctx, StreamService.startIntent(ctx, code, data, camera = wantCamera, record = wantRecord && id.barsil.streamstudio.data.ProLock.active()))
     }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
@@ -194,7 +194,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                     Text(note, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (soundOpen) SoundboardPanel(onClose = { soundOpen = false })
+            if (soundOpen) id.barsil.streamstudio.ui.settings.ProGate("Soundboard") { SoundboardPanel(onClose = { soundOpen = false }) }
             if (dockOpen) StudioDock(onClose = { dockOpen = false })
             RecordingCard(busy)
         } else OverlayModeCard(busy)

@@ -44,7 +44,7 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
 
     var frameChat by remember { mutableStateOf(false) }
     fun openFrame() {
-        if (frameChat && Settings.canDrawOverlays(ctx) && !floating) ChatOverlayService.start(ctx)
+        if (frameChat && Settings.canDrawOverlays(ctx) && !floating) id.barsil.streamstudio.data.ProLock.ifPro(ctx) { ChatOverlayService.start(ctx) }
         ctx.startActivity(Intent(ctx, FrameActivity::class.java).putExtra("portrait", cfg?.portrait != false))
     }
     // Izin kamera hanya diminta untuk latar kamera di Frame; ditolak pun Frame tetap dibuka.
@@ -62,7 +62,7 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
         if (kind == "sesi") {
             if (!overlayAllowed()) return
             OverlayModeService.start(ctx)
-            if (chatOn) ChatOverlayService.start(ctx)
+            if (chatOn) id.barsil.streamstudio.data.ProLock.ifPro(ctx) { ChatOverlayService.start(ctx) }
         } else {
             if (chatOn && !overlayAllowed()) return
             frameChat = chatOn

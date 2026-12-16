@@ -313,11 +313,11 @@ class FloatingPanel(
         }
         val sound = SoundboardOverlayService.running.value
         item(R.drawable.fp_music_note, tr("Suara", "Sounds"), sound) {
-            if (sound) SoundboardOverlayService.stop(ctx) else SoundboardOverlayService.start(ctx)
+            if (sound) SoundboardOverlayService.stop(ctx) else id.barsil.streamstudio.data.ProLock.ifPro(ctx) { SoundboardOverlayService.start(ctx) }
         }
         val chat = ChatOverlayService.running.value
         item(R.drawable.fp_forum, "Chat", chat) {
-            if (chat) ChatOverlayService.stop(ctx) else ChatOverlayService.start(ctx)
+            if (chat) ChatOverlayService.stop(ctx) else id.barsil.streamstudio.data.ProLock.ifPro(ctx) { ChatOverlayService.start(ctx) }
         }
         item(R.drawable.fp_comment, tr("Komentar", "Comments"), comments) {
             comments = !comments
@@ -380,6 +380,6 @@ class FloatingPanel(
         private const val ACTIVE = 0xFF5B6CFF.toInt()
         fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
         fun setEnabled(c: Context, on: Boolean) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
-        fun allowed(c: Context) = enabled(c) && Settings.canDrawOverlays(c)
+        fun allowed(c: Context) = enabled(c) && Settings.canDrawOverlays(c) && id.barsil.streamstudio.data.ProLock.active()
     }
 }
