@@ -53,14 +53,14 @@ fun AccountCard() {
             }) { Text(tr("SALIN", "COPY")) }
         }
 
+        val until = pro.until
+        val label = when {
+            !active -> tr("GRATIS", "FREE")
+            until == null -> "PRO"
+            else -> "PRO · " + tr("sampai ", "until ") + SimpleDateFormat("d MMM yyyy", Locale("id")).format(Date(until))
+        }
         Surface(shape = RoundedCornerShape(50), color = if (active) BarsilColors.Accent else BarsilColors.PanelHigh) {
-            Text(
-                when {
-                    !active -> tr("GRATIS", "FREE")
-                    pro.until == null -> "PRO"
-                    else -> "PRO · " + tr("sampai ", "until ") + SimpleDateFormat("d MMM yyyy", Locale("id")).format(Date(pro.until!!)),
-                },
-                Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontWeight = FontWeight.Bold,
+            Text(label, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), fontWeight = FontWeight.Bold,
                 color = if (active) Color.White else BarsilColors.Muted, style = MaterialTheme.typography.labelLarge)
         }
 
