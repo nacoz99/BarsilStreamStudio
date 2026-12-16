@@ -1,5 +1,9 @@
 package id.barsil.streamstudio.ui.scenes
 
+
+
+import id.barsil.streamstudio.data.ProLock
+import id.barsil.streamstudio.ui.rememberAtSceneLimit
 import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.LocalBarInset
 
@@ -35,12 +39,14 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
     var nameDialog by remember { mutableStateOf<Pair<String?, String>?>(null) } // (id atau null=baru, teks)
     var deleting by remember { mutableStateOf<Scene?>(null) }
     var trying by remember { mutableStateOf(false) }
+    val sceneAtLimit = rememberAtSceneLimit(s.scenes.size)
+    val limitCtx = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Scenes", tr("${s.scenes.size} scene", "${s.scenes.size} scenes")) {
-            Button({ nameDialog = null to "Scene ${s.scenes.size + 1}" }, shape = RoundedCornerShape(10.dp)) {
-                Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
+            Button({ if (sceneAtLimit) { ProLock.canAddScene(limitCtx, s.scenes.size) } else { nameDialog = null to "Scene ${s.scenes.size + 1}" } }, shape = RoundedCornerShape(10.dp)) {
+                Icon(if (sceneAtLimit) Icons.Default.Lock else Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
             }
         }
         DockPanel(tr("Daftar scene", "Scene list")) {

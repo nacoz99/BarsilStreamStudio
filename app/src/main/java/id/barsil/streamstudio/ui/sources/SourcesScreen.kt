@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.sources
 
+
+import id.barsil.streamstudio.ui.rememberAtSourceLimit
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -288,7 +290,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
             Button({ sheetTab = if (scene.sources.isEmpty()) 1 else 0; sheet = true }, Modifier.height(52.dp).widthIn(min = 150.dp),
                 shape = RoundedCornerShape(50)) {
-                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(tr("Elemen", "Elements"))
+                Icon(if (rememberAtSourceLimit(scene.sources.size)) Icons.Default.Lock else Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(tr("Elemen", "Elements"))
             }
             OutlinedButton({ market = true }, Modifier.height(52.dp), shape = RoundedCornerShape(50)) {
                 Icon(Icons.Default.Storefront, null); Spacer(Modifier.width(8.dp)); Text("Marketplace")
@@ -330,7 +332,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(sheetTab == 0, { sheetTab = 0 }, { Text(tr("Di scene (${scene.sources.size})", "In scene (${scene.sources.size})")) })
-                FilterChip(sheetTab == 1, { sheetTab = 1; marks = null }, { Text(tr("+ Tambah", "+ Add")) })
+                FilterChip(sheetTab == 1, { sheetTab = 1; marks = null }, { Text((if (rememberAtSourceLimit(scene.sources.size)) "\uD83D\uDD12 " else "") + tr("+ Tambah", "+ Add")) })
                 // Ikon daftar centang: pilih beberapa elemen untuk disalin ke scene lain.
                 if (scene.sources.isNotEmpty()) IconButton({
                     sheetTab = 0; expanded = null
