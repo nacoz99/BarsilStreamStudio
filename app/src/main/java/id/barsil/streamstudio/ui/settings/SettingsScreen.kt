@@ -107,6 +107,8 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
 
+        AccountCard()
+
         DockPanel(tr("Mode tampilan", "Appearance")) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("auto" to tr("Otomatis", "Automatic"), "light" to tr("Terang", "Light"), "dark" to tr("Gelap", "Dark"))

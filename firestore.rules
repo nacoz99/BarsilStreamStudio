@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pengguna hanya boleh membaca dokumennya sendiri, membuatnya dengan pro=false,
+    // dan memperbarui nama/email/lastLogin. Mengubah "pro" atau "proUntil" hanya bisa dari Firebase Console (admin).
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.pro == false
+        && request.resource.data.keys().hasOnly(['email', 'name', 'publicId', 'pro', 'createdAt']);
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'name', 'lastLogin']);
+      allow delete: if false;
+    }
+  }
+}

@@ -32,7 +32,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
-        setContent { BarsilTheme { WithIntro { BarsilApp() } } }
+        id.barsil.streamstudio.data.Account.init(applicationContext)
+        setContent { BarsilTheme { WithIntro { id.barsil.streamstudio.ui.LoginGate { BarsilApp() } } } }
         spotifyRedirect(intent)
     }
 
