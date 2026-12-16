@@ -182,8 +182,8 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Rekam ke HP memakai scene, overlay, webcam, dan audio yang sama persis, tanpa RTMP.
                     ToolTile(Icons.Default.FiberManualRecord, tr("Rekam", "Record"), false, !busy, Modifier.weight(1f),
-                        iconTint = BarsilColors.Live) { startClicked(record = true) }
-                    ToolTile(Icons.Default.LibraryMusic, "Soundboard", soundOpen, true, Modifier.weight(1f)) { soundOpen = !soundOpen }
+                        iconTint = BarsilColors.Live, locked = !id.barsil.streamstudio.ui.rememberPro()) { startClicked(record = true) }
+                    ToolTile(Icons.Default.LibraryMusic, "Soundboard", soundOpen, true, Modifier.weight(1f), locked = !id.barsil.streamstudio.ui.rememberPro()) { soundOpen = !soundOpen }
                     ToolTile(Icons.Default.Forum, "Chat", dockOpen, true, Modifier.weight(1f)) { dockOpen = !dockOpen }
                 }
             }
@@ -315,15 +315,19 @@ private fun MiniStat(label: String, value: String, modifier: Modifier) =
 /** Tombol alat cepat: ikon di atas, nama di bawah. Menyala (warna aksen) saat panelnya terbuka. */
 @Composable
 private fun ToolTile(icon: ImageVector, label: String, selected: Boolean, enabled: Boolean, modifier: Modifier,
-                     iconTint: Color? = null, onClick: () -> Unit) {
+                     iconTint: Color? = null, locked: Boolean = false, onClick: () -> Unit) {
     val tint = if (selected) BarsilColors.Accent else (iconTint ?: BarsilColors.Muted)
+    val lockCtx = androidx.compose.ui.platform.LocalContext.current
     Column(modifier.height(56.dp).clip(RoundedCornerShape(14.dp))
-        .background(if (selected) BarsilColors.Accent.copy(alpha = 0.16f) else BarsilColors.PanelHigh)
-        .clickable(enabled = enabled, onClick = onClick),
+        .background(if (locked) BarsilColors.Panel else if (selected) BarsilColors.Accent.copy(alpha = 0.16f) else BarsilColors.PanelHigh)
+        .clickable(enabled = enabled, onClick = if (locked) ({ id.barsil.streamstudio.data.ProLock.toast(lockCtx) }) else onClick),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) tint else tint.copy(alpha = 0.35f))
+        androidx.compose.foundation.layout.Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(22.dp), tint = if (enabled && !locked) tint else tint.copy(alpha = 0.35f))
+            if (locked) Icon(Icons.Default.Lock, null, Modifier.align(Alignment.TopEnd).size(13.dp), tint = BarsilColors.Muted)
+        }
         Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = (if (selected) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled) 1f else 0.4f))
+            color = (if (selected) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled && !locked) 1f else 0.4f))
     }
 }

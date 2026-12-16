@@ -1,5 +1,7 @@
 package id.barsil.streamstudio.ui.scenes
 
+
+import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -40,6 +42,7 @@ private const val REST = 0.4f   // posisi diam: cukup untuk memperlihatkan bentu
  */
 @Composable
 fun TransitionPicker(selected: TransitionType, durationMs: Int = 400, onSelect: (TransitionType) -> Unit) {
+    val isPro = id.barsil.streamstudio.ui.rememberPro()
     var playing by remember { mutableStateOf<TransitionType?>(null) }
     var tick by remember { mutableIntStateOf(0) }
     val anim = remember { Animatable(0f) }
@@ -56,11 +59,12 @@ fun TransitionPicker(selected: TransitionType, durationMs: Int = 400, onSelect: 
         TransitionType.values().toList().chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { t ->
-                    Column(Modifier.weight(1f).clickable { playing = t; tick++; onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    val locked = !isPro && t.ordinal >= id.barsil.streamstudio.data.ProLock.FREE_TRANSITIONS
+                    Column(Modifier.weight(1f).alpha(if (locked) 0.4f else 1f).clickable { playing = t; tick++; onSelect(t) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Demo(t, { if (playing == t) anim.value else REST }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))
                             .border(BorderStroke(if (t == selected) 2.dp else 1.dp, if (t == selected) BarsilColors.Cyan else BarsilColors.Line),
                                 RoundedCornerShape(8.dp)))
-                        Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Text(if (locked) "\uD83D\uDD12 " + t.label else t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (t == selected) BarsilColors.Cyan else BarsilColors.Muted, textAlign = TextAlign.Center)
                     }
                 }
