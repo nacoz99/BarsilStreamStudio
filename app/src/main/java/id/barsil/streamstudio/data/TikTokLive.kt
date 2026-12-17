@@ -15,7 +15,8 @@ import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
-data class TtLine(val id: Long, val user: String, val text: String, val avatar: String = "")
+/** [kind]: 0 = komentar, 1 = ketuk layar (like), 2 = bergabung ke live. Untuk kind 1 dan 2, [text] sudah berupa kalimat siap tampil. */
+data class TtLine(val id: Long, val user: String, val text: String, val avatar: String = "", val kind: Int = 0)
 
 /**
  * Klien chat TikTok LIVE lewat WebSocket Euler Stream (wss://ws.eulerstream.com).
@@ -29,7 +30,9 @@ class TikTokLiveClient(
     private val onEnd: () -> Unit,
     private val onViewers: (Int) -> Unit = {},
     private val onGift: (msgId: String, count: Int, diamonds: Long) -> Unit = { _, _, _ -> },
-    private val onFollow: (userId: String) -> Unit = {}
+    private val onFollow: (userId: String) -> Unit = {},
+    private val onLike: (user: String, avatar: String, count: Int) -> Unit = { _, _, _ -> },
+    private val onJoin: (user: String, avatar: String) -> Unit = { _, _ -> }
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
@@ -63,6 +66,8 @@ class TikTokLiveClient(
                     when (method) {
                         "WebcastChatMessage" -> parseChat(payload)?.let { (u, t, a) -> emit(gen, u, t, a) }
                         "WebcastRoomUserSeqMessage" -> parseViewers(payload)?.let { v -> viewers(gen, v) }
+                        "WebcastLikeMessage" -> parseLike(payload)?.let { (u, a, n) -> main.post { if (gen == generation) onLike(u, a, n) } }
+                        "WebcastMemberMessage" -> parseMember(payload)?.let { (u, a) -> main.post { if (gen == generation) onJoin(u, a) } }
                     }
                 }
                 report(gen)
@@ -142,6 +147,29 @@ class TikTokLiveClient(
         return Triple(name, comment, u?.let { avatarOf(it) }.orEmpty())
     }
 
+    private fun userOf(f: List<Pb.F>, num: Int): Pair<String, String>? {
+        val u = f.firstOrNull { it.num == num && it.data != null }?.data?.let { Pb.parse(it) } ?: return null
+        val name = (Pb.str(u, 3) ?: Pb.str(u, 38) ?: Pb.anyShortString(u))?.takeIf { it.isNotBlank() } ?: return null
+        return name to avatarOf(u)
+    }
+
+    /** WebcastLikeMessage: likeCount = field 2, user = field 5. */
+    private fun parseLike(payload: ByteArray): Triple<String, String, Int>? {
+        val f = Pb.parse(payload) ?: return null
+        val (name, avatar) = userOf(f, 5) ?: return null
+        val n = f.firstOrNull { it.num == 2 && it.wire == 0 }?.v?.toInt()?.coerceIn(1, 100_000) ?: 1
+        return Triple(name, avatar, n)
+    }
+
+    /** WebcastMemberMessage: user = field 2. */
+    private fun parseMember(payload: ByteArray): Pair<String, String>? {
+        val f = Pb.parse(payload) ?: return null
+        return userOf(f, 2)
+    }
+
+    private fun jsonName(u: JSONObject?): String? =
+        u?.optString("nickname")?.takeIf { it.isNotBlank() } ?: u?.optString("uniqueId")?.takeIf { it.isNotBlank() }
+
     /** Foto profil dari pesan protobuf: User.avatarThumb (9), avatarMedium (10), avatarLarge (11); tiap Image punya daftar url di field 1. */
     private fun avatarOf(user: List<Pb.F>): String {
         for (n in intArrayOf(9, 10, 11)) {
@@ -212,6 +240,19 @@ class TikTokLiveClient(
                         val n = d.optInt("repeatCount", 1).coerceAtLeast(1)
                         val diamonds = (g?.optLong("diamondCount") ?: 0L) * n
                         main.post { if (gen == generation) onGift(msgId, n, diamonds) }
+                    }
+                    "WebcastLikeMessage" -> {
+                        val u = d.optJSONObject("user")
+                        val name = jsonName(u) ?: continue
+                        val n = d.optInt("likeCount", 1).coerceIn(1, 100_000)
+                        val av = jsonAvatar(u)
+                        main.post { if (gen == generation) onLike(name, av, n) }
+                    }
+                    "WebcastMemberMessage" -> {
+                        val u = d.optJSONObject("user")
+                        val name = jsonName(u) ?: continue
+                        val av = jsonAvatar(u)
+                        main.post { if (gen == generation) onJoin(name, av) }
                     }
                     "WebcastSocialMessage" -> {
                         val kind = common?.optJSONObject("displayText")?.optString("displayType").orEmpty()

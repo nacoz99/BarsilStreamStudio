@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +32,8 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 /** Daftar chat TikTok bawaan (tanpa WebView), disambungkan lewat username. */
 @Composable
 fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
-    val lines by TikTokChatHub.lines.collectAsStateWithLifecycle()
+    val lines by TikTokChatHub.feed.collectAsStateWithLifecycle()
+    val eventsOn by TikTokChatHub.eventsOn.collectAsStateWithLifecycle()
     val status by TikTokChatHub.status.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
@@ -55,6 +57,11 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Tampilkan ketuk layar dan yang bergabung", "Show taps and joins"), color = BarsilColors.Muted,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            Switch(eventsOn, { TikTokChatHub.setEventsOn(it) }, Modifier.scale(0.8f))
+        }
         if (lines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 Text(tr("Chat akan muncul di sini saat akun @$uniqueId sedang live.", "Chat will appear here when @$uniqueId is live."), color = BarsilColors.Muted,
@@ -68,7 +75,8 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
                         AvatarImage(l.avatar, l.user, 26.dp)
                         Text(buildAnnotatedString {
                             withStyle(SpanStyle(color = BarsilColors.Cyan, fontWeight = FontWeight.Bold)) { append(l.user) }
-                            append("  "); append(l.text)
+                            append("  ")
+                            if (l.kind == 0) append(l.text) else withStyle(SpanStyle(color = BarsilColors.Muted)) { append(l.text) }
                         }, Modifier.weight(1f))
                     }
                 }

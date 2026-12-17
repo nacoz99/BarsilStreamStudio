@@ -203,7 +203,7 @@ class ChatOverlayService : Service() {
 
         scope.launch { TikTokChatHub.status.collect { status.text = it } }
         scope.launch { TikTokChatHub.viewers.collect { n -> viewerTv.text = "👁 " + (n?.let { "%,d".format(it) } ?: "—") } }
-        scope.launch { TikTokChatHub.lines.collect { all -> lines = all; render() } }
+        scope.launch { TikTokChatHub.feed.collect { all -> lines = all; render() } }
     }
 
     private fun keepConnected() {

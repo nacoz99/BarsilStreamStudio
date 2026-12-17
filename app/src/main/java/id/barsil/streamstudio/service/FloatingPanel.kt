@@ -242,9 +242,9 @@ class FloatingPanel(
     /** Komentar baru antre lalu tampil satu per satu; saat antrean panjang gantinya dipercepat. */
     private fun rotateComments() {
         val queue = ArrayDeque<TtLine>()
-        var seen = TikTokChatHub.lines.value.lastOrNull()?.id ?: -1L
+        var seen = TikTokChatHub.feed.value.lastOrNull()?.id ?: -1L
         scope.launch {
-            TikTokChatHub.lines.collect { list ->
+            TikTokChatHub.feed.collect { list ->
                 list.filter { it.id > seen }.forEach { queue.addLast(it) }
                 list.lastOrNull()?.let { seen = maxOf(seen, it.id) }
                 while (queue.size > 20) queue.removeFirst()
