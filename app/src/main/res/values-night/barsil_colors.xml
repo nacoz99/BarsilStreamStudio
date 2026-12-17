@@ -2,4 +2,5 @@
     <color name="barsil_bg">#0F0F13</color>
     <color name="barsil_accent">#FF2D55</color>
     <color name="barsil_live">#FF6B6B</color>
+    <color name="barsil_logo">#F5F5F8</color>
 </resources>

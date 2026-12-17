@@ -65,8 +65,9 @@ fun BarsilIntro(onDone: () -> Unit) {
     Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDone() } }) {
         val t = clock.value
         val fade = 1f - smooth(seg(t, 3750f, TOTAL))
-        val accent = BarsilColors.Accent
-        val live = BarsilColors.Live
+        // Logo dan animasi memakai warna tema HP: putih di mode gelap, hitam di mode terang.
+        val accent = BarsilColors.current.text
+        val live = accent
         drawRect(BarsilColors.Background, alpha = fade)
 
         val u = size.minDimension * 0.7f / 108f
@@ -144,7 +145,7 @@ fun BarsilIntro(onDone: () -> Unit) {
         if (reveal > 0f) {
             val maxR = hypot(size.width, size.height) / 2f
             val r0 = dot.width / 2f * u * 1.55f
-            drawCircle(live, radius = r0 + reveal * (maxR - r0), center = Offset(size.width / 2f, size.height / 2f), alpha = fade)
+            drawCircle(BarsilColors.Line, radius = r0 + reveal * (maxR - r0), center = Offset(size.width / 2f, size.height / 2f), alpha = fade)
         }
     }
 }

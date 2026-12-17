@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -39,7 +40,11 @@ import kotlin.math.roundToInt
 fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val density = LocalDensity.current
     val pick by rememberUpdatedState(onSelect)
-    val bar = BarsilColors.Accent
+    // Warna bilah mengikuti tema HP: hitam saat mode gelap, putih saat mode terang.
+    val pal = BarsilColors.current
+    val bar = if (pal.isLight) Color.White else Color.Black
+    val edge = pal.line
+    val ink = pal.text
     var finger by remember { mutableStateOf<Float?>(null) }
 
     BoxWithConstraints(modifier.navigationBarsPadding().fillMaxWidth().height(94.dp)) {
@@ -83,13 +88,16 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
             val p = Path.combine(PathOperation.Difference, barShape, cutter)
             drawPath(p, bar)
             drawCircle(bar, r, Offset(bubbleX, cy))
+            // Garis tipis supaya bilah putih tetap terlihat di latar putih.
+            drawPath(p, edge, style = Stroke(width = 1f * px))
+            drawCircle(edge, r, Offset(bubbleX, cy), style = Stroke(width = 1f * px))
         }
 
         // Ikon menu terpilih ada di dalam gelembung; ikon lain di bilah.
         val sel = selected.coerceIn(0, items.lastIndex)
         Icon(items[sel].second, null, Modifier.size(26.dp).offset {
             IntOffset((bubbleX - 13 * px).roundToInt(), (cy - 13 * px).roundToInt())
-        }, tint = Color.White)
+        }, tint = ink)
 
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp)
             .pointerInput(item, items.size) {
@@ -116,8 +124,8 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
                     onClick { pick(i); true }
                 }, Arrangement.Bottom, Alignment.CenterHorizontally) {
                     if (on) Spacer(Modifier.height(24.dp))
-                    else Icon(icon, null, Modifier.size(24.dp), tint = Color.White.copy(alpha = 0.78f))
-                    Text(label, color = Color.White.copy(alpha = if (on) 1f else 0.78f), fontSize = 10.sp, maxLines = 1,
+                    else Icon(icon, null, Modifier.size(24.dp), tint = ink.copy(alpha = 0.55f))
+                    Text(label, color = ink.copy(alpha = if (on) 1f else 0.55f), fontSize = 10.sp, maxLines = 1,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
                 }
             }
