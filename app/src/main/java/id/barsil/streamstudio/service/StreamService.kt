@@ -433,47 +433,81 @@ class StreamService : Service(), ConnectChecker {
             if (cur.recordOnly) tr("Merekam$sizeInfo", "Recording$sizeInfo") else tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
     }
 
-    /** Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer. */
+    /** Satu layer di GL: [key] mencirikan isinya; bila key sama, filter dipakai ulang tanpa dibuat ulang. */
+    private class Layer(val key: String, val filter: com.pedro.encoder.input.gl.render.filters.BaseFilterRender, val cleanup: () -> Unit)
+    private val layers = mutableListOf<Layer>()
+
+    /**
+     * Overlay (Image/Logo/Overlay/Text) digambar di atas video utama sesuai urutan layer.
+     * Layer yang tidak berubah dipertahankan (webcam, video, widget tidak diputus), jadi menambah overlay baru
+     * saat live tidak membuat layar berkedip atau webcam glitch. Hanya layer dari titik perbedaan pertama ke atas
+     * yang dibongkar dan dipasang lagi.
+     */
     private fun applyOverlays(scene: Scene) {
         val gl = stream?.getGlInterface() ?: return
-        detachWebcam()   // filter lama (beserta SurfaceTexture-nya) akan dilepas: putus webcam dulu
-        webcamFilter = null
-        cameraLutJob?.cancel(); cameraFilter = null; cameraLut = null
-        videos.values.forEach { it.detach() }
-        videoFilters.clear(); videoSources.clear()
-        // Filter dilepas satu per satu (bukan clearFilters) supaya lapisan transisi di atasnya tidak ikut hilang.
-        overlayFilters.forEach { gl.removeFilter(it) }
-        overlayFilters.clear()
         layerFilters.clear()
-        fun attach(f: com.pedro.encoder.input.gl.render.filters.BaseFilterRender) {
+        var pos = 0
+        fun reuse(key: String, refresh: () -> Unit): Boolean {
+            val l = layers.getOrNull(pos) ?: return false
+            if (l.key != key) return false
+            refresh(); pos++; return true
+        }
+        fun tear() {
+            while (layers.size > pos) {
+                val l = layers.removeAt(layers.size - 1)
+                gl.removeFilter(l.filter)
+                overlayFilters.remove(l.filter)
+                l.cleanup()
+            }
+        }
+        fun attach(key: String, f: com.pedro.encoder.input.gl.render.filters.BaseFilterRender, cleanup: () -> Unit = {}) {
+            tear()
             gl.addFilter(overlayFilters.size, f)
             overlayFilters.add(f)
+            layers.add(Layer(key, f, cleanup))
+            pos++
         }
         val used = mutableSetOf<String>()
         val usbId = scene.usbSource()?.id
-        widgets.values.forEach { it.onFrame = null }
+        val cropKey = { s: Source -> "${s.cropL},${s.cropT},${s.cropR},${s.cropB}" }
         // Warna/LUT kamera HP: harus filter pertama (paling bawah).
         scene.mainSource()?.takeIf { mainKind == 2 && it.type in PHONE_CAMERA_TYPES }?.let { main ->
-            val f = CameraColorFilterRender()
-            attach(f); cameraFilter = f
-            updateCameraColor(main)
+            val key = "camcol|${main.id}"
+            if (!reuse(key) { updateCameraColor(main) }) {
+                val f = CameraColorFilterRender()
+                attach(key, f) { cameraLutJob?.cancel(); cameraFilter = null; cameraLut = null }
+                cameraLutJob?.cancel(); cameraFilter = f; cameraLut = null
+                updateCameraColor(main)
+            }
         }
         // Layar HP yang digeser/diperkecil: digambar di dalam kotaknya, sisanya hitam (juga filter paling bawah).
         scene.mainSource()?.takeIf { mainKind == 1 && (movingMain || it.x != 0f || it.y != 0f || it.w != 1f || it.h != 1f || it.isCropped) }?.let { main ->
-            val f = CameraColorFilterRender()
-            attach(f); place(f, main.copy(opacity = 1f))
-            f.setLook(WebcamLook(trimX = main.cropL, trimY = main.cropT, trimW = main.keepW, trimH = main.keepH))
+            val key = "scr|${main.id}"
+            val applyLook = { f: CameraColorFilterRender ->
+                place(f, main.copy(opacity = 1f))
+                f.setLook(WebcamLook(trimX = main.cropL, trimY = main.cropT, trimW = main.keepW, trimH = main.keepH))
+            }
+            if (!reuse(key) { (layers[pos].filter as? CameraColorFilterRender)?.let(applyLook) }) {
+                val f = CameraColorFilterRender()
+                attach(key, f); applyLook(f)
+            }
         }
         scene.sources.filter { it.visible }.forEach { src ->
             when (src.type) {
-                SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> {
-                    val bmp = if (src.uri.isEmpty()) null else cachedBitmap(src.uri)
-                    if (bmp != null) GuardedImageFilter().also {
-                        attach(it); it.setImage(bmp.cropTo(src)); place(it, src)
+                SourceType.IMAGE, SourceType.LOGO, SourceType.OVERLAY -> if (src.uri.isNotEmpty()) {
+                    val key = "img|${src.id}|${src.uri}|${cropKey(src)}"
+                    if (!reuse(key) { place(layers[pos].filter as com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, src) }) {
+                        val bmp = cachedBitmap(src.uri)
+                        if (bmp != null) GuardedImageFilter().also {
+                            attach(key, it); it.setImage(bmp.cropTo(src)); place(it, src)
+                        }
                     }
                 }
-                SourceType.TEXT -> if (src.text.isNotBlank()) GuardedTextFilter().also {
-                    attach(it); it.setText(src.text, 60f, Color.WHITE); place(it, src)
+                SourceType.TEXT -> if (src.text.isNotBlank()) {
+                    val key = "txt|${src.id}|${src.text}"
+                    if (!reuse(key) { place(layers[pos].filter as com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, src) }) {
+                        GuardedTextFilter().also { attach(key, it); it.setText(src.text, 60f, Color.WHITE); place(it, src) }
+                    }
                 }
                 SourceType.BROWSER -> normalizeWidgetUrl(src.uri)?.let { url ->
                     val ww = (src.fullW * outW).toInt().coerceIn(64, 1280)
@@ -481,31 +515,49 @@ class StreamService : Service(), ConnectChecker {
                     val (pw, ph) = widgetPageSize(src, outH > outW)
                     val key = "${src.id}|$url|$ww|$wh|$pw|$ph|${src.muted}|${src.smooth}"
                     used += key
+                    val lkey = "web|$key|${cropKey(src)}"
+                    val look = WebcamLook(keyBlack = true, trimX = src.cropL, trimY = src.cropT, trimW = src.keepW, trimH = src.keepH)
                     if (src.smooth) {
-                        val widget = smoothWidgets.getOrPut(key) { SmoothWidget(this, url, pw, ph, !src.muted) }
-                        val f = WebcamFilterRender { st -> if (smoothWidgets[key] === widget) widget.attach(st) }
-                        attach(f); place(f, src)
-                        f.setLook(WebcamLook(keyBlack = true, trimX = src.cropL, trimY = src.cropT, trimW = src.keepW, trimH = src.keepH))
+                        if (!reuse(lkey) { (layers[pos].filter as? WebcamFilterRender)?.let { place(it, src) } }) {
+                            val widget = smoothWidgets.getOrPut(key) { SmoothWidget(this, url, pw, ph, !src.muted) }
+                            val f = WebcamFilterRender { st -> if (smoothWidgets[key] === widget) widget.attach(st) }
+                            attach(lkey, f); place(f, src)
+                            f.setLook(look)
+                        }
                         return@let
                     }
-                    val filter = GuardedImageFilter()
-                    attach(filter); place(filter, src)
-                    // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
-                    val small = minOf(1f, 720f / maxOf(ww, wh))
-                    widgets.getOrPut(key) { WebWidget(this, url, (ww * small).toInt().coerceAtLeast(2), (wh * small).toInt().coerceAtLeast(2), pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it.cropTo(src)) }
+                    if (!reuse(lkey) { place(layers[pos].filter as com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender, src) }) {
+                        val filter = GuardedImageFilter()
+                        attach(lkey, filter); place(filter, src)
+                        // Gambar widget dibatasi 720 piksel di sisi terpanjang: jauh lebih ringan, jadi geraknya lebih lancar.
+                        val small = minOf(1f, 720f / maxOf(ww, wh))
+                        widgets.getOrPut(key) { WebWidget(this, url, (ww * small).toInt().coerceAtLeast(2), (wh * small).toInt().coerceAtLeast(2), pw, ph, src.name, sound = !src.muted) }.onFrame = { filter.setImage(it.cropTo(src)) }
+                    }
                 }
                 SourceType.CAMERA_USB -> if (src.id == usbId) {
-                    val holder = arrayOfNulls<WebcamFilterRender>(1)
-                    val f = WebcamFilterRender { st -> if (webcamFilter === holder[0]) onWebcamSurface(st) }
-                    holder[0] = f
-                    attach(f); webcamFilter = f
-                    ensureWebcam()
-                    updateWebcam(src)
+                    val key = "usb|${src.id}"
+                    if (!reuse(key) { updateWebcam(src) }) {
+                        val holder = arrayOfNulls<WebcamFilterRender>(1)
+                        val f = WebcamFilterRender { st -> if (webcamFilter === holder[0]) onWebcamSurface(st) }
+                        holder[0] = f
+                        attach(key, f) { detachWebcam(); webcamFilter = null }
+                        webcamFilter = f
+                        ensureWebcam()
+                        updateWebcam(src)
+                    }
                 }
-                SourceType.VIDEO -> if (src.uri.isNotEmpty()) attachVideo(src) { attach(it) }
+                SourceType.VIDEO -> if (src.uri.isNotEmpty()) {
+                    val key = "vid|${src.id}|${src.uri}"
+                    if (!reuse(key) { updateVideo(src) }) {
+                        attachVideo(src) { f ->
+                            attach(key, f) { videos[src.id]?.detach(); videoFilters.remove(src.id); videoSources.remove(src.id) }
+                        }
+                    }
+                }
                 else -> {}   // Screen/Kamera HP ditangani sebagai sumber utama
             }
         }
+        tear()   // layer yang sumbernya sudah dihapus
         if (usbId == null) stopWebcam()
         videos.keys.filter { it !in videoFilters }.forEach { videos.remove(it)?.release() }
         AudioLevels.videoSound = videoSources.values.any { !it.muted }
@@ -735,7 +787,7 @@ class StreamService : Service(), ConnectChecker {
         stopVideos()
         destroyWidgets()
         sceneJob?.cancel(); sceneJob = null
-        overlayFilters.clear()
+        overlayFilters.clear(); layers.clear()
         audioJob?.cancel(); audioJob = null; AudioLevels.reset()
         stream?.let { if (it.isStreaming) it.stopStream(); it.release() }
         stream = null; cameraSource = null
