@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Poppins","Segoe UI",system-ui,Roboto,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+/* Semua ukuran mengikuti tinggi baris (--rh) yang dibatasi oleh tinggi dan lebar elemen. */
+#root{position:absolute;inset:0;--rh:min(15vh,13.5vw)}
+.head{position:absolute;left:0;right:0;top:0;height:calc(var(--rh)*.8);display:flex;align-items:center;gap:.4em;padding:0 .2em;
+ font-size:calc(var(--rh)*.34);font-weight:900;letter-spacing:.08em;color:#fbbf24;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.head small{margin-left:auto;font-size:.62em;font-weight:700;letter-spacing:.04em;color:rgba(255,255,255,.7)}
+.row{position:absolute;left:0;right:0;height:calc(var(--rh) - .3em);margin-top:calc(var(--rh)*.8);display:flex;align-items:center;gap:.55em;
+ padding:0 .7em 0 .45em;border-radius:999px;font-size:calc(var(--rh)*.36);
+ background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.22);
+ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 .2em .6em rgba(0,0,0,.28);
+ transition:transform .55s cubic-bezier(.2,.9,.25,1.15),opacity .4s;will-change:transform}
+.row.in{animation:in .5s cubic-bezier(.2,.9,.25,1.2)}
+@keyframes in{from{opacity:0;transform:var(--t) scale(.8)}to{opacity:1;transform:var(--t)}}
+.row.out{opacity:0}
+.rk{flex:none;width:1.5em;height:1.5em;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:.82em;background:rgba(255,255,255,.16)}
+.r1 .rk{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#3b2a00}
+.r2 .rk{background:linear-gradient(135deg,#f1f5f9,#94a3b8);color:#1e293b}
+.r3 .rk{background:linear-gradient(135deg,#fdba74,#c2410c);color:#2b1200}
+.r1{border-color:rgba(251,191,36,.7);box-shadow:0 0 .9em rgba(251,191,36,.35),0 .2em .6em rgba(0,0,0,.28)}
+.av{position:relative;overflow:hidden;flex:none;width:1.7em;height:1.7em;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.8em;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.nm{flex:1;min-width:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.vl{flex:none;font-weight:900;font-variant-numeric:tabular-nums;color:#fbbf24;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+.vl.bump{animation:bump .45s ease}
+@keyframes bump{40%{transform:scale(1.35)}}
+</style></head><body><div id="root"><div class="head"><span id="ttl"></span><small id="unit"></small></div></div><script>
+var MODE='gift',KEY='gifters',TITLE='🎁 TOP GIFT',UNIT='koin',N=5;
+var S={list:[],demo:false};
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function hue(u){var h=0;u=String(u||'?');for(var i=0;i<u.length;i++)h=(h*31+u.charCodeAt(i))%360;return h}
+function avatar(u,a){var h=hue(u),l=esc(String(u||'?').replace(/^@/,'').charAt(0).toUpperCase());
+ var im=(a&&/^https:\/\//.test(a))?'<img src="'+esc(a)+'" referrerpolicy="no-referrer" onerror="this.remove()">':'';
+ return '<div class="av" style="background:linear-gradient(135deg,hsl('+h+',70%,55%),hsl('+((h+50)%360)+',70%,38%))">'+l+im+'</div>'}
+function fmt(n){return Math.round(n).toLocaleString('id-ID')}
+document.getElementById('ttl').textContent=TITLE;document.getElementById('unit').textContent=UNIT;
+
+var DEMO=[{user:'rio_gamer',value:12500},{user:'Dewi',value:8800},{user:'budi.gg',value:5200},{user:'nana',value:1500},{user:'kevin',value:310}];
+var root=document.getElementById('root'),rows={};   // user -> {el, vl, shown, target}
+
+function setValue(r,v,animate){
+ r.target=v;
+ if(!animate){r.shown=v;r.vl.textContent=fmt(v);return}
+ r.vl.classList.remove('bump');void r.vl.offsetWidth;r.vl.classList.add('bump');
+ if(r.raf)cancelAnimationFrame(r.raf);
+ var from=r.shown,start=performance.now();
+ (function tick(now){var p=Math.min(1,(now-start)/450);r.shown=from+(v-from)*(1-Math.pow(1-p,3));r.vl.textContent=fmt(r.shown);if(p<1)r.raf=requestAnimationFrame(tick)})(start);
+}
+function render(){
+ var list=(S.list.length?S.list:(S.demo?DEMO:[])).slice(0,N),keep={};
+ list.forEach(function(it,i){
+  keep[it.user]=1;var r=rows[it.user];
+  if(!r){
+   var el=document.createElement('div');el.className='row in';
+   el.innerHTML='<div class="rk"></div>'+avatar(it.user,it.avatar)+'<div class="nm">'+esc(it.user)+'</div><div class="vl"></div>';
+   root.appendChild(el);r=rows[it.user]={el:el,vl:el.querySelector('.vl'),rk:el.querySelector('.rk'),shown:0,target:0};
+   setValue(r,it.value,false);
+  }else if(r.target!==it.value)setValue(r,it.value,true);
+  var t='translateY(calc(var(--rh)*'+i+'))';
+  r.el.style.setProperty('--t',t);r.el.style.transform=t;r.rk.textContent=i+1;
+  r.el.className='row r'+(i+1);
+ });
+ Object.keys(rows).forEach(function(u){if(!keep[u]){var r=rows[u];delete rows[u];r.el.classList.add('out');setTimeout(function(){r.el.remove()},420)}});
+}
+window.barsilFeed=function(s){S.list=s[KEY]||[];S.demo=!!s.demo;S.list.forEach(function(i){if(i.avatar){var im=new Image();im.referrerPolicy='no-referrer';im.src=i.avatar}});try{render()}catch(e){}};
+// Contoh di pratinjau: angkanya bergerak supaya terlihat seperti live.
+setInterval(function(){if(!S.demo||S.list.length)return;var d=DEMO[Math.floor(Math.random()*DEMO.length)];d.value+=Math.ceil(Math.random()*(MODE==='gift'?600:80));DEMO.sort(function(a,b){return b.value-a.value});try{render()}catch(e){}},1400);
+render();
+</script></body></html>

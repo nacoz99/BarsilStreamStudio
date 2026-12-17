@@ -246,6 +246,23 @@ private fun Thumb(fullKind: String) {
                 }
             }
         }
+        "lb_gift", "lb_like" -> Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+            Text(if (kind == "lb_gift") "\uD83C\uDF81 TOP GIFT" else "\u2764 TOP LIKE", fontSize = 7.sp, fontWeight = FontWeight.Black,
+                color = if (kind == "lb_gift") Color(0xFFFBBF24) else Color(0xFFFB7185))
+            listOf("rio_gamer" to (if (kind == "lb_gift") "12.500" else "3.402"), "Dewi" to (if (kind == "lb_gift") "8.800" else "2.951"),
+                "budi.gg" to (if (kind == "lb_gift") "5.200" else "1.870"), "nana" to (if (kind == "lb_gift") "1.500" else "940")).forEachIndexed { i, (u, v) ->
+                Glass(Modifier.fillMaxWidth(), radius = 7) {
+                    Row(Modifier.padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${i + 1}", fontSize = 7.sp, fontWeight = FontWeight.Black,
+                            color = listOf(Color(0xFFFBBF24), Color(0xFFCBD5E1), Color(0xFFD97706), Color.White)[i])
+                        Dot(9, u)
+                        Text(u, Modifier.weight(1f), fontSize = 7.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(v, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
         "ticker" -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xCC12151F)).border(0.8.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
                 .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

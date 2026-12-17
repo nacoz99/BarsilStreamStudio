@@ -26,6 +26,7 @@ object Market {
         "songtema" -> tr("Tema Song", "Song Themes")
         "chat" -> tr("Pesan Chat", "Chat")
         "feed" -> "Event Feed"
+        "leaderboard" -> "Leaderboard"
         "donasi" -> tr("Donasi", "Donations")
         "game" -> "Gaming"
         "ngobrol" -> tr("Ngobrol", "Chatting")
@@ -66,6 +67,8 @@ object Market {
         el("viewer_counter", "html", "Live Viewer Counter", "counter", .03f, .04f, .22f, .22f, .05f, .05f, .55f, .12f),
         el("brand_wheel", "html", "Text Brand Static and Dynamic Chat Wheel", "wheel", .03f, .06f, .28f, .26f, .04f, .06f, .70f, .16f),
         el("chat_box_fluid", "html", "Chat Box Fluid Glass", "quote", .55f, .38f, .42f, .40f, .05f, .66f, .90f, .22f),
+        el("lb_gift", "leaderboard", "Leaderboard Gift", "lb_gift", .03f, .10f, .26f, .56f, .04f, .40f, .80f, .30f),
+        el("lb_like", "leaderboard", "Leaderboard Like", "lb_like", .03f, .10f, .26f, .56f, .04f, .40f, .80f, .30f),
         el("chat_classic", "chat", "Chat Klasik Bersih", "classic", .03f, .40f, .30f, .56f, .04f, .58f, .90f, .36f),
         el("chat_ticker", "chat", "Chat Ticker Satu Baris", "ticker", .05f, .88f, .90f, .08f, .04f, .92f, .92f, .05f),
         el("song_player", "song", "Song Request Player", "now", .03f, .05f, .36f, .46f, .04f, .06f, .92f, .34f),

@@ -40,6 +40,7 @@ object LiveSession {
     fun start(ctx: Context, viewersNow: Int?) {
         appCtx = ctx.applicationContext
         if (_stats.value?.running == true) return
+        Leaderboard.reset()   // peringkat dimulai dari nol tiap sesi live baru
         seenMsg.clear(); seenFollower.clear()
         put(SessionStats(System.currentTimeMillis(), peak = viewersNow ?: 0, tiktok = viewersNow != null, running = true))
     }

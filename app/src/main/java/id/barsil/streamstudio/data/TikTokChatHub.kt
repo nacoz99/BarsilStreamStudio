@@ -95,7 +95,8 @@ object TikTokChatHub {
             _lines.value = (_lines.value + l).takeLast(300)
             addFeed(l)
         },
-        onLike = { u, a, n -> like(u, a, n) },
+        onLike = { u, a, n -> Leaderboard.like(u, a, n); like(u, a, n) },
+        onLbGift = { id, u, a, d -> Leaderboard.gift(id, u, a, d) },
         onJoin = { u, a -> join(u, a) },
         onEnd = { active = false; _viewers.value = null },
         onViewers = { n -> _viewers.value = n; if (n > _peak.value) _peak.value = n; LiveSession.viewers(n) },
@@ -106,7 +107,7 @@ object TikTokChatHub {
     /** Menyambung bila belum tersambung ke akun ini. Riwayat chat dihapus hanya kalau akunnya ganti. */
     fun ensure(uniqueId: String, apiKey: String) {
         if (active && user == uniqueId) return
-        if (user != uniqueId) { _lines.value = emptyList(); _feed.value = emptyList(); joined.clear(); pendingLikes.clear(); _viewers.value = null; _peak.value = 0; user = uniqueId }
+        if (user != uniqueId) { Leaderboard.reset(); _lines.value = emptyList(); _feed.value = emptyList(); joined.clear(); pendingLikes.clear(); _viewers.value = null; _peak.value = 0; user = uniqueId }
         if (apiKey.isBlank()) {
             _status.value = tr("API key chat TikTok belum dipasang pada build ini (GitHub Secret EULER_API_KEY).", "The TikTok chat API key is not set in this build (GitHub Secret EULER_API_KEY).")
             return

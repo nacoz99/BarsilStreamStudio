@@ -2,6 +2,8 @@ package id.barsil.streamstudio.service
 
 import android.content.Context
 import android.webkit.WebView
+import id.barsil.streamstudio.data.LbEntry
+import id.barsil.streamstudio.data.Leaderboard
 import id.barsil.streamstudio.data.TikTokChatHub
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -34,8 +36,14 @@ object ElementFeed {
         val viewers = TikTokChatHub.viewers.value
         val chat = JSONArray()
         lines.forEach { chat.put(JSONObject().put("id", it.id).put("user", it.user).put("text", it.text).put("avatar", it.avatar)) }
+        fun lb(list: List<LbEntry>) = JSONArray().also { a ->
+            list.take(10).forEach { a.put(JSONObject().put("user", it.user).put("avatar", it.avatar).put("value", it.value)) }
+        }
+        val gifters = Leaderboard.gifters.value; val likers = Leaderboard.likers.value
         return JSONObject().put("viewers", viewers ?: JSONObject.NULL).put("peak", TikTokChatHub.peak.value)
-            .put("chat", chat).put("demo", demo && lines.isEmpty() && viewers == null).put("songs", SongRequest.feed()).toString()
+            .put("chat", chat).put("gifters", lb(gifters)).put("likers", lb(likers))
+            .put("demo", demo && lines.isEmpty() && viewers == null && gifters.isEmpty() && likers.isEmpty())
+            .put("songs", SongRequest.feed()).toString()
     }
 
     /** Karakter: level mic dikirim cepat supaya mulutnya seirama. Level hanya ada selagi siaran atau rekaman. */
@@ -67,7 +75,7 @@ object ElementFeed {
                     // "1" = halaman sudah siap menerima; kalau belum, kirim lagi di putaran berikutnya.
                     web.evaluateJavascript("(window.barsilFeed?(window.barsilFeed($j),1):0)") { r -> if (r == "1") last = j }
                 }
-                delay(500)
+                delay(200)   // leaderboard harus terasa langsung; data hanya dikirim bila berubah
             }
         }
     }

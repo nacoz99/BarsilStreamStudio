@@ -32,8 +32,11 @@ class TikTokLiveClient(
     private val onGift: (msgId: String, count: Int, diamonds: Long) -> Unit = { _, _, _ -> },
     private val onFollow: (userId: String) -> Unit = {},
     private val onLike: (user: String, avatar: String, count: Int) -> Unit = { _, _, _ -> },
-    private val onJoin: (user: String, avatar: String) -> Unit = { _, _ -> }
+    private val onJoin: (user: String, avatar: String) -> Unit = { _, _ -> },
+    /** Gift untuk peringkat: [diamonds] adalah tambahan koin dari pesan ini, langsung, termasuk gift beruntun yang belum selesai. */
+    private val onLbGift: (msgId: String, user: String, avatar: String, diamonds: Long) -> Unit = { _, _, _, _ -> }
 ) {
+    private val combos = HashMap<String, Int>()   // jumlah gift beruntun terakhir per penonton dan jenis gift
     private val main = Handler(Looper.getMainLooper())
     private var ws: WebSocket? = null
     @Volatile private var generation = 0
@@ -48,7 +51,7 @@ class TikTokLiveClient(
     fun connect(uniqueId: String, apiKey: String) {
         close()
         val gen = ++generation
-        frames = 0; chats = 0; firstHex = null
+        frames = 0; chats = 0; firstHex = null; combos.clear()
         val url = HttpUrl.Builder().scheme("https").host("ws.eulerstream.com")
             .addQueryParameter("uniqueId", uniqueId.removePrefix("@"))
             .addQueryParameter("apiKey", apiKey).build()
@@ -235,8 +238,23 @@ class TikTokLiveClient(
                 when (m.optString("type")) {
                     "WebcastGiftMessage" -> {
                         val g = d.optJSONObject("giftDetails") ?: d.optJSONObject("gift")
-                        // Gift beruntun dikirim berkali-kali; hitung sekali saat rentetannya selesai.
-                        if (g?.optInt("giftType") == 1 && d.optInt("repeatEnd") == 0) continue
+                        val combo = g?.optInt("giftType") == 1
+                        val ended = d.optInt("repeatEnd") != 0
+                        // Peringkat: tiap pesan gift beruntun menambah selisihnya, jadi angkanya naik selagi gift masih dikirim.
+                        val who = d.optJSONObject("user")
+                        val lbName = jsonName(who) ?: tr("penonton", "viewer")
+                        val lbAvatar = jsonAvatar(who)
+                        val reps = d.optInt("repeatCount", 1).coerceAtLeast(1)
+                        val added = if (combo) {
+                            val key = lbName + "|" + d.optString("giftId", g?.optString("id").orEmpty())
+                            val last = combos[key] ?: 0
+                            if (ended) combos.remove(key) else combos[key] = reps
+                            (reps - last).coerceAtLeast(0)
+                        } else reps
+                        val coins = (g?.optLong("diamondCount") ?: 0L) * added
+                        if (coins > 0) main.post { if (gen == generation) onLbGift(msgId, lbName, lbAvatar, coins) }
+                        // Rangkuman sesi: gift beruntun dihitung sekali saat rentetannya selesai.
+                        if (combo && !ended) continue
                         val n = d.optInt("repeatCount", 1).coerceAtLeast(1)
                         val diamonds = (g?.optLong("diamondCount") ?: 0L) * n
                         main.post { if (gen == generation) onGift(msgId, n, diamonds) }
