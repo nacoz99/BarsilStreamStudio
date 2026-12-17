@@ -17,7 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -281,6 +283,13 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
             val ytNotice by SongRequest.youtubeNotice.collectAsStateWithLifecycle()
             DockPanel("YouTube · Song Request") {
                 HintText("Penonton bisa mengetik !play judul lagu. Jika YouTube menolak autoplay, tekan tombol Play satu kali pada pemutar.")
+                val ytHidden by SongRequest.ytHidden.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Tampilkan kotak pemutar YouTube di layar", "Show the YouTube player box on screen"), Modifier.weight(1f))
+                    Switch(!ytHidden, { SongRequest.setYtHidden(!it) })
+                }
+                if (ytHidden) HintText(tr("Kotak pemutar disembunyikan, lagu tetap berputar. Nyalakan sebentar bila YouTube meminta Anda menekan Play.",
+                    "The player box is hidden and the song keeps playing. Turn it on briefly if YouTube asks you to tap Play."))
                 OutlinedTextField(query, { query = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("!play judul lagu") })
                 Button({ SongRequest.requestFromHost(query); query = "" }, Modifier.fillMaxWidth(), enabled = query.trim().length >= 2) {
@@ -358,12 +367,18 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
     val playerSettings by SongRequest.settings.collectAsStateWithLifecycle()
     val selected by SongRequest.youtubeTrack.collectAsStateWithLifecycle()
     val track = selected?.takeIf { playerSettings.source == "youtube" } ?: return
+    val hidden by SongRequest.ytHidden.collectAsStateWithLifecycle()
     key(track.id) {
+        // Disembunyikan = kotak dikecilkan jadi 2 dp dan nyaris transparan, tetapi WebView-nya tetap hidup
+        // dengan ukuran penuh di dalamnya (dipotong), jadi lagu tetap berputar dan tidak dimuat ulang.
         Column(
-            modifier = modifier.width(224.dp).clip(RoundedCornerShape(14.dp))
-                .background(BarsilColors.PanelHigh).padding(6.dp),
+            modifier = (if (hidden) modifier.size(2.dp).clipToBounds().alpha(0.01f)
+                else modifier.width(224.dp).clip(RoundedCornerShape(14.dp)).background(BarsilColors.PanelHigh).padding(6.dp)),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (!hidden) TextButton({ SongRequest.setYtHidden(true) }, Modifier.height(28.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
+                Text(tr("Sembunyikan pemutar", "Hide player"), style = MaterialTheme.typography.labelSmall)
+            }
             Text(track.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall,
@@ -410,7 +425,7 @@ fun YouTubeMiniPlayerHost(modifier: Modifier = Modifier) {
                           onStateChange:function(e){try{BarsilPlayer.stateChanged(e.data)}catch(x){} if(e.data===YT.PlayerState.ENDED)BarsilPlayer.ended()},onError:function(e){try{BarsilPlayer.failed(e.data)}catch(x){}}}}); }
                         </script></body></html>""", "text/html", "UTF-8", null)
                 }
-            }, modifier = Modifier.fillMaxWidth().height(200.dp))
+            }, modifier = Modifier.requiredWidth(212.dp).requiredHeight(200.dp))
         }
     }
 }

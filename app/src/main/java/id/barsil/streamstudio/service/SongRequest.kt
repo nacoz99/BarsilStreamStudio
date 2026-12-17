@@ -79,6 +79,13 @@ object SongRequest {
     val youtubePlaying: StateFlow<Boolean> = _youtubePlaying
     private val youtubeCooldown = HashMap<String, Long>()
     private var youtubeSeq = 0L
+    private val _ytHidden = MutableStateFlow(true)
+    /** true = kotak pemutar YouTube disembunyikan dari layar; lagunya tetap berputar. */
+    val ytHidden: StateFlow<Boolean> = _ytHidden
+    fun setYtHidden(hidden: Boolean) {
+        _ytHidden.value = hidden
+        app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean("yt_hidden", hidden)?.apply()
+    }
 
     fun selectYouTube(track: YouTubeTrack?) {
         _youtubeTrack.value = track
@@ -159,6 +166,7 @@ object SongRequest {
         app = c
         SpotifyApi.init(c)
         _settings.value = load(c)
+        _ytHidden.value = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("yt_hidden", true)
         val audius = MediaSongPlayer(c)
         val spotify = SpotifyPlayer(scope)
         val route = object : SongPlayer {
