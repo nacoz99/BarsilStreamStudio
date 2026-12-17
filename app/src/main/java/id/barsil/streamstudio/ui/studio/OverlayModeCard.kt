@@ -76,7 +76,7 @@ fun OverlayModeCard(busy: Boolean, vm: ChatViewModel = viewModel()) {
             Column(Modifier.weight(1f)) {
                 Text(tr("Koneksi TikTok", "TikTok connection"), style = MaterialTheme.typography.titleSmall)
                 Text(tiktok?.let { tr("@${it.ref} tersimpan", "@${it.ref} saved") } ?: tr("Belum disambungkan", "Not connected"),
-                    color = if (tiktok == null) BarsilColors.Live else BarsilColors.Cyan,
+                    color = if (tiktok == null) BarsilColors.Live else BarsilColors.Ink,
                     style = MaterialTheme.typography.bodySmall)
             }
             OutlinedButton({ editing = true }) { Text(if (on) tr("Sesi aktif", "Session active") else tr("Sambungkan", "Connect")) }

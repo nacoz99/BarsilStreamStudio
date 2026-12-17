@@ -43,7 +43,7 @@ fun StudioDock(onClose: () -> Unit, vm: ChatViewModel = viewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val count = if (current?.platform == ChatPlatform.TIKTOK) " · 👁 " + (viewers?.let { "%,d".format(it) } ?: "—") else ""
                 Text(tr("Dock Chat$count", "Chat Dock$count"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                    color = BarsilColors.Cyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    color = BarsilColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (current != null) IconButton({
                     if (current.platform == ChatPlatform.TIKTOK) TikTokChatHub.reconnect(current.ref, BuildConfig.EULER_API_KEY)
                     else reload++

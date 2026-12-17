@@ -45,6 +45,8 @@ object BarsilColors {
     val Muted: Color get() = current.muted
     val Accent: Color get() = current.accent
     val Cyan: Color get() = current.cyan
+    /** Warna tulisan utama: hitam di mode terang, putih di mode gelap. */
+    val Ink: Color get() = current.text
     val Live: Color get() = current.live
 
     private const val PREFS = "barsil_theme"
@@ -69,13 +71,13 @@ object BarsilColors {
 fun BarsilTheme(content: @Composable () -> Unit) {
     val p = BarsilColors.current
     val scheme = if (p.isLight) lightColorScheme(
-        primary = p.accent, onPrimary = Color.White, secondary = p.cyan,
+        primary = p.text, onPrimary = p.background, secondary = p.cyan,
         secondaryContainer = p.accent.copy(alpha = 0.22f), onSecondaryContainer = p.text,
         background = p.background, onBackground = p.text,
         surface = p.panel, onSurface = p.text, surfaceVariant = p.panelHigh, onSurfaceVariant = p.muted,
         outline = p.line, outlineVariant = p.line, error = p.live
     ) else darkColorScheme(
-        primary = p.accent, secondary = p.cyan,
+        primary = p.text, onPrimary = p.background, secondary = p.cyan,
         secondaryContainer = p.accent.copy(alpha = 0.32f), onSecondaryContainer = p.text,
         background = p.background, onBackground = p.text,
         surface = p.panel, onSurface = p.text, surfaceVariant = p.panel, onSurfaceVariant = p.muted,

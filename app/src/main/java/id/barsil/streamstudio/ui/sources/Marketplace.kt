@@ -96,7 +96,7 @@ fun MarketplaceSheet(
                         .border(1.5.dp, if (on) BarsilColors.Accent else BarsilColors.Line, RoundedCornerShape(50))
                         .clickable { cat = c }.padding(horizontal = 20.dp), Alignment.Center) {
                         Text(Market.catLabel(c), fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (on) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface)
+                            color = if (on) BarsilColors.Ink else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }

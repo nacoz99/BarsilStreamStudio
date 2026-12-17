@@ -90,7 +90,7 @@ fun SoundboardPanel(onClose: () -> Unit) {
     Column(Modifier.fillMaxWidth().then(if (small) Modifier else Modifier.height(dockHeight.dp))
         .padding(start = 12.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Soundboard", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = BarsilColors.Cyan)
+            Text("Soundboard", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = BarsilColors.Ink)
             if (playing.isNotEmpty()) TextButton({ SoundboardPlayer.stopAll() }) { Text(tr("STOP SEMUA", "STOP ALL")) }
             IconButton({ toggleFloating() }) {
                 Icon(Icons.Default.PictureInPicture, tr("Soundboard melayang", "Floating soundboard"), Modifier.size(20.dp),

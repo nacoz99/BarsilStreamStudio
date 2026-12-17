@@ -36,7 +36,7 @@ fun RecordingCard(busy: Boolean) {
     var confirmDelete by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(12.dp), color = BarsilColors.Panel) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("Rekaman terakhir", "Latest recording"), fontWeight = FontWeight.Bold, color = BarsilColors.Cyan,
+            Text(tr("Rekaman terakhir", "Latest recording"), fontWeight = FontWeight.Bold, color = BarsilColors.Ink,
                 style = MaterialTheme.typography.labelLarge)
             val sec = rec.durationMs / 1000
             val mb = rec.sizeBytes / 1_048_576.0

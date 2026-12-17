@@ -63,7 +63,7 @@ private fun NowPlaying(s: SongState, coverSize: Dp) {
             Text(item?.track?.artist ?: tr("Penonton mengetik !play judul lagu", "Viewers type !play song title"),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (item == null) SongRequest.phaseLabel(s.phase) else "@${item.requester} · ${SongRequest.phaseLabel(s.phase)}",
-                color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = BarsilColors.Ink, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     LinearProgressIndicator(progress = { if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },
@@ -103,7 +103,7 @@ private fun YoutubeNow(coverSize: Dp) {
             Text(t?.channel ?: tr("Penonton mengetik !play judul lagu", "Viewers type !play song title"),
                 color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (t == null) tr("Menunggu request", "Waiting for requests") else if (playing) tr("Diputar", "Playing") else tr("Siap diputar", "Ready"),
-                color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium)
+                color = BarsilColors.Ink, style = MaterialTheme.typography.labelMedium)
         }
     }
     LinearProgressIndicator(progress = { if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth())
@@ -231,7 +231,7 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
             DockPanel(tr("Sedang diputar", "Now playing")) {
                 NowPlaying(s, 96.dp)
                 Controls(s)
-                s.notice?.let { Text(it.text, color = if (it.error) BarsilColors.Live else BarsilColors.Cyan,
+                s.notice?.let { Text(it.text, color = if (it.error) BarsilColors.Live else BarsilColors.Ink,
                     style = MaterialTheme.typography.bodySmall) }
                 if (s.searching > 0) HintText(tr("Mencari ${s.searching} lagu…", "Searching ${s.searching} songs…"))
             }
@@ -295,7 +295,7 @@ fun SongRequestScreen(onBack: () -> Unit, onConnect: () -> Unit) {
                 Button({ SongRequest.requestFromHost(query); query = "" }, Modifier.fillMaxWidth(), enabled = query.trim().length >= 2) {
                     Text("COBA REQUEST")
                 }
-                if (ytNotice.isNotBlank()) Text(ytNotice, color = BarsilColors.Cyan, style = MaterialTheme.typography.bodySmall)
+                if (ytNotice.isNotBlank()) Text(ytNotice, color = BarsilColors.Ink, style = MaterialTheme.typography.bodySmall)
                 Text("Sedang diputar", style = MaterialTheme.typography.titleSmall)
                 YoutubeNow(72.dp)
                 YoutubeControls()
@@ -469,7 +469,7 @@ private fun YouTubeSetup(
             }
         }
         selected?.let { track ->
-            Text(tr("Sedang dipilih", "Selected video"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan)
+            Text(tr("Sedang dipilih", "Selected video"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Ink)
             Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(track.channel, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             HintText(tr("Pemutar tetap berjalan di mini-player saat Anda membuka menu lain.",
@@ -499,7 +499,7 @@ private fun SpotifySetup() {
     HintText(tr("Lagu diputar oleh aplikasi Spotify di HP ini (wajib Spotify Premium, aplikasinya harus terpasang dan pernah diputar). Suaranya masuk siaran lewat jalur Suara HP.",
         "Songs are played by the Spotify app on this phone (Spotify Premium required; the app must be installed and have played something). The sound reaches the stream through the Phone audio channel."))
     if (linked) {
-        Text(tr("Spotify tersambung", "Spotify connected"), color = BarsilColors.Cyan, style = MaterialTheme.typography.titleSmall)
+        Text(tr("Spotify tersambung", "Spotify connected"), color = BarsilColors.Ink, style = MaterialTheme.typography.titleSmall)
         OutlinedButton({ SpotifyApi.logout() }, Modifier.fillMaxWidth()) { Text(tr("PUTUSKAN SPOTIFY", "DISCONNECT SPOTIFY")) }
     } else {
         HintText(tr("1. Buka developer.spotify.com/dashboard, buat app (gratis).\n2. Isi Redirect URI persis: ${SpotifyApi.REDIRECT}\n3. Salin Client ID ke bawah, lalu tekan Hubungkan.",

@@ -40,7 +40,7 @@ fun DockScreen(onBack: () -> Unit, vm: ChatViewModel = viewModel()) {
     Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Kembali", "Back")) }
-            Text(tr("Dock Chat", "Chat Dock"), style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan, modifier = Modifier.weight(1f))
+            Text(tr("Dock Chat", "Chat Dock"), style = MaterialTheme.typography.titleMedium, color = BarsilColors.Ink, modifier = Modifier.weight(1f))
             if (current != null) {
                 if (current.platform != ChatPlatform.TIKTOK) TextButton({ desktop = !desktop }) { Text(if (desktop) "Mobile" else "Desktop") }
                 IconButton({
@@ -95,13 +95,13 @@ private fun ViewerBar(tiktokRef: String?) {
                 Icon(Icons.Default.Visibility, null, Modifier.size(20.dp),
                     tint = if (viewers != null) BarsilColors.Cyan else BarsilColors.Muted)
                 Text(if (viewers != null) "%,d".format(viewers) else "—", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = if (viewers != null) BarsilColors.Cyan else BarsilColors.Muted)
+                    fontWeight = FontWeight.Bold, color = if (viewers != null) BarsilColors.Ink else BarsilColors.Muted)
                 Text("penonton" + if (peak > 0) tr(" · puncak %,d", " · peak %,d").format(peak) else "",
                     Modifier.weight(1f), color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 val pad = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
                 when {
                     tiktokRef == null -> {}
-                    liveNow -> Text(tr("otomatis", "auto"), color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium)
+                    liveNow -> Text(tr("otomatis", "auto"), color = BarsilColors.Ink, style = MaterialTheme.typography.labelMedium)
                     hubOn -> OutlinedButton({ TikTokChatHub.stopMonitoring() }, Modifier.height(32.dp),
                         shape = RoundedCornerShape(10.dp), contentPadding = pad) { Text(tr("Hentikan", "Stop")) }
                     else -> Button({

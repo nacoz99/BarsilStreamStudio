@@ -61,7 +61,7 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
                         Box(Modifier.width(3.dp).height(32.dp).background(if (active) BarsilColors.Cyan else Color.Transparent))
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(sc.name, style = MaterialTheme.typography.titleSmall)
-                            if (active) Text(tr("AKTIF", "ACTIVE"), color = BarsilColors.Cyan, style = MaterialTheme.typography.labelSmall)
+                            if (active) Text(tr("AKTIF", "ACTIVE"), color = BarsilColors.Ink, style = MaterialTheme.typography.labelSmall)
                         }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu", tint = BarsilColors.Muted) }

@@ -74,7 +74,7 @@ fun TikTokChatPanel(uniqueId: String, compact: Boolean = false) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AvatarImage(l.avatar, l.user, 26.dp)
                         Text(buildAnnotatedString {
-                            withStyle(SpanStyle(color = BarsilColors.Cyan, fontWeight = FontWeight.Bold)) { append(l.user) }
+                            withStyle(SpanStyle(color = BarsilColors.Ink, fontWeight = FontWeight.Bold)) { append(l.user) }
                             append("  ")
                             if (l.kind == 0) append(l.text) else withStyle(SpanStyle(color = BarsilColors.Muted)) { append(l.text) }
                         }, Modifier.weight(1f))

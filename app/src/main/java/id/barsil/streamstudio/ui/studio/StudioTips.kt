@@ -92,7 +92,7 @@ fun StudioTips() {
             tr("Saat diminta izin rekam layar, pilih Seluruh layar.", "When asked for screen recording permission, choose Entire screen.")
         ).forEach {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("•", color = BarsilColors.Cyan)
+                Text("•", color = BarsilColors.Ink)
                 Text(it, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
             }
         }

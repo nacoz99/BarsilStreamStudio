@@ -65,7 +65,7 @@ fun TransitionPicker(selected: TransitionType, durationMs: Int = 400, onSelect: 
                             .border(BorderStroke(if (t == selected) 2.dp else 1.dp, if (t == selected) BarsilColors.Cyan else BarsilColors.Line),
                                 RoundedCornerShape(8.dp)))
                         Text(if (locked) "\uD83D\uDD12 " + t.label else t.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (t == selected) BarsilColors.Cyan else BarsilColors.Muted, textAlign = TextAlign.Center)
+                            color = if (t == selected) BarsilColors.Ink else BarsilColors.Muted, textAlign = TextAlign.Center)
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }

@@ -28,7 +28,7 @@ fun RemoteCard() {
             Text(tr("Buka di Safari/Chrome HP kedua:", "Open in Safari/Chrome on the second phone:"), style = MaterialTheme.typography.bodySmall)
             if (addresses.isEmpty()) Text(tr("Sambungkan ke Wi-Fi atau nyalakan hotspot dulu.", "Connect to Wi-Fi or turn on a hotspot first."),
                 color = BarsilColors.Muted)
-            addresses.forEach { Text(it, style = MaterialTheme.typography.titleMedium, color = BarsilColors.Cyan) }
+            addresses.forEach { Text(it, style = MaterialTheme.typography.titleMedium, color = BarsilColors.Ink) }
             Text("PIN: $pin", style = MaterialTheme.typography.titleMedium)
             TextButton({ pin = RemoteService.newPin(ctx) }) { Text(tr("GANTI PIN", "NEW PIN")) }
         }

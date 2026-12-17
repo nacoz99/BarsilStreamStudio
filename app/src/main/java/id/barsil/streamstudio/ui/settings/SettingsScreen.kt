@@ -229,7 +229,7 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
         }
 
         Button({ info = vm.save(s) ?: tr("Tersimpan.", "Saved.") }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text(tr("SIMPAN", "SAVE")) }
-        info?.let { Text(it, color = if (it == tr("Tersimpan.", "Saved.")) BarsilColors.Cyan else BarsilColors.Live) }
+        info?.let { Text(it, color = if (it == tr("Tersimpan.", "Saved.")) BarsilColors.Ink else BarsilColors.Live) }
 
         UpdateCard(updater)
     }

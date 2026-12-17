@@ -234,7 +234,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
                     s.scenes.forEach { sc ->
                         DropdownMenuItem(
                             text = { Text(sc.name + if (streamBusy && sc.id == active.id) " · LIVE" else "",
-                                color = if (sc.id == scene.id) BarsilColors.Cyan else Color.Unspecified) },
+                                color = if (sc.id == scene.id) BarsilColors.Ink else Color.Unspecified) },
                             leadingIcon = { if (sc.id == scene.id) Icon(Icons.Default.Check, null, tint = BarsilColors.Cyan) },
                             onClick = { pickScene(sc.id) })
                     }
@@ -566,7 +566,7 @@ private fun IconTile(t: SourceType) {
 
 @Composable
 private fun Section(text: String) =
-    Text(text, color = BarsilColors.Cyan, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+    Text(text, color = BarsilColors.Ink, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
 
 @Composable
 private fun TypeGrid(types: List<SourceType>, onPick: (SourceType) -> Unit) {
@@ -814,13 +814,13 @@ private fun ColorControls(get: () -> Source, set: (Source) -> Unit, onCommit: (S
         Slider(v, { set(change(it)) }, valueRange = r, onValueChangeFinished = { onCommit(get()) })
     }
     fun pick(n: Source) { set(n); onCommit(n) }
-    Text(tr("Warna", "Color"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan, modifier = Modifier.padding(top = 8.dp))
+    Text(tr("Warna", "Color"), style = MaterialTheme.typography.labelMedium, color = BarsilColors.Ink, modifier = Modifier.padding(top = 8.dp))
     fs(tr("Kecerahan", "Brightness"), o.brightness, -0.5f..0.5f, "${(o.brightness * 100).toInt()}") { o.copy(brightness = it) }
     fs(tr("Kontras", "Contrast"), o.contrast, 0.5f..1.5f, "${(o.contrast * 100).toInt()}%") { o.copy(contrast = it) }
     fs(tr("Saturasi", "Saturation"), o.saturation, 0f..2f, "${(o.saturation * 100).toInt()}%") { o.copy(saturation = it) }
     fs(tr("Suhu (dingin ↔ hangat)", "Temperature (cool ↔ warm)"), o.warmth, -1f..1f, "${(o.warmth * 100).toInt()}") { o.copy(warmth = it) }
     TextButton({ pick(o.copy(brightness = 0f, contrast = 1f, saturation = 1f, warmth = 0f)) }) { Text(tr("RESET WARNA", "RESET COLOR")) }
-    Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Cyan,
+    Text("LUT: ${Luts.labelOf(o.lut)}", style = MaterialTheme.typography.labelMedium, color = BarsilColors.Ink,
         modifier = Modifier.padding(top = 4.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(o.lut.isEmpty(), { pick(o.copy(lut = "")) }, { Text(tr("Tanpa", "None")) })

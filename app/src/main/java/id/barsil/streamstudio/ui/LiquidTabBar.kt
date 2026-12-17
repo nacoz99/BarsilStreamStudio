@@ -45,6 +45,8 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
     val bar = if (pal.isLight) Color.White else Color.Black
     val edge = pal.line
     val ink = pal.text
+    // Tiap menu punya warna ikon sendiri; cukup terang untuk terlihat di latar hitam maupun putih.
+    val tabColors = listOf(Color(0xFFEF4444), Color(0xFF3B82F6), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFA855F7), Color(0xFF06B6D4))
     var finger by remember { mutableStateOf<Float?>(null) }
 
     BoxWithConstraints(modifier.navigationBarsPadding().fillMaxWidth().height(94.dp)) {
@@ -97,7 +99,7 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
         val sel = selected.coerceIn(0, items.lastIndex)
         Icon(items[sel].second, null, Modifier.size(26.dp).offset {
             IntOffset((bubbleX - 13 * px).roundToInt(), (cy - 13 * px).roundToInt())
-        }, tint = ink)
+        }, tint = tabColors[sel % tabColors.size])
 
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp)
             .pointerInput(item, items.size) {
@@ -124,8 +126,8 @@ fun LiquidTabBar(items: List<Pair<String, ImageVector>>, selected: Int, modifier
                     onClick { pick(i); true }
                 }, Arrangement.Bottom, Alignment.CenterHorizontally) {
                     if (on) Spacer(Modifier.height(24.dp))
-                    else Icon(icon, null, Modifier.size(24.dp), tint = ink.copy(alpha = 0.55f))
-                    Text(label, color = ink.copy(alpha = if (on) 1f else 0.55f), fontSize = 10.sp, maxLines = 1,
+                    else Icon(icon, null, Modifier.size(24.dp), tint = tabColors[i % tabColors.size].copy(alpha = 0.85f))
+                    Text(label, color = ink.copy(alpha = if (on) 1f else 0.7f), fontSize = 10.sp, maxLines = 1,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
                 }
             }

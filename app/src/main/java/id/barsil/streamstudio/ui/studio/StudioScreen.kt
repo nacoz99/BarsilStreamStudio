@@ -328,6 +328,6 @@ private fun ToolTile(icon: ImageVector, label: String, selected: Boolean, enable
         }
         Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = (if (selected) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled && !locked) 1f else 0.4f))
+            color = (if (selected) BarsilColors.Ink else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled && !locked) 1f else 0.4f))
     }
 }
