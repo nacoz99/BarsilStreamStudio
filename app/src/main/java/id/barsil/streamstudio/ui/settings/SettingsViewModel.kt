@@ -14,7 +14,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** Mengembalikan pesan error yang mudah dipahami, atau null jika berhasil disimpan. */
     fun save(s: StreamSettings): String? {
         val url = s.rtmpUrl.trim()
-        if (!(url.startsWith("rtmp://") || url.startsWith("rtmps://")))
+        if (url.isNotEmpty() && !(url.startsWith("rtmp://") || url.startsWith("rtmps://")))
             return tr("URL server harus diawali rtmp:// atau rtmps://", "The server URL must start with rtmp:// or rtmps://")
         if (s.videoKbps !in 300..12000) return tr("Bitrate video harus 300–12000 kbps", "Video bitrate must be 300–12000 kbps")
         if (s.audioKbps !in 64..320) return tr("Bitrate audio harus 64–320 kbps", "Audio bitrate must be 64–320 kbps")

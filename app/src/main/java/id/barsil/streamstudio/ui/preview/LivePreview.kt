@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import com.pedro.library.generic.GenericStream
+import id.barsil.streamstudio.service.BarsilStream
 
 /**
  * Engine hanya punya satu tempat pratinjau. Kalau ada beberapa (mis. layar biasa dan mode besar),
@@ -16,18 +16,18 @@ import com.pedro.library.generic.GenericStream
 internal object PreviewTargets {
     private val targets = LinkedHashMap<SurfaceHolder, Pair<Int, Int>>()
 
-    fun set(stream: GenericStream, h: SurfaceHolder, width: Int, height: Int) {
+    fun set(stream: BarsilStream, h: SurfaceHolder, width: Int, height: Int) {
         val known = h in targets
         targets[h] = width to height
         if (!known) show(stream)
         else if (targets.keys.last() === h) stream.getGlInterface().setPreviewResolution(width, height)
     }
 
-    fun remove(stream: GenericStream, h: SurfaceHolder) {
+    fun remove(stream: BarsilStream, h: SurfaceHolder) {
         if (targets.remove(h) != null) show(stream)
     }
 
-    private fun show(stream: GenericStream) {
+    private fun show(stream: BarsilStream) {
         runCatching {
             if (stream.isOnPreview) stream.stopPreview()
             val (h, size) = targets.entries.lastOrNull() ?: return
@@ -39,7 +39,7 @@ internal object PreviewTargets {
 
 /** Hasil siaran yang sedang dikirim (kamera/layar + semua layer). */
 @Composable
-fun LivePreview(stream: GenericStream) {
+fun LivePreview(stream: BarsilStream) {
     key(stream) {
         AndroidView({ ctx ->
             SurfaceView(ctx).also { v ->

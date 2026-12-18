@@ -10,7 +10,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import com.pedro.library.generic.GenericStream
+import id.barsil.streamstudio.service.BarsilStream
 import id.barsil.streamstudio.data.*
 import id.barsil.streamstudio.ui.preview.PreviewTargets
 import kotlinx.coroutines.*
@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.map
  */
 class FullPreview(
     private val ctx: Context,
-    private val stream: GenericStream,
+    private val stream: BarsilStream,
     private val canvasW: Int,
     private val canvasH: Int,
     val widgetsOnly: Boolean

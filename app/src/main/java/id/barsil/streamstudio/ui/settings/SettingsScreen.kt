@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.barsil.streamstudio.data.SettingsRepository
+import id.barsil.streamstudio.data.LiveDestinations
+import id.barsil.streamstudio.service.StreamService
 import id.barsil.streamstudio.service.StreamStateHolder
 import id.barsil.streamstudio.service.StreamStatus
 import id.barsil.streamstudio.ui.theme.BarsilColors
@@ -44,81 +46,57 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(updater: UpdateViewModel, onGoLive: () -> Unit = {}, vm: SettingsViewModel = viewModel()) {
     val saved by vm.saved.collectAsStateWithLifecycle()
     val loaded = saved ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     // Tidak di-reset tiap data tersimpan berubah, supaya ketikan yang belum disimpan tidak hilang saat preset kanvas dipilih.
     var s by remember { mutableStateOf(loaded) }
-    LaunchedEffect(loaded.portrait, loaded.canvasWidth, loaded.canvasHeight) {
-        s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight)
+    LaunchedEffect(loaded.portrait, loaded.canvasWidth, loaded.canvasHeight, loaded.rtmpUrl, loaded.streamKey) {
+        s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight,
+            rtmpUrl = loaded.rtmpUrl, streamKey = loaded.streamKey)
     }
+    LaunchedEffect(loaded.rtmpUrl, loaded.streamKey) { LiveDestinations.load(ctx, loaded.rtmpUrl, loaded.streamKey) }
     var info by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val streamState by StreamStateHolder.state.collectAsState()
     val streaming = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current),
+    val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
+    var withKey by remember { mutableStateOf(!freeModeAllowed(ctx) || modePrefs.getBoolean("withKey", true)) }
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current + (if (withKey) 130.dp else 0.dp)),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ScreenHeader("Settings", tr("Pengaturan siaran", "Stream settings"))
+        LiveSetupHeader(run {
+            val short = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
+            "${short}p · ${s.fps} FPS"
+        })
 
         // ---- mode siaran: paling atas ----
-        val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
-        var withKey by remember { mutableStateOf(!freeModeAllowed(ctx) || modePrefs.getBoolean("withKey", true)) }
         val overlayOn by id.barsil.streamstudio.service.OverlayModeService.running.collectAsState()
         ModeSelector(withKey, enabled = !overlayOn && !streaming) {
             withKey = it; modePrefs.edit().putBoolean("withKey", it).apply()
         }
         if (overlayOn || streaming) Text(if (streaming) tr("Hentikan siaran untuk ganti mode.", "Stop the stream to change mode.") else tr("Matikan overlay untuk ganti mode.", "Turn off the overlay to change mode."),
             color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        if (withKey) DockPanel(tr("Server siaran", "Stream server")) {
-            OutlinedTextField(s.rtmpUrl, { s = s.copy(rtmpUrl = it) }, Modifier.fillMaxWidth(),
-                label = { Text("RTMP Server URL") }, singleLine = true)
-            OutlinedTextField(s.streamKey, { s = s.copy(streamKey = it) }, Modifier.fillMaxWidth(),
-                label = { Text("Stream Key") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation())
-            Button({ info = vm.save(s) ?: tr("Tersimpan.", "Saved.") }, Modifier.fillMaxWidth()) { Text(tr("Simpan server", "Save server")) }
-            info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Text(tr("Mulai siaran lewat tombol START STREAM di Studio.", "Start streaming with the START STREAM button in Studio."), color = BarsilColors.Muted,
-                style = MaterialTheme.typography.bodySmall)
-        } else id.barsil.streamstudio.ui.studio.OverlayModeCard(streaming)
-
-        DockPanel(tr("Bahasa & ukuran tampilan", "Language & display size")) {
-            val activity = LocalContext.current as? Activity
-            var scale by remember { mutableFloatStateOf(UiPrefs.scale) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(UiPrefs.english, { if (!UiPrefs.english) { UiPrefs.setEnglish(ctx, true); activity?.recreate() } },
-                    { Text("English") }, enabled = !streaming)
-                FilterChip(!UiPrefs.english, { if (UiPrefs.english) { UiPrefs.setEnglish(ctx, false); activity?.recreate() } },
-                    { Text("Indonesia") }, enabled = !streaming)
+        fun autoBitrate() {
+            val n = maxOf(1, LiveDestinations.list.value.count { it.selected && it.ready })
+            val short = if (s.canvasWidth > 0) minOf(s.canvasWidth, s.canvasHeight) else s.height
+            val wanted = when {
+                short >= 1080 -> if (s.fps >= 60) 9000 else 6000
+                short >= 720 -> if (s.fps >= 60) 6000 else 4500
+                else -> 2500
             }
-            fun apply(value: Float) { UiPrefs.setScale(ctx, value); activity?.recreate() }
-            Text(tr("Ukuran huruf & tampilan", "Font & display size") + ": ${(scale * 100).roundToInt()}%",
-                style = MaterialTheme.typography.bodyMedium)
-            Slider(scale, { scale = (it * 20).roundToInt() / 20f }, enabled = !streaming,
-                valueRange = UiPrefs.MIN_SCALE..UiPrefs.MAX_SCALE,
-                onValueChangeFinished = { if (scale != UiPrefs.scale) apply(scale) },
-                colors = SliderDefaults.colors(inactiveTrackColor = BarsilColors.Line))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ apply(UiPrefs.MIN_SCALE) }, enabled = !streaming) { Text(tr("Terkecil", "Smallest")) }
-                OutlinedButton({ apply(1f) }, enabled = !streaming) { Text(tr("Normal", "Normal")) }
-            }
-            if (streaming) Text(tr("Hentikan siaran untuk mengubahnya.", "Stop the stream to change these."),
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+            val cap = (AUTO_BUDGET_KBPS / n / 1.3f - s.audioKbps).toInt()
+            val pick = BITRATES.lastOrNull { it.kbps <= minOf(cap, wanted) }?.kbps ?: BITRATES.first().kbps
+            s = s.copy(videoKbps = pick)
+            info = vm.save(s) ?: tr("Tersimpan.", "Saved.")
+            android.widget.Toast.makeText(ctx, tr("Bitrate video diatur ke $pick kbps untuk $n tujuan.", "Video bitrate set to $pick kbps for $n destinations."),
+                android.widget.Toast.LENGTH_LONG).show()
         }
-
-        AccountCard()
-
-        DockPanel(tr("Mode tampilan", "Appearance")) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("auto" to tr("Otomatis", "Automatic"), "light" to tr("Terang", "Light"), "dark" to tr("Gelap", "Dark"))
-                    .forEach { (id, label) ->
-                        FilterChip(BarsilColors.mode == id, { BarsilColors.select(ctx, id) }, { Text(label) })
-                    }
-            }
-            Text(tr("Otomatis: mengikuti mode gelap atau terang di HP Anda.", "Automatic: follows your phone's dark or light mode."),
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-        }
+        if (withKey) DestinationsSection(streaming, perDestMbps = (s.videoKbps + s.audioKbps) * 1.3f / 1000f,
+            onChanged = { scope.launch { LiveDestinations.syncPrimary(ctx) } }, onAuto = { autoBitrate() })
+        else id.barsil.streamstudio.ui.studio.OverlayModeCard(streaming)
 
         DockPanel(tr("Video & audio", "Video & audio")) {
             var askUltra by remember { mutableStateOf(false) }
@@ -228,10 +206,60 @@ fun SettingsScreen(updater: UpdateViewModel, vm: SettingsViewModel = viewModel()
             SwitchRow(tr("Cermin kiri-kanan (kamera)", "Mirror left-right (camera)"), s.mirror, { s = s.copy(mirror = it) })
         }
 
+
+        DockPanel(tr("Bahasa & ukuran tampilan", "Language & display size")) {
+            val activity = LocalContext.current as? Activity
+            var scale by remember { mutableFloatStateOf(UiPrefs.scale) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(UiPrefs.english, { if (!UiPrefs.english) { UiPrefs.setEnglish(ctx, true); activity?.recreate() } },
+                    { Text("English") }, enabled = !streaming)
+                FilterChip(!UiPrefs.english, { if (UiPrefs.english) { UiPrefs.setEnglish(ctx, false); activity?.recreate() } },
+                    { Text("Indonesia") }, enabled = !streaming)
+            }
+            fun apply(value: Float) { UiPrefs.setScale(ctx, value); activity?.recreate() }
+            Text(tr("Ukuran huruf & tampilan", "Font & display size") + ": ${(scale * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodyMedium)
+            Slider(scale, { scale = (it * 20).roundToInt() / 20f }, enabled = !streaming,
+                valueRange = UiPrefs.MIN_SCALE..UiPrefs.MAX_SCALE,
+                onValueChangeFinished = { if (scale != UiPrefs.scale) apply(scale) },
+                colors = SliderDefaults.colors(inactiveTrackColor = BarsilColors.Line))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ apply(UiPrefs.MIN_SCALE) }, enabled = !streaming) { Text(tr("Terkecil", "Smallest")) }
+                OutlinedButton({ apply(1f) }, enabled = !streaming) { Text(tr("Normal", "Normal")) }
+            }
+            if (streaming) Text(tr("Hentikan siaran untuk mengubahnya.", "Stop the stream to change these."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+
+        AccountCard()
+
+        DockPanel(tr("Mode tampilan", "Appearance")) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("auto" to tr("Otomatis", "Automatic"), "light" to tr("Terang", "Light"), "dark" to tr("Gelap", "Dark"))
+                    .forEach { (id, label) ->
+                        FilterChip(BarsilColors.mode == id, { BarsilColors.select(ctx, id) }, { Text(label) })
+                    }
+            }
+            Text(tr("Otomatis: mengikuti mode gelap atau terang di HP Anda.", "Automatic: follows your phone's dark or light mode."),
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+
         Button({ info = vm.save(s) ?: tr("Tersimpan.", "Saved.") }, Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text(tr("SIMPAN", "SAVE")) }
         info?.let { Text(it, color = if (it == tr("Tersimpan.", "Saved.")) BarsilColors.Ink else BarsilColors.Live) }
 
         UpdateCard(updater)
+    }
+    if (withKey) GoLiveBar(streaming,
+        onGoLive = {
+            val sel = LiveDestinations.list.value.filter { it.selected }
+            when {
+                sel.isEmpty() || sel.none { it.ready } -> android.widget.Toast.makeText(ctx,
+                    tr("Pilih minimal satu tujuan dan isi stream key-nya.", "Pick at least one destination and enter its stream key."), android.widget.Toast.LENGTH_LONG).show()
+                else -> scope.launch { LiveDestinations.syncPrimary(ctx); onGoLive() }
+            }
+        },
+        onStop = { StreamService.stop(ctx) },
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBarInset.current))
     }
 }
 
@@ -247,6 +275,8 @@ private fun Chips(opts: List<Int>, sel: Int, label: (Int) -> String, onPick: (In
 private class Tier(val kbps: Int, val id: String, val en: String)
 
 /** Tangga bitrate video dari terendah ke tertinggi. */
+private const val AUTO_BUDGET_KBPS = 8000f
+
 private val BITRATES = listOf(
     Tier(600, "Terendah", "Lowest"), Tier(1200, "Sangat rendah", "Very low"), Tier(1800, "Rendah", "Low"),
     Tier(2500, "Cukup", "Fair"), Tier(3500, "Sedang", "Medium"), Tier(4500, "Baik", "Good"),

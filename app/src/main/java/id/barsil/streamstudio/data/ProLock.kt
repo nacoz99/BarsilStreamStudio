@@ -46,6 +46,15 @@ object ProLock {
         return false
     }
 
+    const val FREE_DESTINATIONS = 1    // jumlah tujuan siaran sekaligus untuk pengguna gratis
+
+    fun canAddDestination(ctx: Context, current: Int): Boolean {
+        if (active() || current < FREE_DESTINATIONS) return true
+        say(ctx, "Pengguna gratis hanya bisa siaran ke $FREE_DESTINATIONS tujuan. Aktifkan Pro untuk siaran ke banyak platform sekaligus.",
+            "Free users can stream to $FREE_DESTINATIONS destination. Activate Pro to stream to many platforms at once.")
+        return false
+    }
+
     /** Jalankan [block] bila Pro aktif; selain itu tampilkan pesan. */
     inline fun ifPro(ctx: Context, block: () -> Unit) { if (active()) block() else toast(ctx) }
 }

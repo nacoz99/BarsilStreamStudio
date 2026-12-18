@@ -136,6 +136,14 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         }
     }
 
+    // "Go Live" dari tab Settings: pindah ke Studio, lalu menjalankan alur START yang sama (izin, rekam layar, dst.).
+    val busyNow = rememberUpdatedState(busy)
+    LaunchedEffect(Unit) {
+        LiveLauncher.request.collect { want ->
+            if (want) { LiveLauncher.request.value = false; if (!busyNow.value) startClicked() }
+        }
+    }
+
     val levelMic by AudioLevels.mic.collectAsState()
     val levelInt by AudioLevels.internal.collectAsState()
     val levelAlert by AudioLevels.alert.collectAsState()

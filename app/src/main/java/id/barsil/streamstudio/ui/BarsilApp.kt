@@ -93,7 +93,10 @@ fun BarsilApp() {
                     enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
                     composable("studio") { StudioScreen(onOpenSong = { nav.navigate("song") { launchSingleTop = true } }) }
-                    composable("settings") { SettingsScreen(updater) }
+                    composable("settings") { SettingsScreen(updater, onGoLive = {
+                        id.barsil.streamstudio.data.LiveLauncher.requestStart()
+                        nav.navigate("studio") { popUpTo("studio"); launchSingleTop = true }
+                    }) }
                     composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
                     composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
                     composable("audio") { AudioScreen() }

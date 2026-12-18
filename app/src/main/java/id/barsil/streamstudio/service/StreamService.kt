@@ -26,7 +26,12 @@ import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.input.sources.video.VideoSource
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.library.generic.GenericStream
+import id.barsil.streamstudio.service.BarsilStream
+import id.barsil.streamstudio.data.DestPhase
+import id.barsil.streamstudio.data.LiveDest
+import id.barsil.streamstudio.data.LiveDestinations
+import id.barsil.streamstudio.data.LiveStatus
+import id.barsil.streamstudio.data.ProLock
 import id.barsil.streamstudio.BuildConfig
 import id.barsil.streamstudio.data.*
 import kotlinx.coroutines.*
@@ -53,7 +58,9 @@ object StreamStateHolder {
 /** Foreground Service: menangkap layar/kamera + mikrofon, menempelkan overlay scene, lalu mengirim ke RTMP. */
 class StreamService : Service(), ConnectChecker {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var stream: GenericStream? = null
+    private var stream: BarsilStream? = null
+    /** Id tujuan utama (yang memakai klien bawaan); tujuan lain dikirim lewat startExtra. */
+    private var primaryDestId: String? = null
     private var projection: MediaProjection? = null
     private var cameraSource: Camera2Source? = null
     private var sceneJob: Job? = null
@@ -199,7 +206,7 @@ class StreamService : Service(), ConnectChecker {
             setAudioEffect(micEffect)
             micDev?.let { setPreferredDevice(it) }
         }
-        val st = GenericStream(applicationContext, this, NoVideoSource(), micSrc).apply {
+        val st = BarsilStream(applicationContext, this, NoVideoSource(), micSrc).apply {
             getGlInterface().setForceRender(true, s.fps)
         }
         stream = st
@@ -257,7 +264,21 @@ class StreamService : Service(), ConnectChecker {
             StreamStateHolder.update(StreamState(StreamStatus.LIVE, recStartMs, message = tr("Merekam$sizeInfo", "Recording$sizeInfo"), recordOnly = true))
         } else {
             StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
-            st.startStream(s.rtmpUrl.trimEnd('/') + "/" + s.streamKey)
+            val primaryUrl = s.rtmpUrl.trimEnd('/') + "/" + s.streamKey
+            val picked = LiveDestinations.load(applicationContext).filter { it.selected && it.ready }
+            primaryDestId = picked.firstOrNull { it.fullUrl == primaryUrl }?.id
+            LiveStatus.reset()
+            primaryDestId?.let { LiveStatus.set(it, DestPhase.CONNECTING) }
+            st.startStream(primaryUrl)
+            // Siaran ke banyak platform: satu encoder, hasilnya dikirim ke tiap server tujuan tambahan.
+            val extras = picked.filter { it.id != primaryDestId }
+            val allowed = if (ProLock.active()) extras else extras.take(maxOf(0, ProLock.FREE_DESTINATIONS - 1))
+            allowed.forEach { d ->
+                LiveStatus.set(d.id, DestPhase.CONNECTING)
+                st.startExtra(d.id, d.fullUrl, extraChecker(d))
+            }
+            if (allowed.size < extras.size) toastMain(tr("Tujuan tambahan hanya untuk Pro. Siaran berjalan ke tujuan utama.",
+                "Extra destinations are Pro only. Streaming to the main destination."))
         }
         CrashLog.mark(applicationContext, "berjalan")
         previewStream.value = st   // layar boleh menempelkan pratinjau
@@ -718,6 +739,7 @@ class StreamService : Service(), ConnectChecker {
     override fun onConnectionStarted(url: String) =
         StreamStateHolder.update(StreamState(StreamStatus.CONNECTING, message = tr("Menghubungkan…", "Connecting…")))
     override fun onConnectionSuccess() {
+        primaryDestId?.let { LiveStatus.set(it, DestPhase.LIVE); LiveDestinations.clearRejected(applicationContext, it) }
         StreamStateHolder.update(StreamState(StreamStatus.LIVE, System.currentTimeMillis(), message = tr("Terhubung$sizeInfo", "Connected$sizeInfo")))
         scope.launch { LiveSession.start(applicationContext, TikTokChatHub.viewers.value); startChat() }
         id.barsil.streamstudio.data.DonationRelay.liveStarted(applicationContext, "live")
@@ -728,12 +750,18 @@ class StreamService : Service(), ConnectChecker {
     }
     override fun onConnectionFailed(reason: String) {
         // reason tidak ditampilkan mentah karena bisa memuat URL beserta stream key.
+        val wasConnecting = StreamStateHolder.state.value.status == StreamStatus.CONNECTING
         val retrying = stream?.getStreamClient()?.reTry(5000, reason) ?: false
-        if (retrying) StreamStateHolder.update(StreamState(StreamStatus.RECONNECTING, message = tr("Terputus, mencoba menyambung ulang…", "Disconnected, reconnecting…")))
-        else scope.launch { shutdown(tr("Gagal terhubung. Periksa URL, stream key, dan koneksi internet.", "Connection failed. Check the URL, stream key, and internet connection.")) }
+        if (retrying) { primaryDestId?.let { LiveStatus.set(it, DestPhase.RECONNECTING) }
+            StreamStateHolder.update(StreamState(StreamStatus.RECONNECTING, message = tr("Terputus, mencoba menyambung ulang…", "Disconnected, reconnecting…"))) }
+        else {
+            // Gagal sebelum pernah tersambung: kemungkinan besar stream key ditolak. Ditandai supaya terlihat di daftar tujuan.
+            primaryDestId?.let { id -> LiveStatus.set(id, DestPhase.FAILED); if (wasConnecting) LiveDestinations.markRejected(applicationContext, id) }
+            scope.launch { shutdown(tr("Gagal terhubung. Periksa URL, stream key, dan koneksi internet.", "Connection failed. Check the URL, stream key, and internet connection.")) }
+        }
     }
     override fun onDisconnect() {}
-    override fun onAuthError() { scope.launch { shutdown(tr("Server menolak login. Periksa stream key.", "The server rejected the login. Check the stream key.")) } }
+    override fun onAuthError() { primaryDestId?.let { LiveStatus.set(it, DestPhase.FAILED); LiveDestinations.markRejected(applicationContext, it) }; scope.launch { shutdown(tr("Server menolak login. Periksa stream key.", "The server rejected the login. Check the stream key.")) } }
     override fun onAuthSuccess() {}
 
     /** Sambungkan chat TikTok yang aktif di layar Koneksi selama siaran berlangsung. */
@@ -770,8 +798,44 @@ class StreamService : Service(), ConnectChecker {
         RecordingStore.publish(applicationContext, f, System.currentTimeMillis() - recStartMs)
     }
 
+    /** Pemantau sambungan untuk satu tujuan tambahan. Kegagalan satu tujuan tidak menghentikan tujuan lain. */
+    private fun extraChecker(d: LiveDest) = object : ConnectChecker {
+        private var connectedOnce = false
+        override fun onConnectionStarted(url: String) { LiveStatus.set(d.id, DestPhase.CONNECTING) }
+        override fun onConnectionSuccess() {
+            connectedOnce = true
+            LiveStatus.set(d.id, DestPhase.LIVE); LiveDestinations.clearRejected(applicationContext, d.id)
+            stream?.requestKeyframe()   // tujuan baru tersambung perlu keyframe supaya gambarnya langsung muncul
+        }
+        override fun onConnectionFailed(reason: String) {
+            val c = stream?.extraClient(d.id)
+            if (c != null && c.shouldRetry(reason)) { LiveStatus.set(d.id, DestPhase.RECONNECTING); c.reConnect(5000) }
+            else {
+                LiveStatus.set(d.id, DestPhase.FAILED)
+                if (!connectedOnce) LiveDestinations.markRejected(applicationContext, d.id)
+                toastMain(tr("${LiveDestinations.platform(d.platform).name} gagal terhubung. Periksa stream key-nya.",
+                    "${LiveDestinations.platform(d.platform).name} could not connect. Check its stream key."))
+            }
+        }
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() {}
+        override fun onAuthError() {
+            LiveStatus.set(d.id, DestPhase.FAILED); LiveDestinations.markRejected(applicationContext, d.id)
+            toastMain(tr("${LiveDestinations.platform(d.platform).name} menolak login. Periksa stream key.",
+                "${LiveDestinations.platform(d.platform).name} rejected the login. Check the stream key."))
+        }
+        override fun onAuthSuccess() {}
+    }
+
+    private fun toastMain(text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun shutdown(error: String?) {
         CrashLog.clean(applicationContext)
+        LiveStatus.reset(); primaryDestId = null
         // Urutan sama dengan siaran: lepas pratinjau dulu, baru hentikan rekaman dan sumber video.
         // (Menghentikan sumber saat pratinjau masih menempel membuat thread GL memperbarui texture yang sudah ditutup.)
         floating?.close(); floating = null
@@ -827,7 +891,7 @@ class StreamService : Service(), ConnectChecker {
 
     companion object {
         /** Engine siaran yang sedang berjalan, dipakai layar untuk menampilkan pratinjau langsung. */
-        val previewStream = MutableStateFlow<GenericStream?>(null)
+        val previewStream = MutableStateFlow<BarsilStream?>(null)
         const val ACTION_STOP = "id.barsil.streamstudio.STOP"
         private const val EXTRA_CODE = "code"; private const val EXTRA_DATA = "data"; private const val CH = "stream"; private const val EXTRA_CAMERA = "camera"; private const val EXTRA_RECORD = "record"
         /** data = hasil izin rekam layar; null bila tidak diminta atau ditolak. camera = scene memakai kamera. */
