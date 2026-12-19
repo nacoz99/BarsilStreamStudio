@@ -144,9 +144,10 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         }
     }
 
-    val levelMic by AudioLevels.mic.collectAsState()
-    val levelInt by AudioLevels.internal.collectAsState()
-    val levelAlert by AudioLevels.alert.collectAsState()
+    // Objek State dipegang apa adanya; nilainya baru dibaca di dalam meter, supaya layar ini tidak digambar ulang tiap level berubah.
+    val levelMicS = AudioLevels.mic.collectAsState()
+    val levelIntS = AudioLevels.internal.collectAsState()
+    val levelAlertS = AudioLevels.alert.collectAsState()
 
     // Dua mode dipisah supaya pengguna tidak salah tekan.
     val modePrefs = remember { ctx.getSharedPreferences("studio_mode", android.content.Context.MODE_PRIVATE) }
@@ -154,10 +155,10 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
 
     // ---- meter sebelum live. Di mode tanpa stream key mic tidak disentuh, karena dipakai TikTok. ----
     val overlayOn by OverlayModeService.running.collectAsState()
-    val preLevel = rememberMicLevel(audio, !busy && withKey && !overlayOn && StudioPart.AUDIO !in layout.hidden)
+    val preLevelS = rememberMicLevel(audio, !busy && withKey && !overlayOn && StudioPart.AUDIO !in layout.hidden)
     val monitoring by AudioLevels.monitoring.collectAsState()
     // Meter Suara HP bergerak sendiri sebelum siaran, tanpa harus menekan PANTAU.
-    val ambient = rememberAmbientLevel(audio != null && !busy && !monitoring && StudioPart.AUDIO !in layout.hidden)
+    val ambientS = rememberAmbientLevel(audio != null && !busy && !monitoring && StudioPart.AUDIO !in layout.hidden)
     val monitorCapture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val d = r.data
         if (Build.VERSION.SDK_INT >= 29 && r.resultCode == Activity.RESULT_OK && d != null) MonitorService.start(ctx, r.resultCode, d)
@@ -233,12 +234,12 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                         val canPlayback = !busy || playback
                         DockPanel("Audio Mixer") {
                             MixerRow(Icons.Default.Mic, Color(0xFF3B82F6), "Mic", !a.micMuted, true,
-                                if (busy) levelMic else (preLevel * a.micVolume).coerceIn(0f, 1f)) {
+                                { if (busy) levelMicS.value else (preLevelS.value * a.micVolume).coerceIn(0f, 1f) }) {
                                 scope.launch { audioRepo.save(a.copy(micMuted = !it)) } }
                             MixerRow(Icons.Default.PhoneAndroid, Color(0xFF10B981), tr("Suara HP", "Phone audio"), a.internalOn, canPlayback,
-                                if (busy || monitoring) levelInt else (ambient * a.internalVolume).coerceIn(0f, 1f)) {
+                                { if (busy || monitoring) levelIntS.value else (ambientS.value * a.internalVolume).coerceIn(0f, 1f) }) {
                                 scope.launch { audioRepo.save(a.copy(internalOn = it)) } }
-                            MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), tr("Alert & Soundboard", "Alerts & Soundboard"), a.alertOn, canPlayback, levelAlert) {
+                            MixerRow(Icons.Default.NotificationsActive, Color(0xFFEF4444), tr("Alert & Soundboard", "Alerts & Soundboard"), a.alertOn, canPlayback, { levelAlertS.value }) {
                                 scope.launch { audioRepo.save(a.copy(alertOn = it)) } }
                             // Suara HP dan alert baru bisa dibaca setelah izin tangkap layar diberikan.
                             if (!busy && Build.VERSION.SDK_INT >= 29 &&
@@ -250,7 +251,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                                     Text(if (monitoring) tr("BERHENTI PANTAU", "STOP MONITORING")
                                         else tr("PANTAU SUARA HP & ALERT", "MONITOR PHONE & ALERT AUDIO"))
                                 }
-                            val blocked = rememberMusicBlocked(levelInt, levelAlert, a.internalOn && (monitoring || (busy && playback)))
+                            val blocked = rememberMusicBlocked({ levelIntS.value }, { levelAlertS.value }, a.internalOn && (monitoring || (busy && playback)))
                             if (blocked) Text(tr("Musik terdeteksi diputar, tetapi suaranya tidak terbaca. Sebagian aplikasi pemutar melarang suaranya direkam aplikasi lain, jadi tidak ikut tersiar. Coba pemutar lain atau file musik dari memori HP.", "Music is playing, but its sound cannot be read. Some player apps forbid other apps from recording their audio, so it will not be streamed. Try another player or a music file from the phone storage."),
                                 color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
                         }
@@ -283,7 +284,7 @@ private fun ChipRow(content: @Composable RowScope.() -> Unit) =
 
 /** Satu jalur mixer: ikon, nama, saklar, dan meter level seperti di OBS. */
 @Composable
-private fun MixerRow(icon: ImageVector, color: Color, title: String, on: Boolean, enabled: Boolean, level: Float, onChange: (Boolean) -> Unit) {
+private fun MixerRow(icon: ImageVector, color: Color, title: String, on: Boolean, enabled: Boolean, level: () -> Float, onChange: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(icon, color)
@@ -293,7 +294,7 @@ private fun MixerRow(icon: ImageVector, color: Color, title: String, on: Boolean
             }
             Switch(on, onChange, enabled = enabled)
         }
-        Meter(if (on) level else 0f)
+        Meter { if (on) level() else 0f }
     }
 }
 

@@ -57,9 +57,9 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
 
     val st by StreamStateHolder.state.collectAsStateWithLifecycle()
     val busy = st.status != StreamStatus.OFFLINE && st.status != StreamStatus.ERROR
-    val liveMic by AudioLevels.mic.collectAsStateWithLifecycle()
-    val liveInt by AudioLevels.internal.collectAsStateWithLifecycle()
-    val liveAlert by AudioLevels.alert.collectAsStateWithLifecycle()
+    val liveMicS = AudioLevels.mic.collectAsStateWithLifecycle()
+    val liveIntS = AudioLevels.internal.collectAsStateWithLifecycle()
+    val liveAlertS = AudioLevels.alert.collectAsStateWithLifecycle()
     val playback by AudioLevels.playback.collectAsStateWithLifecycle()
     val monitoring by AudioLevels.monitoring.collectAsStateWithLifecycle()
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -72,11 +72,11 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
     var testing by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf("") }
     // Meter dibuka ulang bila perangkat/mode berubah; dijeda saat tes suara agar mic tidak dipakai dua kali.
-    val monitorLevel = rememberMicLevel(s, hasMic && !busy && !testing)
-    val ambient = rememberAmbientLevel(hasMic && !busy && !monitoring)
-    val blocked = rememberMusicBlocked(liveInt, liveAlert, s.internalOn && (monitoring || (busy && playback)))
+    val monitorLevelS = rememberMicLevel(s, hasMic && !busy && !testing)
+    val ambientS = rememberAmbientLevel(hasMic && !busy && !monitoring)
+    val blocked = rememberMusicBlocked({ liveIntS.value }, { liveAlertS.value }, s.internalOn && (monitoring || (busy && playback)))
     // Saat siaran level sudah memuat volume/mute; saat monitor, tampilkan perkiraan dengan pengaturan saat ini.
-    val micShown = if (busy) liveMic else if (s.micMuted) 0f else (monitorLevel * s.micVolume).coerceIn(0f, 1f)
+    val micShown: () -> Float = { if (busy) liveMicS.value else if (s.micMuted) 0f else (monitorLevelS.value * s.micVolume).coerceIn(0f, 1f) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarInset.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Audio Mixer", tr("Atur volume tiap jalur suara", "Adjust the volume of each audio track"))
@@ -94,13 +94,13 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
                 ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
         }, Modifier.fillMaxWidth()) { Text(if (monitoring) tr("BERHENTI PANTAU", "STOP MONITORING") else tr("PANTAU SUARA HP & ALERT", "MONITOR PHONE & ALERT AUDIO")) }
 
-        Channel(tr("Suara HP", "Phone audio"), tr("Game, musik, dan aplikasi lain", "Games, music, and other apps"), if (busy || monitoring) liveInt else (ambient * s.internalVolume).coerceIn(0f, 1f), s.internalVolume, s.internalOn,
+        Channel(tr("Suara HP", "Phone audio"), tr("Game, musik, dan aplikasi lain", "Games, music, and other apps"), { if (busy || monitoring) liveIntS.value else (ambientS.value * s.internalVolume).coerceIn(0f, 1f) }, s.internalVolume, s.internalOn,
             onVolume = { s = s.copy(internalVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(internalOn = it)) })
         if (blocked) Text(tr("Musik terdeteksi diputar, tetapi suaranya tidak terbaca. Sebagian aplikasi pemutar melarang suaranya direkam aplikasi lain, jadi tidak ikut tersiar. Coba pemutar lain atau file musik dari memori HP.", "Music is playing, but its sound cannot be read. Some player apps forbid other apps from recording their audio, so it will not be streamed. Try another player or a music file from the phone storage."),
             color = BarsilColors.Live, style = MaterialTheme.typography.bodySmall)
 
-        Channel(tr("Alert & widget", "Alerts & widgets"), tr("Donasi dan mediashare", "Donations and mediashare"), if (busy || monitoring) liveAlert else 0f, s.alertVolume, s.alertOn,
+        Channel(tr("Alert & widget", "Alerts & widgets"), tr("Donasi dan mediashare", "Donations and mediashare"), { if (busy || monitoring) liveAlertS.value else 0f }, s.alertVolume, s.alertOn,
             onVolume = { s = s.copy(alertVolume = it) }, onVolumeDone = { vm.save(s) },
             onToggle = { commit(s.copy(alertOn = it)) })
 
@@ -126,7 +126,7 @@ fun AudioScreen(vm: AudioViewModel = viewModel()) {
 }
 
 @Composable
-private fun Channel(name: String, hint: String, level: Float, volume: Float, on: Boolean,
+private fun Channel(name: String, hint: String, level: () -> Float, volume: Float, on: Boolean,
                     onVolume: (Float) -> Unit, onVolumeDone: () -> Unit, onToggle: (Boolean) -> Unit) =
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BarsilColors.Panel).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -137,7 +137,7 @@ private fun Channel(name: String, hint: String, level: Float, volume: Float, on:
             }
             Switch(on, onToggle)
         }
-        Meter(if (on) level else 0f)
+        Meter { if (on) level() else 0f }
         Text("${(volume * 100).toInt()}%  ·  " + if (volume <= 0f) "-∞ dB" else "%+.1f dB".format(20 * log10(volume)),
             color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
         Slider(volume, onVolume, valueRange = 0f..2f, onValueChangeFinished = onVolumeDone)
@@ -145,18 +145,20 @@ private fun Channel(name: String, hint: String, level: Float, volume: Float, on:
 
 /** Meter ala OBS dalam skala dB (-60..0): hijau, kuning mulai -20 dB, merah mulai -9 dB. */
 @Composable
-internal fun Meter(level: Float) {
-    val target = if (level <= 0.001f) 0f else ((20 * log10(level) + 60) / 60).coerceIn(0f, 1f)
+internal fun Meter(level: () -> Float) {
+    // Level dibaca di sini (bukan oleh layar pemanggil), jadi perubahan level hanya menggambar ulang batang meter ini.
+    fun toTarget(l: Float) = if (l <= 0.001f) 0f else ((20 * log10(l) + 60) / 60).coerceIn(0f, 1f)
+    val read by rememberUpdatedState(level)
     // Gerak meter dihaluskan per frame: naik cepat, turun pelan. Sumber level suara HP sering bolong
     // sesaat (terbaca nol), dan tanpa ini meternya tampak patah-patah.
-    val latest by rememberUpdatedState(target)
     var v by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var last = 0L
         while (true) {
             // Hening dan batang sudah di nol: berhenti meminta frame sampai ada suara lagi.
-            if (v <= 0f && latest <= 0f) { last = 0L; snapshotFlow { latest }.first { it > 0f } }
+            if (v <= 0f && toTarget(read()) <= 0f) { last = 0L; snapshotFlow { toTarget(read()) }.first { it > 0f } }
             withFrameNanos { now ->
+                val latest = toTarget(read())
                 val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
                 last = now
                 v = if (latest > v) v + (latest - v) * (dt / 0.04f).coerceAtMost(1f)

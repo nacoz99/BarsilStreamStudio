@@ -23,9 +23,15 @@ private class MicMonitor(private val ctx: Context, private val s: AudioSettings,
         Thread {
             val buf = ShortArray(1024)
             runCatching { h.record.startRecording() }
+            var peak = 0; var lastPub = 0L
             while (running) {
                 val n = h.record.read(buf, 0, buf.size)
-                if (n > 0) { var p = 0; for (i in 0 until n) { val v = abs(buf[i].toInt()); if (v > p) p = v }; onLevel(p / 32768f) }
+                if (n > 0) {
+                    for (i in 0 until n) { val v = abs(buf[i].toInt()); if (v > peak) peak = v }
+                    // Cukup sekitar 15 kali per detik: meter sudah menghaluskan sendiri, dan tiap pembaruan menggambar ulang.
+                    val t = android.os.SystemClock.uptimeMillis()
+                    if (t - lastPub >= 66) { onLevel(peak / 32768f); peak = 0; lastPub = t }
+                }
                 else if (n < 0) break
             }
             runCatching { h.record.stop() }; h.release()
@@ -39,19 +45,20 @@ private class MicMonitor(private val ctx: Context, private val s: AudioSettings,
  * begitu pindah aplikasi (misalnya ke TikTok), mic langsung dilepas.
  */
 @Composable
-internal fun rememberMicLevel(s: AudioSettings?, active: Boolean): Float {
+internal fun rememberMicLevel(s: AudioSettings?, active: Boolean): State<Float> {
     val ctx = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
-    var level by remember { mutableFloatStateOf(0f) }
+    // State dikembalikan apa adanya (bukan nilainya) supaya layar pemanggil tidak digambar ulang tiap level berubah.
+    val level = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(owner, active, s?.micDevice, s?.micMode, s?.echoCancel, s?.noiseSuppress) {
-        level = 0f
+        level.floatValue = 0f
         if (!active || s == null) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
                 return@repeatOnLifecycle
-            val monitor = MicMonitor(ctx, s) { level = it }
+            val monitor = MicMonitor(ctx, s) { level.floatValue = it }
             monitor.start()
-            try { awaitCancellation() } finally { monitor.stop(); level = 0f }
+            try { awaitCancellation() } finally { monitor.stop(); level.floatValue = 0f }
         }
     }
     return level

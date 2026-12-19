@@ -48,6 +48,13 @@ class WebWidget(
     private val sound: Boolean = true,
     private val tracked: Boolean = true                   // false untuk pratinjau: tidak ditulis ke status siaran
 ) {
+    /**
+     * true = tidak digambar ke bitmap (halamannya tetap berjalan, jadi suara alert tidak terputus).
+     * Dipakai pratinjau saat tidak ada layar pratinjau yang terlihat: menggambar WebView memakai thread utama.
+     */
+    @Volatile var paused = false
+    // Pratinjau cukup sekitar 11 gambar per detik; siaran tetap sekitar 25.
+    private val frameGap = if (tracked) 40L else 90L
     private var page = tr("memuat halaman…", "loading page…")
     private var changes = 0
     private var virtualScreen = true
@@ -102,12 +109,13 @@ class WebWidget(
         scope.launch {
             var idle = 0
             while (isActive) {
+                if (paused) { idle = 25; delay(400); continue }
                 val before = changes
                 val start = android.os.SystemClock.uptimeMillis()
                 capture()
                 val cost = android.os.SystemClock.uptimeMillis() - start
                 idle = if (changes != before) 0 else idle + 1
-                delay(if (idle < 25) maxOf(40L - cost, cost, 8L) else maxOf(150L, cost))
+                delay(if (idle < 25) maxOf(frameGap - cost, cost, 8L) else maxOf(150L, cost))
             }
         }
     }

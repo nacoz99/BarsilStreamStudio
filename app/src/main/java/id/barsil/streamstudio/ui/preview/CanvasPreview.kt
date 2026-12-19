@@ -1,5 +1,6 @@
 package id.barsil.streamstudio.ui.preview
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.Icons
@@ -96,6 +97,15 @@ fun CanvasPreview(
     // false = sedang mengatur scene yang tidak tayang, jadi jangan tampilkan hasil siaran.
     showLive: Boolean = true
 ) {
+
+    // Selama pratinjau terlihat dan aplikasi di depan, widget web boleh digambar; selain itu dijeda.
+    val previewOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(previewOwner) {
+        previewOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            PreviewWidgets.attach()
+            try { kotlinx.coroutines.awaitCancellation() } finally { PreviewWidgets.detach() }
+        }
+    }
     val ctx = LocalContext.current
     var guide by remember { mutableStateOf(false to false) }   // garis tengah: (tegak, mendatar)
     // Sakelar pratinjau: kalau mati, kamera dan gambar tidak diproses di layar, live maupun tidak.

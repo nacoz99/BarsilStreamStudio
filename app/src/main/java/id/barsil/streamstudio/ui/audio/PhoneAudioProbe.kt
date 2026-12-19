@@ -23,12 +23,13 @@ import kotlin.math.pow
  * Yang terbaca ialah seluruh keluaran HP (termasuk bunyi dari aplikasi ini). Bila HP tidak mengizinkan, hasilnya 0.
  */
 @Composable
-internal fun rememberAmbientLevel(active: Boolean): Float {
+internal fun rememberAmbientLevel(active: Boolean): State<Float> {
     val ctx = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
-    var level by remember { mutableFloatStateOf(0f) }
+    // State dikembalikan apa adanya (bukan nilainya) supaya layar pemanggil tidak digambar ulang tiap level berubah.
+    val level = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(owner, active) {
-        level = 0f
+        level.floatValue = 0f
         if (!active) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -53,7 +54,7 @@ internal fun rememberAmbientLevel(active: Boolean): Float {
                         var peak = 0
                         if (vis.getWaveForm(wave) == Visualizer.SUCCESS)
                             for (x in wave) peak = maxOf(peak, abs((x.toInt() and 0xff) - 128))
-                        level = if (peak > 1) peak / 128f
+                        level.floatValue = if (peak > 1) peak / 128f
                         else if (vis.getMeasurementPeakRms(m) == Visualizer.SUCCESS && m.mPeak > -9000)
                             minOf(10f.pow(m.mPeak / 2000f), 1f / 128f)
                         else 0f
@@ -61,7 +62,7 @@ internal fun rememberAmbientLevel(active: Boolean): Float {
                     }
                 }
             } finally {
-                level = 0f
+                level.floatValue = 0f
                 runCatching { vis.setEnabled(false) }
                 runCatching { vis.release() }
             }
@@ -75,7 +76,7 @@ internal fun rememberAmbientLevel(active: Boolean): Float {
  * Itu tanda aplikasi pemutar melarang suaranya direkam aplikasi lain, bukan meter yang rusak.
  */
 @Composable
-internal fun rememberMusicBlocked(level: Float, ownLevel: Float, active: Boolean): Boolean {
+internal fun rememberMusicBlocked(level: () -> Float, ownLevel: () -> Float, active: Boolean): Boolean {
     val ctx = LocalContext.current.applicationContext
     val latest by rememberUpdatedState(level)
     val own by rememberUpdatedState(ownLevel)   // bunyi aplikasi ini sendiri (alert, media share) tidak dihitung
@@ -87,7 +88,7 @@ internal fun rememberMusicBlocked(level: Float, ownLevel: Float, active: Boolean
         var quiet = 0
         while (true) {
             delay(500)
-            quiet = if (am.isMusicActive && latest < 0.002f && own < 0.002f) quiet + 1 else 0
+            quiet = if (am.isMusicActive && latest() < 0.002f && own() < 0.002f) quiet + 1 else 0
             blocked = quiet >= 6
         }
     }
