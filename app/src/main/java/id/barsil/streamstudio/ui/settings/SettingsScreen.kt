@@ -55,9 +55,9 @@ fun SettingsScreen(updater: UpdateViewModel, onGoLive: () -> Unit = {}, vm: Sett
         s = s.copy(portrait = loaded.portrait, canvasWidth = loaded.canvasWidth, canvasHeight = loaded.canvasHeight,
             rtmpUrl = loaded.rtmpUrl, streamKey = loaded.streamKey)
     }
-    LaunchedEffect(loaded.rtmpUrl, loaded.streamKey) { LiveDestinations.load(ctx, loaded.rtmpUrl, loaded.streamKey) }
     var info by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current.applicationContext
+    LaunchedEffect(loaded.rtmpUrl, loaded.streamKey) { LiveDestinations.load(ctx, loaded.rtmpUrl, loaded.streamKey) }
     val scope = rememberCoroutineScope()
     val streamState by StreamStateHolder.state.collectAsState()
     val streaming = streamState.status != StreamStatus.OFFLINE && streamState.status != StreamStatus.ERROR

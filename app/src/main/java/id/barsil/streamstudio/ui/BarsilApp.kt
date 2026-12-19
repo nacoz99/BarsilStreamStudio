@@ -1,6 +1,7 @@
 package id.barsil.streamstudio.ui
 
 import id.barsil.streamstudio.data.tr
+import id.barsil.streamstudio.data.LiveLauncher
 import id.barsil.streamstudio.ui.preview.PreviewWidgetHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -94,7 +95,7 @@ fun BarsilApp() {
                     popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
                     composable("studio") { StudioScreen(onOpenSong = { nav.navigate("song") { launchSingleTop = true } }) }
                     composable("settings") { SettingsScreen(updater, onGoLive = {
-                        id.barsil.streamstudio.data.LiveLauncher.requestStart()
+                        LiveLauncher.requestStart()
                         nav.navigate("studio") { popUpTo("studio"); launchSingleTop = true }
                     }) }
                     composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
