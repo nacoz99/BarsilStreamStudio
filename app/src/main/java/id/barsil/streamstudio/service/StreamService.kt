@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.media.projection.MediaProjection
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.net.Uri
@@ -63,6 +65,9 @@ class StreamService : Service(), ConnectChecker {
     private var primaryDestId: String? = null
     private var projection: MediaProjection? = null
     private var cameraSource: Camera2Source? = null
+    private var ultraWideCameraId: String? = null
+    private var mainBackCameraId: String? = null
+    private var ultraWideActive = false
     private var sceneJob: Job? = null
     private var videoBps = 0
     private var boostJob: Job? = null
@@ -177,6 +182,7 @@ class StreamService : Service(), ConnectChecker {
         val cam: Camera2Source? = if (!hasPhoneCam) null else Camera2Source(applicationContext).also {
             if (main?.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
             cameraSource = it
+            detectUltraWideCamera(it)
         }
         // Ukuran custom adalah ukuran output akhir; encoder menerima ukuran sebelum rotasi.
         if (s.canvasWidth > 0 && s.canvasHeight > 0) {
@@ -287,7 +293,7 @@ class StreamService : Service(), ConnectChecker {
             floating?.close()
             floating = FloatingPanel(this, canSwitchCamera = mainKind == 2,
                 preview = FullPreview(this, st, outW, outH, widgetsOnly = mainKind == 1),
-                onSwitchCamera = { cameraSource?.switchCamera() }, onTogglePause = { togglePause() }).also { it.show() }
+                onSwitchCamera = { cycleCameraLens() }, onTogglePause = { togglePause() }).also { it.show() }
         }
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
@@ -397,6 +403,49 @@ class StreamService : Service(), ConnectChecker {
         return bmp
     }
 
+    /** Cari kamera belakang terpisah dengan focal length lebih pendek (lensa ultra-wide sungguhan). */
+    private fun detectUltraWideCamera(cam: Camera2Source) {
+        ultraWideCameraId = null
+        mainBackCameraId = null
+        ultraWideActive = false
+        runCatching {
+            val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val back = manager.cameraIdList.mapNotNull { id ->
+                val c = manager.getCameraCharacteristics(id)
+                if (c.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) null
+                else id to (c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull())
+            }.filter { it.second != null }
+            val current = cam.getCurrentCameraId()
+            val main = back.firstOrNull { it.first == current } ?: back.maxByOrNull { it.second ?: 0f }
+            val wide = back.filter { it.first != main?.first }.minByOrNull { it.second ?: Float.MAX_VALUE }
+            if (main != null && wide != null && (wide.second ?: 0f) < (main.second ?: 0f) * 0.80f) {
+                mainBackCameraId = main.first
+                ultraWideCameraId = wide.first
+            }
+        }
+    }
+
+    /** Tombol kamera melingkar: belakang utama -> ultra-wide -> depan -> belakang utama. */
+    private fun cycleCameraLens() {
+        val cam = cameraSource ?: return
+        if (cam.getCameraFacing() == CameraHelper.Facing.FRONT) {
+            cam.switchCamera()
+            ultraWideActive = false
+            return
+        }
+        val wide = ultraWideCameraId
+        if (wide != null && !ultraWideActive) {
+            runCatching { cam.openCameraId(wide); ultraWideActive = true }
+        } else if (ultraWideActive) {
+            val main = mainBackCameraId
+            if (main != null) runCatching { cam.openCameraId(main) }
+            else cam.switchCamera()
+            ultraWideActive = false
+        } else {
+            cam.switchCamera()
+        }
+    }
+
     /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */
     private fun pickCameraSize(cam: Camera2Source, targetH: Int): Pair<Int, Int>? {
         val all = runCatching { cam.getCameraResolutions(cam.getCameraFacing()) }.getOrNull().orEmpty()
@@ -423,7 +472,7 @@ class StreamService : Service(), ConnectChecker {
         if (main != null && main.type != SourceType.SCREEN) {
             val wantFront = main.type == SourceType.CAMERA_FRONT
             cameraSource?.let {
-                if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); cameraWait = 500L }
+                if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); ultraWideActive = false; cameraWait = 500L }
             }
         }
         val changes = overlayFilters.size
