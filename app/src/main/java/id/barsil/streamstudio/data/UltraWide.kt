@@ -14,7 +14,10 @@ import kotlin.math.atan
  * tidak didaftarkan (sebagian HP menyembunyikan lensanya tetapi masih mau membukanya).
  */
 object UltraWide {
-    /** [cameraId] terisi = kamera terpisah; kosong = pakai zoom [minZoom] (kurang dari 1) pada [mainId]. */
+    /**
+     * [cameraId] terisi = buka kamera itu; kosong = pakai kamera utama [mainId]. Bila [minZoom] kurang dari 1,
+     * zoom diturunkan ke nilai itu setelah kamera terbuka (kamera gabungan: zoom 0,6x = lensa ultra lebar).
+     */
     data class Info(val cameraId: String?, val mainId: String, val minZoom: Float)
 
     private var done = false
@@ -61,6 +64,15 @@ object UltraWide {
         if (Build.VERSION.SDK_INT >= 30) {
             val range = main.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
             if (range != null && range.lower < 0.9f) return Info(null, mainId, range.lower)
+        }
+        // Kamera gabungan (logis) yang tersembunyi tetapi punya zoom di bawah 1x: dibuka lalu di-zoom ke batas
+        // bawahnya, itulah lensa ultra lebar. Cara ini yang paling mungkin berhasil di HP yang menyembunyikan lensanya.
+        if (Build.VERSION.SDK_INT >= 30) {
+            for ((id, c) in all) {
+                if (id in failed || id == mainId || !isBack(c)) continue
+                val range = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) ?: continue
+                if (range.lower < 0.9f) return Info(id, mainId, range.lower)
+            }
         }
         val mainFov = fov(main) ?: return null
         var best: String? = null

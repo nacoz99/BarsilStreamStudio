@@ -436,10 +436,23 @@ class StreamService : Service(), ConnectChecker {
         }
     }
 
+    /** Zoom lensa ultra lebar diterapkan bertahap karena sesi kamera baru siap beberapa saat setelah dibuka. */
+    private fun applyLensZoom(cam: Camera2Source, wide: Boolean) {
+        val info = UltraWide.detect(applicationContext) ?: return
+        val z = if (wide && info.minZoom < 0.99f) info.minZoom else 1f
+        lensJob?.cancel()
+        lensJob = scope.launch {
+            for (wait in longArrayOf(500, 900, 1500)) {
+                delay(wait)
+                runCatching { if (kotlin.math.abs(cam.getZoom() - z) > 0.01f) cam.setZoom(z) }
+            }
+        }
+    }
+
     /** Buka satu kamera berdasarkan id. Bila gagal terbuka, kembali ke kamera utama dan lensa itu dicatat gagal. */
     private fun openLens(cam: Camera2Source, id: String): Boolean {
         runCatching { cam.openCameraId(id) }
-        if (cam.isRunning()) return true
+        if (cam.isRunning()) { applyLensZoom(cam, true); return true }
         UltraWide.markFailed(applicationContext, id)
         val main = mainBackCameraId
         if (main != null) runCatching { cam.openCameraId(main) }
@@ -465,6 +478,7 @@ class StreamService : Service(), ConnectChecker {
             if (wide != null) {
                 val main = mainBackCameraId
                 if (main != null) runCatching { cam.openCameraId(main) } else cam.switchCamera()
+                applyLensZoom(cam, false)
             } else runCatching { cam.setZoom(1f) }
             ultraWideActive = false
         } else {
@@ -773,6 +787,8 @@ class StreamService : Service(), ConnectChecker {
                             if (src.ultraWide) ultraWideActive = openLens(cam, id) else cam.openCameraId(target)
                             if (!src.ultraWide) ultraWideActive = false
                         }
+                        val z = if (src.ultraWide && id == info.cameraId && info.minZoom < 0.99f) info.minZoom else 1f
+                        if (kotlin.math.abs(cam.getZoom() - z) > 0.01f) cam.setZoom(z)
                     } else if (info.cameraId == null) {
                         val target = if (src.ultraWide) info.minZoom else 1f
                         if (kotlin.math.abs(cam.getZoom() - target) > 0.01f) cam.setZoom(target)
