@@ -692,6 +692,7 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                 if (src.type == SourceType.CAMERA_BACK) {
                     val ctx = LocalContext.current
                     val wide = remember { UltraWide.detect(ctx) }
+                    var showReport by remember { mutableStateOf(false) }
                     if (wide != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(tr("Lensa ultra lebar", "Ultra-wide lens"), style = MaterialTheme.typography.bodySmall)
@@ -699,28 +700,26 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                                 "A wider view. Edges may look slightly curved."), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
                         }
                         Switch(o.ultraWide, { o = o.copy(ultraWide = it); onCommit(o) })
-                    } else {
-                        var showReport by remember { mutableStateOf(false) }
-                        Text(tr("HP ini tidak membuka lensa ultra lebar untuk aplikasi pihak ketiga.",
-                            "This phone does not expose its ultra-wide lens to third-party apps."),
-                            color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
-                        TextButton({ showReport = true }) { Text(tr("LIHAT DAFTAR KAMERA HP", "VIEW PHONE CAMERA LIST")) }
-                        if (showReport) {
-                            val text = remember { UltraWide.report(ctx) }
-                            AlertDialog(onDismissRequest = { showReport = false },
-                                title = { Text(tr("Daftar kamera HP", "Phone camera list")) },
-                                text = { androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 380.dp)) {
-                                    androidx.compose.foundation.text.selection.SelectionContainer {
-                                        Text(text, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
-                                    }
-                                } },
-                                confirmButton = { TextButton({
-                                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                        .setPrimaryClip(android.content.ClipData.newPlainText("kamera", text))
-                                    android.widget.Toast.makeText(ctx, tr("Disalin", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
-                                }) { Text(tr("SALIN", "COPY")) } },
-                                dismissButton = { TextButton({ showReport = false }) { Text(tr("TUTUP", "CLOSE")) } })
-                        }
+                    } else Text(tr("HP ini tidak membuka lensa ultra lebar untuk aplikasi pihak ketiga.",
+                        "This phone does not expose its ultra-wide lens to third-party apps."),
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                    // Selalu ada, supaya hasil deteksi bisa diperiksa dan dikirim ke pengembang.
+                    TextButton({ showReport = true }) { Text(tr("LIHAT DAFTAR KAMERA HP", "VIEW PHONE CAMERA LIST")) }
+                    if (showReport) {
+                        val text = remember { UltraWide.report(ctx) }
+                        AlertDialog(onDismissRequest = { showReport = false },
+                            title = { Text(tr("Daftar kamera HP", "Phone camera list")) },
+                            text = { androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 380.dp)) {
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(text, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
+                                }
+                            } },
+                            confirmButton = { TextButton({
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("kamera", text))
+                                android.widget.Toast.makeText(ctx, tr("Disalin", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+                            }) { Text(tr("SALIN", "COPY")) } },
+                            dismissButton = { TextButton({ showReport = false }) { Text(tr("TUTUP", "CLOSE")) } })
                     }
                 }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
