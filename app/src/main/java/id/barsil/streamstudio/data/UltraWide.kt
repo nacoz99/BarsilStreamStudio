@@ -3,13 +3,15 @@ package id.barsil.streamstudio.data
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
 import android.os.Build
 import kotlin.math.atan
 
 /**
  * Lensa ultra lebar kamera belakang. Ada dua cara HP menyediakannya untuk aplikasi pihak ketiga:
- * lewat zoom di bawah 1x pada kamera belakang utama (HP baru), atau sebagai kamera terpisah di daftar kamera.
- * HP yang menyembunyikan lensa itu dari aplikasi pihak ketiga tidak bisa dipakai: hasilnya null.
+ * lewat zoom di bawah 1x pada kamera belakang utama (HP baru), atau sebagai kamera terpisah.
+ * Kamera terpisah dicari di daftar resmi, di kamera fisik milik kamera gabungan, dan di id 0-9 yang
+ * tidak didaftarkan (sebagian HP menyembunyikan lensanya tetapi masih mau membukanya).
  */
 object UltraWide {
     /** [cameraId] terisi = kamera terpisah; kosong = pakai zoom [minZoom] (kurang dari 1) pada [mainId]. */
@@ -23,6 +25,15 @@ object UltraWide {
         return cached
     }
 
+    private fun failedPrefs(ctx: Context) = ctx.getSharedPreferences("ultrawide", Context.MODE_PRIVATE)
+
+    /** Lensa yang ternyata tidak bisa dibuka dicatat, supaya tidak dicoba lagi. */
+    fun markFailed(ctx: Context, id: String) {
+        val p = failedPrefs(ctx)
+        p.edit().putStringSet("failed", (p.getStringSet("failed", emptySet()).orEmpty() + id)).apply()
+        done = false
+    }
+
     /** Sudut pandang mendatar (derajat) dari panjang fokus terpendek dan ukuran sensor. */
     private fun fov(c: CameraCharacteristics): Double? {
         val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: return null
@@ -30,13 +41,23 @@ object UltraWide {
         return Math.toDegrees(2.0 * atan(size.width / (2.0 * focal)))
     }
 
+    private fun candidates(cm: CameraManager): Map<String, CameraCharacteristics> {
+        val out = LinkedHashMap<String, CameraCharacteristics>()
+        fun add(id: String) { if (id !in out) runCatching { out[id] = cm.getCameraCharacteristics(id) } }
+        cm.cameraIdList.forEach(::add)
+        if (Build.VERSION.SDK_INT >= 28) cm.cameraIdList.forEach { id -> out[id]?.physicalCameraIds?.forEach(::add) }
+        for (i in 0..9) add(i.toString())   // id yang tidak didaftarkan tetapi mungkin masih terbaca
+        return out
+    }
+
+    private fun isBack(c: CameraCharacteristics) = c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+
     private fun find(ctx: Context): Info? {
         val cm = ctx.getSystemService(CameraManager::class.java)
-        val backs = cm.cameraIdList.filter {
-            cm.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        }
-        val mainId = backs.firstOrNull() ?: return null
-        val main = cm.getCameraCharacteristics(mainId)
+        val failed = failedPrefs(ctx).getStringSet("failed", emptySet()).orEmpty()
+        val all = candidates(cm)
+        val mainId = cm.cameraIdList.firstOrNull { all[it]?.let(::isBack) == true } ?: return null
+        val main = all.getValue(mainId)
         if (Build.VERSION.SDK_INT >= 30) {
             val range = main.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
             if (range != null && range.lower < 0.9f) return Info(null, mainId, range.lower)
@@ -44,10 +65,43 @@ object UltraWide {
         val mainFov = fov(main) ?: return null
         var best: String? = null
         var bestFov = mainFov
-        for (id in backs) {
-            val f = fov(cm.getCameraCharacteristics(id)) ?: continue
+        for ((id, c) in all) {
+            if (id in failed || !isBack(c)) continue
+            val f = fov(c) ?: continue
             if (f > bestFov) { best = id; bestFov = f }
         }
         return if (best != null && bestFov >= mainFov + 25 && bestFov >= 90) Info(best, mainId, 1f) else null
+    }
+
+    /** Laporan semua kamera yang terbaca, untuk dikirim ke pengembang bila lensa ultra lebar tidak ditemukan. */
+    fun report(ctx: Context): String = buildString {
+        runCatching {
+            val cm = ctx.getSystemService(CameraManager::class.java)
+            appendLine("Android ${Build.VERSION.SDK_INT} · ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Daftar resmi: " + cm.cameraIdList.joinToString())
+            for ((id, c) in candidates(cm)) {
+                val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
+                    CameraCharacteristics.LENS_FACING_BACK -> "belakang"
+                    CameraCharacteristics.LENS_FACING_FRONT -> "depan"
+                    else -> "lain"
+                }
+                val listed = if (id in cm.cameraIdList) "resmi" else "tersembunyi"
+                val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.joinToString { "%.2f".format(it) } ?: "?"
+                val width = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width?.let { "%.2f".format(it) } ?: "?"
+                val angle = fov(c)?.let { "%.0f".format(it) + "°" } ?: "?"
+                val zoom = if (Build.VERSION.SDK_INT >= 30) c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let { "${it.lower}-${it.upper}" } ?: "?" else "-"
+                val multi = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                    ?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
+                val physical = if (Build.VERSION.SDK_INT >= 28) c.physicalCameraIds.joinToString() else ""
+                appendLine("• id $id ($listed, $facing): fokus $focal mm, sensor $width mm, sudut $angle, zoom $zoom" +
+                    (if (multi) ", gabungan[$physical]" else ""))
+            }
+            val d = detect(ctx)
+            appendLine("Hasil deteksi: " + when {
+                d == null -> "lensa ultra lebar tidak ditemukan"
+                d.cameraId != null -> "kamera terpisah id ${d.cameraId}"
+                else -> "zoom ${d.minZoom}x pada id ${d.mainId}"
+            })
+        }.onFailure { appendLine("Gagal membaca kamera: ${it.message}") }
     }
 }

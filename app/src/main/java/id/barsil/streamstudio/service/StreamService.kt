@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.media.projection.MediaProjection
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.net.Uri
@@ -64,6 +66,11 @@ class StreamService : Service(), ConnectChecker {
     private var projection: MediaProjection? = null
     private var cameraSource: Camera2Source? = null
     private var lensJob: Job? = null
+    private var ultraWideCameraId: String? = null
+    private var mainBackCameraId: String? = null
+    private var ultraWideActive = false
+    /** Nilai saklar lensa ultra lebar yang terakhir diterapkan, supaya ganti lensa manual lewat tombol tidak dibatalkan. */
+    private var lensApplied: Boolean? = null
     private var sceneJob: Job? = null
     private var videoBps = 0
     private var boostJob: Job? = null
@@ -178,6 +185,7 @@ class StreamService : Service(), ConnectChecker {
         val cam: Camera2Source? = if (!hasPhoneCam) null else Camera2Source(applicationContext).also {
             if (main?.type == SourceType.CAMERA_FRONT) it.switchCamera()   // default kamera belakang
             cameraSource = it
+            detectUltraWideCamera(it)
         }
         // Ukuran custom adalah ukuran output akhir; encoder menerima ukuran sebelum rotasi.
         if (s.canvasWidth > 0 && s.canvasHeight > 0) {
@@ -288,7 +296,7 @@ class StreamService : Service(), ConnectChecker {
             floating?.close()
             floating = FloatingPanel(this, canSwitchCamera = mainKind == 2,
                 preview = FullPreview(this, st, outW, outH, widgetsOnly = mainKind == 1),
-                onSwitchCamera = { cameraSource?.switchCamera() }, onTogglePause = { togglePause() }).also { it.show() }
+                onSwitchCamera = { cycleCameraLens() }, onTogglePause = { togglePause() }).also { it.show() }
         }
 
         // Volume & mute dari tab Audio berlaku langsung saat live.
@@ -398,6 +406,72 @@ class StreamService : Service(), ConnectChecker {
         return bmp
     }
 
+    /** Cari kamera belakang terpisah yang lebih lebar. Dipakai tombol ganti kamera di panel melayang. */
+    private fun detectUltraWideCamera(cam: Camera2Source) {
+        ultraWideCameraId = null
+        mainBackCameraId = null
+        ultraWideActive = false
+        lensApplied = null
+        runCatching {
+            val info = UltraWide.detect(applicationContext)
+            if (info?.cameraId != null) {
+                ultraWideCameraId = info.cameraId
+                mainBackCameraId = info.mainId
+                return
+            }
+            // Cadangan: kamera belakang terdaftar dengan panjang fokus jauh lebih pendek.
+            val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val back = manager.cameraIdList.mapNotNull { id ->
+                val c = manager.getCameraCharacteristics(id)
+                if (c.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) null
+                else id to (c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull())
+            }.filter { it.second != null }
+            val current = cam.getCurrentCameraId()
+            val main = back.firstOrNull { it.first == current } ?: back.maxByOrNull { it.second ?: 0f }
+            val wide = back.filter { it.first != main?.first }.minByOrNull { it.second ?: Float.MAX_VALUE }
+            if (main != null && wide != null && (wide.second ?: 0f) < (main.second ?: 0f) * 0.80f) {
+                mainBackCameraId = main.first
+                ultraWideCameraId = wide.first
+            }
+        }
+    }
+
+    /** Buka satu kamera berdasarkan id. Bila gagal terbuka, kembali ke kamera utama dan lensa itu dicatat gagal. */
+    private fun openLens(cam: Camera2Source, id: String): Boolean {
+        runCatching { cam.openCameraId(id) }
+        if (cam.isRunning()) return true
+        UltraWide.markFailed(applicationContext, id)
+        val main = mainBackCameraId
+        if (main != null) runCatching { cam.openCameraId(main) }
+        ultraWideCameraId = null
+        return false
+    }
+
+    /** Tombol kamera melingkar: belakang utama -> ultra-wide -> depan -> belakang utama. */
+    private fun cycleCameraLens() {
+        val cam = cameraSource ?: return
+        if (cam.getCameraFacing() == CameraHelper.Facing.FRONT) {
+            cam.switchCamera()
+            ultraWideActive = false
+            return
+        }
+        val wide = ultraWideCameraId
+        val zoomInfo = UltraWide.detect(applicationContext)?.takeIf { it.cameraId == null }
+        if (wide != null && !ultraWideActive) {
+            ultraWideActive = openLens(cam, wide)
+        } else if (wide == null && zoomInfo != null && !ultraWideActive) {
+            runCatching { cam.setZoom(zoomInfo.minZoom); ultraWideActive = true }
+        } else if (ultraWideActive) {
+            if (wide != null) {
+                val main = mainBackCameraId
+                if (main != null) runCatching { cam.openCameraId(main) } else cam.switchCamera()
+            } else runCatching { cam.setZoom(1f) }
+            ultraWideActive = false
+        } else {
+            cam.switchCamera()
+        }
+    }
+
     /** Pilih ukuran kamera terdekat dengan tinggi yang diminta; utamakan 16:9, kalau tidak ada ikuti ukuran kamera. */
     private fun pickCameraSize(cam: Camera2Source, targetH: Int): Pair<Int, Int>? {
         val all = runCatching { cam.getCameraResolutions(cam.getCameraFacing()) }.getOrNull().orEmpty()
@@ -424,7 +498,7 @@ class StreamService : Service(), ConnectChecker {
         if (main != null && main.type != SourceType.SCREEN) {
             val wantFront = main.type == SourceType.CAMERA_FRONT
             cameraSource?.let {
-                if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); cameraWait = 500L }
+                if ((it.getCameraFacing() == CameraHelper.Facing.FRONT) != wantFront) { it.switchCamera(); ultraWideActive = false; cameraWait = 500L }
             }
         }
         val changes = overlayFilters.size
@@ -676,25 +750,33 @@ class StreamService : Service(), ConnectChecker {
     }
 
     /**
-     * Lensa ultra lebar kamera belakang. Kamera baru terbuka beberapa saat setelah siaran dimulai atau
-     * setelah ganti kamera, jadi diterapkan bertahap; tiap percobaan aman diulang.
+     * Lensa ultra lebar dari saklar di editor sumber. Kamera baru terbuka beberapa saat setelah siaran dimulai
+     * atau setelah ganti kamera, jadi diterapkan bertahap. Hanya bertindak saat saklarnya berubah, supaya
+     * ganti lensa manual lewat tombol di panel melayang tidak dibatalkan.
      */
     private fun applyLens(src: Source) {
         if (src.type != SourceType.CAMERA_BACK) return
+        if (lensApplied == src.ultraWide || (lensApplied == null && !src.ultraWide)) { lensApplied = src.ultraWide; return }
         val cam = cameraSource ?: return
         val info = UltraWide.detect(applicationContext) ?: return
+        lensApplied = src.ultraWide
         lensJob?.cancel()
         lensJob = scope.launch {
             for (wait in longArrayOf(700, 1100, 1700)) {
                 delay(wait)
                 runCatching {
                     if (cam.getCameraFacing() != CameraHelper.Facing.BACK) return@runCatching
-                    if (info.cameraId != null) {
-                        val target = if (src.ultraWide) info.cameraId else info.mainId
-                        if (cam.getCurrentCameraId() != target) cam.openCameraId(target)
-                    } else {
+                    val id = ultraWideCameraId
+                    if (id != null) {
+                        val target = if (src.ultraWide) id else (mainBackCameraId ?: info.mainId)
+                        if (cam.getCurrentCameraId() != target) {
+                            if (src.ultraWide) ultraWideActive = openLens(cam, id) else cam.openCameraId(target)
+                            if (!src.ultraWide) ultraWideActive = false
+                        }
+                    } else if (info.cameraId == null) {
                         val target = if (src.ultraWide) info.minZoom else 1f
                         if (kotlin.math.abs(cam.getZoom() - target) > 0.01f) cam.setZoom(target)
+                        ultraWideActive = src.ultraWide
                     }
                 }
             }
