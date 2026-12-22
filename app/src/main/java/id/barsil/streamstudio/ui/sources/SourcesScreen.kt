@@ -689,6 +689,20 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     Text(tr("Balik atas-bawah", "Flip upside down"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Switch(o.flipV, { o = o.copy(flipV = it); onCommit(o) })
                 }
+                if (src.type == SourceType.CAMERA_BACK) {
+                    val ctx = LocalContext.current
+                    val wide = remember { UltraWide.detect(ctx) }
+                    if (wide != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Lensa ultra lebar", "Ultra-wide lens"), style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Sudut pandang lebih luas. Gambar bisa sedikit melengkung di tepi.",
+                                "A wider view. Edges may look slightly curved."), color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(o.ultraWide, { o = o.copy(ultraWide = it); onCommit(o) })
+                    } else Text(tr("HP ini tidak membuka lensa ultra lebar untuk aplikasi pihak ketiga.",
+                        "This phone does not expose its ultra-wide lens to third-party apps."),
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                }
                 ColorControls({ o }, { o = it }, onCommit, onPickLut)
             }
             SourceType.VIDEO -> VideoControls(src, o, { o = it }, onCommit, onPick)

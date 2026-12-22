@@ -325,7 +325,9 @@ private fun CameraLayer(view: PreviewView, src: Source) {
         else view.setLayerType(View.LAYER_TYPE_HARDWARE, colorPaint(src))
     }
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(front, owner) {
+    val wide = src.ultraWide && !front
+    val wideInfo = remember(wide) { if (wide) UltraWide.detect(ctx) else null }
+    DisposableEffect(front, owner, wide) {
         val future = ProcessCameraProvider.getInstance(ctx)
         var provider: ProcessCameraProvider? = null
         var disposed = false   // pratinjau bisa sudah ditutup sebelum kamera selesai disiapkan: jangan pasang kamera lagi
@@ -335,8 +337,17 @@ private fun CameraLayer(view: PreviewView, src: Source) {
                 provider = future.get()
                 val pv = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
                 provider?.unbindAll()
-                provider?.bindToLifecycle(owner,
-                    if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, pv)
+                val selector = when {
+                    front -> CameraSelector.DEFAULT_FRONT_CAMERA
+                    wideInfo?.cameraId != null -> wideCameraSelector(wideInfo.cameraId)
+                    else -> CameraSelector.DEFAULT_BACK_CAMERA
+                }
+                val bound = runCatching { provider?.bindToLifecycle(owner, selector, pv) }.getOrNull()
+                    ?: provider?.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, pv)   // lensa tidak bisa dibuka: kembali ke lensa utama
+                if (wideInfo != null && wideInfo.cameraId == null) bound?.let { c ->
+                    val min = c.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
+                    if (min < 1f) c.cameraControl.setZoomRatio(min)
+                }
             }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { disposed = true; runCatching { provider?.unbindAll() } }
@@ -590,3 +601,10 @@ internal fun remainingWipe(shape: Int, p: Float, w: Float, h: Float): Path = Pat
         else -> for (i in 0 until 8) addRect(Rect(w * (i + p) / 8f, 0f, w * (i + 1) / 8f, h))
     }
 }
+
+/** Pilih kamera belakang tertentu (lensa ultra lebar yang terdaftar sebagai kamera terpisah). */
+@OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
+private fun wideCameraSelector(id: String): CameraSelector = CameraSelector.Builder()
+    .requireLensFacing(CameraSelector.LENS_FACING_BACK)
+    .addCameraFilter { infos -> infos.filter { androidx.camera.camera2.interop.Camera2CameraInfo.from(it).cameraId == id } }
+    .build()

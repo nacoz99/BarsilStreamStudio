@@ -37,6 +37,8 @@ data class Source(
     val cropL: Float = 0f, val cropT: Float = 0f, val cropR: Float = 0f, val cropB: Float = 0f,
     /** Sumber URL: digambar GPU agar video bergerak; hitam pekat jadi tembus pandang. */
     val smooth: Boolean = false,
+    /** Khusus kamera belakang: true = pakai lensa ultra lebar bila HP menyediakannya. */
+    val ultraWide: Boolean = false,
     /** Khusus video: chroma key (hapus latar berwarna) dan pengulangan. Suara memakai [muted]. */
     val chroma: Boolean = false, val chromaColor: String = "#00FF00",
     val chromaSim: Float = 0.3f, val chromaSmooth: Float = 0.08f, val chromaSpill: Float = 0.1f,
@@ -116,7 +118,7 @@ class SceneRepository(private val ctx: Context) {
         brightness = o.optDouble("brightness", 0.0).toFloat(), contrast = o.optDouble("contrast", 1.0).toFloat(),
         saturation = o.optDouble("saturation", 1.0).toFloat(), warmth = o.optDouble("warmth", 0.0).toFloat(),
         lut = o.optString("lut"), lutStrength = o.optDouble("lutStrength", 1.0).toFloat(),
-        locked = o.optBoolean("locked", false), smooth = o.optBoolean("smooth", false),
+        locked = o.optBoolean("locked", false), smooth = o.optBoolean("smooth", false), ultraWide = o.optBoolean("ultraWide", false),
         cropL = o.optDouble("cropL", 0.0).toFloat(), cropT = o.optDouble("cropT", 0.0).toFloat(),
         cropR = o.optDouble("cropR", 0.0).toFloat(), cropB = o.optDouble("cropB", 0.0).toFloat(),
         chroma = o.optBoolean("chroma", false), chromaColor = o.optString("chromaColor", "#00FF00"),
@@ -133,7 +135,7 @@ class SceneRepository(private val ctx: Context) {
                 .put("brightness", s.brightness.toDouble()).put("contrast", s.contrast.toDouble())
                 .put("saturation", s.saturation.toDouble()).put("warmth", s.warmth.toDouble())
                 .put("lut", s.lut).put("lutStrength", s.lutStrength.toDouble()).put("locked", s.locked)
-                .put("smooth", s.smooth).put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
+                .put("smooth", s.smooth).put("ultraWide", s.ultraWide).put("cropL", s.cropL.toDouble()).put("cropT", s.cropT.toDouble())
                 .put("cropR", s.cropR.toDouble()).put("cropB", s.cropB.toDouble())
                 .put("chroma", s.chroma).put("chromaColor", s.chromaColor).put("chromaSim", s.chromaSim.toDouble())
                 .put("chromaSmooth", s.chromaSmooth.toDouble()).put("chromaSpill", s.chromaSpill.toDouble()).put("loop", s.loop)
@@ -324,7 +326,7 @@ fun Scene.withoutLooks(): Scene = withoutUsbLook().let { sc -> sc.copy(sources =
         cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f)
     else if (it.type !in PHONE_CAMERA_TYPES) it else it.copy(x = 0f, y = 0f, w = 1f, h = 1f, rotation = 0, mirror = false,
         flipV = false, cropL = 0f, cropT = 0f, cropR = 0f, cropB = 0f, brightness = 0f, contrast = 1f, saturation = 1f,
-        warmth = 0f, lut = "", lutStrength = 1f)
+        warmth = 0f, lut = "", lutStrength = 1f, ultraWide = false)
 }) }
 
 /** Salinan webcam dengan semua pengaturan tampilan di-nol-kan, untuk mengetahui apakah hanya tampilan webcam yang berubah. */
