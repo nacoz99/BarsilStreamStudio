@@ -179,6 +179,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                     MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
                     DurationStat(state.startedAtMs, Modifier.weight(1f))
                 }
+                SettingsSummary()
                 Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
