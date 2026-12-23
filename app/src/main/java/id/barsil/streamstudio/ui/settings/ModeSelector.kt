@@ -1,6 +1,7 @@
 package id.barsil.streamstudio.ui.settings
 
 import id.barsil.streamstudio.data.tr
+import id.barsil.streamstudio.ui.theme.BarsilColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -16,7 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.ui.unit.dp
 
 /** Mode tanpa stream key sudah dibuka untuk semua pengguna. Ubah jadi false untuk menguncinya lagi. */
@@ -26,19 +31,17 @@ const val FREE_MODE_READY = true
 fun freeModeAllowed(ctx: Context) = FREE_MODE_READY ||
     ctx.getSharedPreferences("studio_mode", Context.MODE_PRIVATE).getBoolean("testFree", false)
 
-private val KeyColor = Color(0xFF1565C0)    // biru
-private val FreeColor = Color(0xFFE65100)   // oranye
-
-/** Dua tombol besar berwarna: mode yang aktif terisi penuh, yang lain hanya bergaris. */
+/** Dua pilihan mode: yang aktif ditandai warna aksen aplikasi, yang lain polos. */
 @Composable
 fun ModeSelector(withKey: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     var ready by remember { mutableStateOf(freeModeAllowed(ctx)) }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        ModeButton(tr("PAKAI\nSTREAM KEY", "USE\nSTREAM KEY"), KeyColor, withKey, enabled, Modifier.weight(1f)) { onPick(true) }
-        ModeButton(
-            if (FREE_MODE_READY) tr("TANPA\nSTREAM KEY", "NO\nSTREAM KEY") else if (ready) tr("TANPA STREAM KEY\nUji coba", "NO STREAM KEY\nTrial") else tr("TANPA\nSTREAM KEY\nSegera hadir", "NO\nSTREAM KEY\nComing soon"),
-            if (ready) FreeColor else Color.Gray, !withKey, enabled, Modifier.weight(1f),
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        ModeTile(Icons.Default.VpnKey, tr("Pakai stream key", "Use stream key"), tr("Siaran dari aplikasi ini", "Stream from this app"),
+            withKey, enabled, Modifier.weight(1f)) { onPick(true) }
+        ModeTile(Icons.Default.Layers, tr("Tanpa stream key", "No stream key"),
+            if (ready) tr("Overlay untuk live di aplikasi lain", "Overlay for lives in other apps") else tr("Segera hadir", "Coming soon"),
+            !withKey, enabled && ready, Modifier.weight(1f),
             longClick = {
                 ctx.getSharedPreferences("studio_mode", Context.MODE_PRIVATE).edit().putBoolean("testFree", true).apply()
                 ready = true
@@ -48,14 +51,20 @@ fun ModeSelector(withKey: Boolean, enabled: Boolean, onPick: (Boolean) -> Unit) 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ModeButton(label: String, color: Color, on: Boolean, enabled: Boolean, modifier: Modifier,
-                       longClick: (() -> Unit)? = null, click: () -> Unit) {
+private fun ModeTile(icon: ImageVector, title: String, sub: String, on: Boolean, enabled: Boolean, modifier: Modifier,
+                     longClick: (() -> Unit)? = null, click: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Box(modifier.height(88.dp).clip(shape)
-        .background(if (on) color else color.copy(alpha = 0.14f))
-        .border(2.dp, color, shape)
-        .combinedClickable(enabled = enabled, onLongClick = longClick, onClick = click), Alignment.Center) {
-        Text((if (on) "✓ " else "") + label, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
-            color = if (on) Color.White else MaterialTheme.colorScheme.onBackground)
+    Column(modifier.heightIn(min = 84.dp).clip(shape)
+        .background(if (on) BarsilColors.Accent.copy(alpha = 0.14f) else BarsilColors.Panel)
+        .border(if (on) 2.dp else 1.dp, if (on) BarsilColors.Accent else BarsilColors.Line, shape)
+        .combinedClickable(enabled = enabled || longClick != null, onLongClick = longClick, onClick = { if (enabled) click() })
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = if (on) BarsilColors.Accent else BarsilColors.Muted)
+            Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall,
+                color = if (on) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface)
+            if (on) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = BarsilColors.Accent)
+        }
+        Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }

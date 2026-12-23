@@ -1,6 +1,7 @@
 package id.barsil.streamstudio.ui.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -32,29 +35,18 @@ import id.barsil.streamstudio.data.LiveStatus
 import id.barsil.streamstudio.data.ProLock
 import id.barsil.streamstudio.data.tr
 import id.barsil.streamstudio.ui.theme.BarsilColors
+import id.barsil.streamstudio.ui.theme.DockPanel
+import id.barsil.streamstudio.ui.theme.HintText
+import id.barsil.streamstudio.ui.theme.ScreenHeader
+import id.barsil.streamstudio.ui.theme.StatusPill
 
 private val Warn = Color(0xFFF59E0B)
 private val Good = Color(0xFF10B981)
 
-/** Judul layar seperti "Setelan Live" dengan lencana kecil di kanan. */
+/** Judul layar dengan lencana status di kanan, sama seperti judul tab lainnya. */
 @Composable
 fun LiveSetupHeader(chip: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("Setelan Live", "Live setup"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(chip, Modifier.clip(RoundedCornerShape(50)).background(BarsilColors.PanelHigh).padding(horizontal = 14.dp, vertical = 7.dp),
-            color = BarsilColors.Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-    }
-}
-
-/** Judul bagian huruf kapital dengan garis tipis memanjang, contoh: TUJUAN · 1 DIPILIH ————. */
-@Composable
-fun SectionLabel(text: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(text.uppercase(), color = BarsilColors.Muted, style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Box(Modifier.weight(1f).height(1.dp).background(BarsilColors.Line))
-    }
+    ScreenHeader(tr("Setelan Live", "Live setup")) { StatusPill(chip, BarsilColors.Accent) }
 }
 
 private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':')
@@ -69,10 +61,10 @@ fun DestinationsSection(streaming: Boolean, perDestMbps: Float, onChanged: () ->
     var autoInfo by remember { mutableStateOf(false) }
     val selected = list.count { it.selected }
 
-    SectionLabel(tr("Tujuan", "Destinations") + " · " + tr("$selected dipilih", "$selected selected"))
-    Column(Modifier.fillMaxWidth()) {
-        list.forEach { d ->
+    DockPanel(tr("Tujuan siaran", "Destinations") + " · " + tr("$selected dipilih", "$selected selected")) {
+        list.forEachIndexed { i, d ->
             key(d.id) {
+                if (i > 0) HorizontalDivider(color = BarsilColors.Line)
                 DestRow(d, if (streaming) status[d.id] else null,
                     onToggle = {
                         when {
@@ -88,17 +80,19 @@ fun DestinationsSection(streaming: Boolean, perDestMbps: Float, onChanged: () ->
                     })
             }
         }
-    }
-    val n = list.count { it.selected && it.ready }
-    Text(
-        if (n == 0) tr("Belum ada tujuan yang siap", "No destination is ready yet")
-        else tr("$n tujuan", "$n destinations") + " · " + tr("butuh upload ± ", "needs upload ± ") + "%.1f Mbps".format(n * perDestMbps),
-        color = BarsilColors.Muted, style = MaterialTheme.typography.bodyLarge)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onAuto, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1), contentColor = Color.White)) {
-            Text(tr("Atur otomatis", "Auto setup"), fontWeight = FontWeight.Bold)
+        val n = list.count { it.selected && it.ready }
+        HintText(
+            if (n == 0) tr("Belum ada tujuan yang siap", "No destination is ready yet")
+            else tr("$n tujuan", "$n destinations") + " · " + tr("butuh upload ± ", "needs upload ± ") + "%.1f Mbps".format(n * perDestMbps))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(onAuto, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.5.dp, BarsilColors.Accent),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BarsilColors.Accent)) {
+                Icon(Icons.Default.AutoFixHigh, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Atur otomatis", "Auto setup"), fontWeight = FontWeight.Bold)
+            }
+            IconButton({ autoInfo = true }) { Icon(Icons.Default.Info, tr("Info", "Info"), tint = BarsilColors.Muted) }
         }
-        IconButton({ autoInfo = true }) { Icon(Icons.Default.Info, tr("Info", "Info"), tint = BarsilColors.Muted) }
     }
 
     editing?.let { id ->
@@ -127,10 +121,10 @@ fun DestinationsSection(streaming: Boolean, perDestMbps: Float, onChanged: () ->
 @Composable
 private fun DestRow(d: LiveDest, phase: DestPhase?, onToggle: () -> Unit, onEdit: () -> Unit) {
     val p = LiveDestinations.platform(d.platform)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Checkbox(d.selected, { onToggle() })
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(p.color)), Alignment.Center) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(d.selected, { onToggle() }, colors = CheckboxDefaults.colors(checkedColor = BarsilColors.Accent, uncheckedColor = BarsilColors.Muted))
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.color)), Alignment.Center) {
             Text(p.code, color = if (p.darkText) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
         Column(Modifier.weight(1f)) {
@@ -192,22 +186,24 @@ private fun DestDialog(d: LiveDest, onDismiss: () -> Unit, onSave: (LiveDest) ->
         })
 }
 
-/** Bilah bawah: pengingat charger dan tombol merah Go Live (atau Stop saat sedang siaran). */
+/** Bilah bawah: pengingat charger dan tombol Go Live (atau Stop saat sedang siaran). */
 @Composable
 fun GoLiveBar(streaming: Boolean, onGoLive: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
     var info by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().background(BarsilColors.Background).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(BarsilColors.Panel)
+        .padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.Bolt, null, Modifier.size(18.dp), tint = BarsilColors.Accent)
             Text(tr("Colokkan charger selama live", "Keep the charger plugged in while live"), Modifier.weight(1f),
-                color = BarsilColors.Muted, style = MaterialTheme.typography.bodyLarge)
-            IconButton({ info = true }, Modifier.size(36.dp)) { Icon(Icons.Default.Info, null, tint = BarsilColors.Muted) }
+                color = BarsilColors.Muted, style = MaterialTheme.typography.bodyMedium)
+            IconButton({ info = true }, Modifier.size(32.dp)) { Icon(Icons.Default.Info, null, tint = BarsilColors.Muted) }
         }
-        Button(if (streaming) onStop else onGoLive, Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(20.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)) {
+        Button(if (streaming) onStop else onGoLive, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
+            colors = if (streaming) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
+                     else ButtonDefaults.buttonColors(containerColor = BarsilColors.Accent, contentColor = Color.White)) {
             Icon(if (streaming) Icons.Default.Stop else Icons.Default.PlayArrow, null)
-            Spacer(Modifier.width(10.dp))
-            Text(if (streaming) tr("Stop", "Stop") else "Go Live", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(if (streaming) tr("STOP", "STOP") else "GO LIVE", fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
     if (info) AlertDialog(onDismissRequest = { info = false },

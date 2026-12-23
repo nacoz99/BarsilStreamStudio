@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import id.barsil.streamstudio.ui.theme.Palette
 
@@ -100,17 +101,12 @@ fun SettingsScreen(updater: UpdateViewModel, onGoLive: () -> Unit = {}, vm: Sett
 
         DockPanel(tr("Video & audio", "Video & audio")) {
             var askUltra by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PresetCard(tr("Mode adem", "Cool mode"), "720p · 30 FPS · " + tr("anti panas", "anti heat"), false, Modifier.weight(1f)) {
                     s = s.copy(height = 720, fps = 30, videoKbps = 3500)
                     info = tr("Mode adem dipilih (720p, 30 FPS, 3500 kbps). Tekan tombol simpan agar berlaku.", "Cool mode selected (720p, 30 FPS, 3500 kbps). Tap save to apply.")
-                }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(tr("Mode adem\n(anti panas)", "Cool mode\n(anti heat)"), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                Button({ askUltra = true }, Modifier.weight(1f).height(64.dp), contentPadding = PaddingValues(horizontal = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = androidx.compose.ui.graphics.Color.White)) {
-                    Text("Ultra Full HD\n60 FPS", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
+                PresetCard("Ultra Full HD", "1080p · 60 FPS · " + tr("pakai cooler", "use a cooler"), true, Modifier.weight(1f)) { askUltra = true }
             }
             if (askUltra) AlertDialog(
                 onDismissRequest = { askUltra = false },
@@ -260,6 +256,18 @@ fun SettingsScreen(updater: UpdateViewModel, onGoLive: () -> Unit = {}, vm: Sett
         },
         onStop = { StreamService.stop(ctx) },
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBarInset.current))
+    }
+}
+
+/** Pilihan cepat kualitas: kartu bergaris dengan judul dan keterangan; yang berat diberi garis aksen. */
+@Composable
+private fun PresetCard(title: String, sub: String, strong: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val line = if (strong) BarsilColors.Accent else BarsilColors.Line
+    Column(modifier.clip(RoundedCornerShape(12.dp)).border(if (strong) 1.5.dp else 1.dp, line, RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+            color = if (strong) BarsilColors.Accent else MaterialTheme.colorScheme.onSurface)
+        Text(sub, color = BarsilColors.Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 
