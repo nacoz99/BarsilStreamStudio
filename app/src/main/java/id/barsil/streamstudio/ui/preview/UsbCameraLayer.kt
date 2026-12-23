@@ -52,6 +52,9 @@ fun UsbCameraLayer(src: Source) {
     val view = remember { TextureView(ctx) }
     val link = remember { UsbWebcamLink(ctx.applicationContext) }
 
+    var showInfo by remember { mutableStateOf(false) }
+    LaunchedEffect(connected) { if (connected) { showInfo = true; delay(8000); showInfo = false } else showInfo = false }
+
     DisposableEffect(Unit) {
         var surface: Surface? = null
         link.onStatus = { status = it }
@@ -86,7 +89,7 @@ fun UsbCameraLayer(src: Source) {
 
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         VideoFrame(src, camAspect) { AndroidView({ view }, Modifier.fillMaxSize()) }
-        if (!connected) Text(status, Modifier.padding(8.dp), color = BarsilColors.Muted,
+        if (!connected || showInfo) Text(status, Modifier.padding(8.dp), color = BarsilColors.Muted,
             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }

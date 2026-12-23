@@ -81,6 +81,27 @@ class UsbWebcamLink(private val ctx: Context) {
         opened = false
     }
 
+    /**
+     * Webcam 2K murah sering menolak mode bawaan library (layar hitam tanpa error). Pilih mode yang pasti ringan,
+     * yaitu yang terbesar sampai 1280x720, sebelum pratinjau dimulai. Dipanggil lewat refleksi supaya aplikasi tetap
+     * aman dibuild dan jalan walau nama fungsi library berbeda; bila gagal, mode bawaan library dipakai.
+     */
+    private fun chooseMode(h: ICameraHelper): String = runCatching {
+        val list = h.javaClass.getMethod("getSupportedSizeList").invoke(h) as? List<*> ?: return@runCatching "mode bawaan"
+        fun num(o: Any, name: String): Int = runCatching {
+            (o.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(o) as Number).toInt()
+        }.getOrElse { (o.javaClass.getField(name).get(o) as Number).toInt() }
+        val sizes = list.filterNotNull().map { Triple(it, num(it, "width"), num(it, "height")) }.filter { it.second > 0 && it.third > 0 }
+        if (sizes.isEmpty()) return@runCatching "mode bawaan"
+        val limit = 1280 * 720
+        val pick = sizes.filter { it.second * it.third <= limit }.maxByOrNull { it.second * it.third }
+            ?: sizes.minByOrNull { it.second * it.third }!!
+        val setter = h.javaClass.methods.firstOrNull { it.name == "setPreviewSize" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(pick.first) }
+            ?: return@runCatching "mode bawaan"
+        setter.invoke(h, pick.first)
+        "dipilih dari ${sizes.map { it.second to it.third }.distinct().size} mode"
+    }.getOrElse { "mode bawaan" }
+
     private fun nameOf(d: UsbDevice) = d.productName?.takeIf { it.isNotBlank() } ?: d.deviceName
 
     private val callback = object : ICameraHelper.StateCallback {
@@ -95,12 +116,14 @@ class UsbWebcamLink(private val ctx: Context) {
         }
         override fun onCameraOpen(device: UsbDevice) {
             val h = helper ?: return
+            val mode = chooseMode(h)
             h.startPreview()
             h.previewSize?.let { onSize(it.width, it.height) }
             opened = true
             surface?.let { runCatching { h.addSurface(it, false) } }
             onConnected(true)
-            onStatus(tr("Webcam terhubung: ${nameOf(device)}", "Webcam connected: ${nameOf(device)}"))
+            val now = h.previewSize?.let { "${it.width}x${it.height}" } ?: "?"
+            onStatus(tr("Webcam terhubung: ${nameOf(device)}\nMode: $now ($mode)", "Webcam connected: ${nameOf(device)}\nMode: $now ($mode)"))
         }
         override fun onCameraClose(device: UsbDevice) {
             surface?.let { s -> runCatching { helper?.removeSurface(s) } }
