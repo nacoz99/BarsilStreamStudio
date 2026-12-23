@@ -57,7 +57,9 @@ class UsbWebcamLink(private val ctx: Context) {
 
     fun start() {
         if (helper != null) return
+        stopped = false
         seen = false; want = null; reopened = false; modeNote = ""
+        restarts = 0; useDefault = false; wdGen++
         helper = CameraHelper().also { it.setStateCallback(callback) }
         main.postDelayed(scan, 900)
     }
@@ -74,6 +76,7 @@ class UsbWebcamLink(private val ctx: Context) {
     }
 
     fun stop() {
+        stopped = true; wdGen++
         main.removeCallbacks(scan)
         detach()
         runCatching { helper?.release() }
@@ -85,6 +88,56 @@ class UsbWebcamLink(private val ctx: Context) {
     private var want: Pick? = null
     private var reopened = false
     private var modeNote = ""
+    private var stopped = false
+    /** Berapa kali pemulihan otomatis sudah dicoba, dan apakah kita menyerah memaksa mode 720p. */
+    private var restarts = 0
+    private var useDefault = false
+    private var wdGen = 0
+
+    /**
+     * Library UVC memanggil buka/tutup kamera secara asinkron dan menelan semua error, jadi pada sebagian webcam
+     * "buka ulang dengan mode pilihan" tidak pernah menghasilkan onCameraOpen dan layar macet di "Mengatur mode…".
+     * Pengawas ini menunggu; kalau kamera belum terbuka sampai batas waktu, kita pulihkan sendiri.
+     */
+    private fun armWatchdog(ms: Long) {
+        val g = ++wdGen
+        main.postDelayed({
+            if (g != wdGen || opened || helper == null || stopped) return@postDelayed
+            recover()
+        }, ms)
+    }
+
+    private fun recover() {
+        restarts++
+        when (restarts) {
+            1 -> restart(true, tr("Webcam belum merespons, memulai ulang…", "The webcam did not respond, restarting…"))
+            2 -> {
+                useDefault = true   // mode 720p tidak bisa dibuka di webcam ini: pakai mode bawaan webcam
+                restart(false, tr("Mode 720p gagal, memakai mode bawaan webcam…", "The 720p mode failed, using the webcam's default mode…"))
+            }
+            else -> onStatus(tr("Webcam tidak bisa dibuka.\nCabut dan colok lagi, atau coba kabel OTG/webcam lain.",
+                "The webcam could not be opened.\nUnplug and replug it, or try another OTG cable/webcam."))
+        }
+    }
+
+    /** Menutup seluruh koneksi webcam lalu memulainya dari awal. Surface tetap dipertahankan supaya gambar langsung tersambung lagi. */
+    private fun restart(keepMode: Boolean, msg: String) {
+        onStatus(msg)
+        val keep = if (keepMode) want else null
+        val s = surface
+        main.removeCallbacks(scan)
+        surface?.let { runCatching { helper?.removeSurface(it) } }
+        runCatching { helper?.release() }
+        helper = null; opened = false; seen = false
+        surface = s
+        main.postDelayed({
+            if (stopped || helper != null) return@postDelayed
+            want = keep
+            modeNote = if (restarts > 0) "dimulai ulang" else modeNote
+            helper = CameraHelper().also { it.setStateCallback(callback) }
+            main.postDelayed(scan, 900)
+        }, 800)
+    }
 
     /**
      * Webcam 2K murah sering menolak mode bawaan library (layar hitam tanpa error). Pilih mode yang pasti ringan,
@@ -112,7 +165,7 @@ class UsbWebcamLink(private val ctx: Context) {
     private fun buildParam(): Any? = runCatching {
         val pc = Class.forName("com.serenegiant.usb.UVCParam")
         val quirk = runCatching { Class.forName("com.serenegiant.usb.UVCCamera").getField("UVC_QUIRK_FIX_BANDWIDTH").getInt(null) }.getOrDefault(0)
-        val size = want?.size
+        val size = if (useDefault) null else want?.size
         val viaCtor = if (size != null) runCatching {
             pc.constructors.first { it.parameterTypes.size == 2 && it.parameterTypes[0].isInstance(size) }.newInstance(size, quirk)
         }.getOrNull() else null
@@ -141,6 +194,7 @@ class UsbWebcamLink(private val ctx: Context) {
     }
 
     private fun applyWanted(h: ICameraHelper) {
+        if (useDefault) return
         val w = want ?: return
         runCatching {
             h.javaClass.methods.first { it.name == "setPreviewSize" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(w.size) }.invoke(h, w.size)
@@ -158,10 +212,12 @@ class UsbWebcamLink(private val ctx: Context) {
         override fun onDeviceOpen(device: UsbDevice, isFirstOpen: Boolean) {
             onStatus(tr("Membuka ${nameOf(device)}…", "Opening ${nameOf(device)}…"))
             helper?.let { openWithParam(it) }
+            armWatchdog(8000)
         }
         override fun onCameraOpen(device: UsbDevice) {
             val h = helper ?: return
-            if (want == null) {
+            wdGen++   // kamera terbuka: batalkan pengawas
+            if (want == null && !useDefault) {
                 val pick = pickMode(h)
                 if (pick != null) {
                     want = pick
@@ -173,6 +229,7 @@ class UsbWebcamLink(private val ctx: Context) {
                         modeNote = "buka ulang"
                         onStatus(tr("Mengatur mode ${pick.w}x${pick.h}…", "Setting mode ${pick.w}x${pick.h}…"))
                         main.postDelayed({ helper?.let { openWithParam(it) } }, 600)
+                        armWatchdog(4500)
                         return
                     }
                 }
@@ -202,6 +259,7 @@ class UsbWebcamLink(private val ctx: Context) {
         override fun onDeviceClose(device: UsbDevice) {}
         override fun onDetach(device: UsbDevice) {
             want = null; reopened = false; modeNote = ""
+            restarts = 0; useDefault = false; wdGen++
             opened = false
             onConnected(false)
             onStatus(tr("Webcam dicabut.\nColok lagi lewat kabel OTG.", "Webcam unplugged.\nPlug it back in with the OTG cable."))
