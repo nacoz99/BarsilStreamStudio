@@ -48,13 +48,13 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 
 private enum class Tab(val route: String, val icon: ImageVector) {
     Studio("studio", Icons.Default.Videocam),
-    Koneksi("koneksi", Icons.Default.Sensors),
     Scenes("scenes", Icons.Default.Layers),
     Sources("sources", Icons.Default.AddPhotoAlternate),
     Audio("audio", Icons.Default.GraphicEq),
+    Koneksi("koneksi", Icons.Default.Sensors),
     Settings("settings", Icons.Default.Settings);
 
-    val label: String get() = if (this == Koneksi) tr("Koneksi", "Connect") else name
+    val label: String get() = if (this == Koneksi) "Connect" else name
 }
 
 /** Tinggi ruang yang dipakai bar menu melayang di bawah layar. Dipakai tiap layar sebagai padding bawah. */
