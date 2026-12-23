@@ -57,7 +57,7 @@ class UsbWebcamLink(private val ctx: Context) {
 
     fun start() {
         if (helper != null) return
-        seen = false
+        seen = false; want = null; reopened = false; modeNote = ""
         helper = CameraHelper().also { it.setStateCallback(callback) }
         main.postDelayed(scan, 900)
     }
@@ -81,26 +81,56 @@ class UsbWebcamLink(private val ctx: Context) {
         opened = false
     }
 
+    private class Pick(val size: Any, val w: Int, val h: Int, val total: Int)
+    private var want: Pick? = null
+    private var reopened = false
+    private var modeNote = ""
+
     /**
      * Webcam 2K murah sering menolak mode bawaan library (layar hitam tanpa error). Pilih mode yang pasti ringan,
-     * yaitu yang terbesar sampai 1280x720, sebelum pratinjau dimulai. Dipanggil lewat refleksi supaya aplikasi tetap
-     * aman dibuild dan jalan walau nama fungsi library berbeda; bila gagal, mode bawaan library dipakai.
+     * yaitu yang terbesar sampai 1280x720. Semua panggilan ke library lewat refleksi supaya aplikasi tetap aman
+     * dibuild dan jalan walau nama fungsi library berbeda; bila gagal, mode bawaan library dipakai.
      */
-    private fun chooseMode(h: ICameraHelper): String = runCatching {
-        val list = h.javaClass.getMethod("getSupportedSizeList").invoke(h) as? List<*> ?: return@runCatching "mode bawaan"
+    private fun pickMode(h: ICameraHelper): Pick? = runCatching {
+        val list = h.javaClass.getMethod("getSupportedSizeList").invoke(h) as? List<*> ?: return@runCatching null
         fun num(o: Any, name: String): Int = runCatching {
             (o.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(o) as Number).toInt()
         }.getOrElse { (o.javaClass.getField(name).get(o) as Number).toInt() }
         val sizes = list.filterNotNull().map { Triple(it, num(it, "width"), num(it, "height")) }.filter { it.second > 0 && it.third > 0 }
-        if (sizes.isEmpty()) return@runCatching "mode bawaan"
+        if (sizes.isEmpty()) return@runCatching null
         val limit = 1280 * 720
-        val pick = sizes.filter { it.second * it.third <= limit }.maxByOrNull { it.second * it.third }
+        val p = sizes.filter { it.second * it.third <= limit }.maxByOrNull { it.second * it.third }
             ?: sizes.minByOrNull { it.second * it.third }!!
-        val setter = h.javaClass.methods.firstOrNull { it.name == "setPreviewSize" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(pick.first) }
-            ?: return@runCatching "mode bawaan"
-        setter.invoke(h, pick.first)
-        "dipilih dari ${sizes.map { it.second to it.third }.distinct().size} mode"
-    }.getOrElse { "mode bawaan" }
+        Pick(p.first, p.second, p.third, sizes.map { it.second to it.third }.distinct().size)
+    }.getOrNull()
+
+    /** Parameter buka kamera: mode pilihan kita (bila sudah ada) dan perbaikan bandwidth untuk webcam resolusi tinggi. */
+    private fun buildParam(): Any? = runCatching {
+        val pc = Class.forName("com.serenegiant.usb.UVCParam")
+        val quirk = runCatching { Class.forName("com.serenegiant.usb.UVCCamera").getField("UVC_QUIRK_FIX_BANDWIDTH").getInt(null) }.getOrDefault(0)
+        val size = want?.size
+        val viaCtor = if (size != null) runCatching {
+            pc.constructors.first { it.parameterTypes.size == 2 && it.parameterTypes[0].isInstance(size) }.newInstance(size, quirk)
+        }.getOrNull() else null
+        viaCtor ?: pc.getConstructor().newInstance().also { p ->
+            runCatching { pc.getMethod("setQuirks", Int::class.javaPrimitiveType).invoke(p, quirk) }
+            if (size != null) runCatching { pc.methods.first { it.name == "setPreviewSize" && it.parameterTypes.size == 1 }.invoke(p, size) }
+        }
+    }.getOrNull()
+
+    private fun openWithParam(h: ICameraHelper) {
+        val p = buildParam()
+        val m = p?.let { pr -> h.javaClass.methods.firstOrNull { it.name == "openCamera" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(pr) } }
+        if (m != null && runCatching { m.invoke(h, p) }.isSuccess) return
+        h.openCamera()
+    }
+
+    private fun applyWanted(h: ICameraHelper) {
+        val w = want ?: return
+        runCatching {
+            h.javaClass.methods.first { it.name == "setPreviewSize" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(w.size) }.invoke(h, w.size)
+        }
+    }
 
     private fun nameOf(d: UsbDevice) = d.productName?.takeIf { it.isNotBlank() } ?: d.deviceName
 
@@ -112,18 +142,35 @@ class UsbWebcamLink(private val ctx: Context) {
         }
         override fun onDeviceOpen(device: UsbDevice, isFirstOpen: Boolean) {
             onStatus(tr("Membuka ${nameOf(device)}…", "Opening ${nameOf(device)}…"))
-            helper?.openCamera()
+            helper?.let { openWithParam(it) }
         }
         override fun onCameraOpen(device: UsbDevice) {
             val h = helper ?: return
-            val mode = chooseMode(h)
+            if (want == null) {
+                val pick = pickMode(h)
+                if (pick != null) {
+                    want = pick
+                    val cur = runCatching { h.previewSize }.getOrNull()
+                    // Mode bawaan bukan yang kita mau: tutup lalu buka lagi dengan mode pilihan lewat parameter buka.
+                    if ((cur == null || cur.width != pick.w || cur.height != pick.h) && !reopened &&
+                        runCatching { h.javaClass.getMethod("closeCamera").invoke(h) }.isSuccess) {
+                        reopened = true
+                        modeNote = "buka ulang"
+                        onStatus(tr("Mengatur mode ${pick.w}x${pick.h}…", "Setting mode ${pick.w}x${pick.h}…"))
+                        main.postDelayed({ helper?.let { openWithParam(it) } }, 600)
+                        return
+                    }
+                }
+            }
+            applyWanted(h)
             h.startPreview()
             h.previewSize?.let { onSize(it.width, it.height) }
             opened = true
             surface?.let { runCatching { h.addSurface(it, false) } }
             onConnected(true)
             val now = h.previewSize?.let { "${it.width}x${it.height}" } ?: "?"
-            onStatus(tr("Webcam terhubung: ${nameOf(device)}\nMode: $now ($mode)", "Webcam connected: ${nameOf(device)}\nMode: $now ($mode)"))
+            val info = want?.let { "dipilih ${it.w}x${it.h} dari ${it.total} mode${if (modeNote.isNotEmpty()) ", $modeNote" else ""}" } ?: "mode bawaan"
+            onStatus(tr("Webcam terhubung: ${nameOf(device)}\nMode: $now ($info)", "Webcam connected: ${nameOf(device)}\nMode: $now ($info)"))
         }
         override fun onCameraClose(device: UsbDevice) {
             surface?.let { s -> runCatching { helper?.removeSurface(s) } }
@@ -132,6 +179,7 @@ class UsbWebcamLink(private val ctx: Context) {
         }
         override fun onDeviceClose(device: UsbDevice) {}
         override fun onDetach(device: UsbDevice) {
+            want = null; reopened = false; modeNote = ""
             opened = false
             onConnected(false)
             onStatus(tr("Webcam dicabut.\nColok lagi lewat kabel OTG.", "Webcam unplugged.\nPlug it back in with the OTG cable."))
