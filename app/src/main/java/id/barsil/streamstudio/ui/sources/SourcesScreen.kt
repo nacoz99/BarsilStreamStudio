@@ -706,7 +706,10 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                     // Selalu ada, supaya hasil deteksi bisa diperiksa dan dikirim ke pengembang.
                     TextButton({ showReport = true }) { Text(tr("LIHAT DAFTAR KAMERA HP", "VIEW PHONE CAMERA LIST")) }
                     if (showReport) {
-                        val text = remember { UltraWide.report(ctx) }
+                        var tick by remember { mutableIntStateOf(0) }
+                        var testing by remember { mutableStateOf(false) }
+                        val scope = rememberCoroutineScope()
+                        val text = remember(tick) { UltraWide.report(ctx) }
                         AlertDialog(onDismissRequest = { showReport = false },
                             title = { Text(tr("Daftar kamera HP", "Phone camera list")) },
                             text = { androidx.compose.foundation.layout.Box(Modifier.heightIn(max = 380.dp)) {
@@ -714,11 +717,18 @@ private fun SourceEditor(src: Source, onCommit: (Source) -> Unit, onPick: () -> 
                                     Text(text, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
                                 }
                             } },
-                            confirmButton = { TextButton({
-                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                    .setPrimaryClip(android.content.ClipData.newPlainText("kamera", text))
-                                android.widget.Toast.makeText(ctx, tr("Disalin", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
-                            }) { Text(tr("SALIN", "COPY")) } },
+                            confirmButton = { Row {
+                                TextButton({
+                                    testing = true
+                                    scope.launch { val r = UltraWide.probe(ctx); testing = false; tick++
+                                        if (r.startsWith("Hentikan")) android.widget.Toast.makeText(ctx, r, android.widget.Toast.LENGTH_LONG).show() }
+                                }, enabled = !testing) { Text(if (testing) tr("MENGUJI…", "TESTING…") else tr("TES BUKA LENSA", "TEST LENSES")) }
+                                TextButton({
+                                    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("kamera", text))
+                                    android.widget.Toast.makeText(ctx, tr("Disalin", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+                                }) { Text(tr("SALIN", "COPY")) }
+                            } },
                             dismissButton = { TextButton({ showReport = false }) { Text(tr("TUTUP", "CLOSE")) } })
                     }
                 }

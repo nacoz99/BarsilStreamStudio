@@ -454,6 +454,8 @@ class StreamService : Service(), ConnectChecker {
         runCatching { cam.openCameraId(id) }
         if (cam.isRunning()) { applyLensZoom(cam, true); return true }
         UltraWide.markFailed(applicationContext, id)
+        android.widget.Toast.makeText(applicationContext, tr("Lensa ultra lebar (id $id) tidak bisa dibuka HP. Kembali ke lensa utama.",
+            "The ultra-wide lens (id $id) could not be opened. Back to the main lens."), android.widget.Toast.LENGTH_LONG).show()
         val main = mainBackCameraId
         if (main != null) runCatching { cam.openCameraId(main) }
         ultraWideCameraId = null

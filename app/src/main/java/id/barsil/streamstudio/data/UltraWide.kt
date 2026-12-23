@@ -2,9 +2,21 @@ package id.barsil.streamstudio.data
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import id.barsil.streamstudio.service.StreamStateHolder
+import id.barsil.streamstudio.service.StreamStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.atan
 
 /**
@@ -22,6 +34,10 @@ object UltraWide {
 
     private var done = false
     private var cached: Info? = null
+
+    /** true selama tes buka lensa berjalan; pratinjau kamera melepas kameranya supaya tes tidak bentrok. */
+    private val _probing = MutableStateFlow(false)
+    val probing: StateFlow<Boolean> = _probing
 
     fun detect(ctx: Context): Info? {
         if (!done) { cached = runCatching { find(ctx.applicationContext) }.getOrNull(); done = true }
@@ -68,7 +84,8 @@ object UltraWide {
         // Kamera gabungan (logis) yang tersembunyi tetapi punya zoom di bawah 1x: dibuka lalu di-zoom ke batas
         // bawahnya, itulah lensa ultra lebar. Cara ini yang paling mungkin berhasil di HP yang menyembunyikan lensanya.
         if (Build.VERSION.SDK_INT >= 30) {
-            for ((id, c) in all) {
+            val proven = failedPrefs(ctx).getStringSet("ok", emptySet()).orEmpty()
+            for ((id, c) in all.entries.sortedByDescending { it.key in proven }) {
                 if (id in failed || id == mainId || !isBack(c)) continue
                 val range = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) ?: continue
                 if (range.lower < 0.9f) return Info(id, mainId, range.lower)
@@ -83,6 +100,67 @@ object UltraWide {
             if (f > bestFov) { best = id; bestFov = f }
         }
         return if (best != null && bestFov >= mainFov + 25 && bestFov >= 90) Info(best, mainId, 1f) else null
+    }
+
+    private fun openOnce(cm: CameraManager, id: String, handler: Handler): String {
+        val latch = CountDownLatch(1)
+        var result = "tidak ada jawaban dalam 3 detik"
+        var device: CameraDevice? = null
+        try {
+            cm.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) { device = camera; result = "OK"; latch.countDown() }
+                override fun onDisconnected(camera: CameraDevice) { camera.close(); result = "terputus"; latch.countDown() }
+                override fun onError(camera: CameraDevice, error: Int) {
+                    camera.close()
+                    result = "error $error" + when (error) {
+                        1 -> " (kamera sedang dipakai)"; 2 -> " (terlalu banyak kamera terbuka)"
+                        3 -> " (dinonaktifkan HP)"; 4 -> " (kerusakan perangkat)"; 5 -> " (layanan kamera)"; else -> ""
+                    }
+                    latch.countDown()
+                }
+            }, handler)
+            latch.await(3, TimeUnit.SECONDS)
+        } catch (e: SecurityException) {
+            result = "ditolak HP: " + e.message
+        } catch (e: Exception) {
+            result = e.javaClass.simpleName + ": " + e.message
+        }
+        runCatching { device?.close() }
+        return result
+    }
+
+    /**
+     * Mencoba benar-benar membuka tiap kamera belakang satu per satu dan melaporkan hasilnya.
+     * Yang terbuka dicatat sebagai terbukti dan dipakai lebih dulu; yang ditolak dicoret.
+     */
+    suspend fun probe(ctx: Context): String = withContext(Dispatchers.IO) {
+        val st = StreamStateHolder.state.value.status
+        if (st != StreamStatus.OFFLINE && st != StreamStatus.ERROR) return@withContext "Hentikan siaran atau rekaman dulu, lalu ulangi tes."
+        _probing.value = true
+        val thread = HandlerThread("uw-probe").apply { start() }
+        try {
+            delay(1000)   // beri waktu pratinjau melepas kamera
+            val cm = ctx.getSystemService(CameraManager::class.java)
+            val handler = Handler(thread.looper)
+            val ok = HashSet<String>()
+            val bad = HashSet<String>()
+            val lines = candidates(cm).filter { isBack(it.value) }.keys.map { id ->
+                val r = openOnce(cm, id, handler)
+                if (r == "OK") ok += id
+                else if (r.startsWith("ditolak") || r.contains("IllegalArgument") || r.contains("dinonaktifkan") || r.contains("kerusakan")) bad += id
+                delay(300)
+                "id $id: $r"
+            }
+            val p = failedPrefs(ctx)
+            p.edit().putStringSet("ok", ok).putStringSet("failed", bad).apply()
+            done = false
+            val text = "Tes buka kamera:\n" + lines.joinToString("\n")
+            p.edit().putString("probe", text).apply()
+            text
+        } finally {
+            thread.quitSafely()
+            _probing.value = false
+        }
     }
 
     /** Laporan semua kamera yang terbaca, untuk dikirim ke pengembang bila lensa ultra lebar tidak ditemukan. */
@@ -108,6 +186,7 @@ object UltraWide {
                 appendLine("• id $id ($listed, $facing): fokus $focal mm, sensor $width mm, sudut $angle, zoom $zoom" +
                     (if (multi) ", gabungan[$physical]" else ""))
             }
+            failedPrefs(ctx).getString("probe", null)?.let { appendLine(it) }
             val d = detect(ctx)
             appendLine("Hasil deteksi: " + when {
                 d == null -> "lensa ultra lebar tidak ditemukan"

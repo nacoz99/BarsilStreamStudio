@@ -327,7 +327,9 @@ private fun CameraLayer(view: PreviewView, src: Source) {
     val owner = LocalLifecycleOwner.current
     val wide = src.ultraWide && !front
     val wideInfo = remember(wide) { if (wide) UltraWide.detect(ctx) else null }
-    DisposableEffect(front, owner, wide) {
+    val probing by UltraWide.probing.collectAsState()
+    DisposableEffect(front, owner, wide, probing) {
+        if (probing) return@DisposableEffect onDispose {}
         val future = ProcessCameraProvider.getInstance(ctx)
         var provider: ProcessCameraProvider? = null
         var disposed = false   // pratinjau bisa sudah ditutup sebelum kamera selesai disiapkan: jangan pasang kamera lagi
