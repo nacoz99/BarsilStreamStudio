@@ -275,10 +275,10 @@ class UsbWebcamLink(private val ctx: Context) {
             applyWanted(h)
             frames = 0
             watchFrames(h)
+            surface?.let { runCatching { h.addSurface(it, false) } }
             h.startPreview()
             h.previewSize?.let { onSize(it.width, it.height) }
             opened = true
-            surface?.let { runCatching { h.addSurface(it, false) } }
             onConnected(true)
             val now = h.previewSize?.let { "${it.width}x${it.height}" } ?: "?"
             val info = want?.let { if (it.size == null) "mode bawaan, percobaan ${queueIdx + 1}" else
