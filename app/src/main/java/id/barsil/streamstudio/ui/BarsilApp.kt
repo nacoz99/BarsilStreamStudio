@@ -49,7 +49,6 @@ import id.barsil.streamstudio.ui.theme.BarsilColors
 private enum class Tab(val route: String, val icon: ImageVector) {
     Studio("studio", Icons.Default.Videocam),
     Scenes("scenes", Icons.Default.Layers),
-    Sources("sources", Icons.Default.AddPhotoAlternate),
     Audio("audio", Icons.Default.GraphicEq),
     Koneksi("koneksi", Icons.Default.Sensors),
     Settings("settings", Icons.Default.Settings);
@@ -98,7 +97,7 @@ fun BarsilApp() {
                         LiveLauncher.requestStart()
                         nav.navigate("studio") { popUpTo("studio"); launchSingleTop = true }
                     }) }
-                    composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { popUpTo("studio"); launchSingleTop = true } }) }
+                    composable("scenes") { ScenesScreen(onEditSources = { nav.navigate("sources") { launchSingleTop = true } }) }
                     composable("sources") { SourcesScreen(onBack = { nav.popBackStack() }) }
                     composable("audio") { AudioScreen() }
                     composable("koneksi") { KoneksiScreen(onOpenDock = { nav.navigate("dock") { launchSingleTop = true } },
@@ -114,7 +113,7 @@ fun BarsilApp() {
             )
             val tabs = Tab.values()
             val sel = tabs.indexOfFirst { current == it.route || (it == Tab.Koneksi && (current == "dock" || current == "donasi")) ||
-                (it == Tab.Studio && current == "song") }
+                (it == Tab.Studio && current == "song") || (it == Tab.Scenes && current == "sources") }
             // Editor Sources memakai layar penuh, jadi bar menu disembunyikan di sana.
             val onTab: (Int) -> Unit = { i -> nav.navigate(tabs[i].route) { popUpTo("studio"); launchSingleTop = true } }
             if (current != "sources") {

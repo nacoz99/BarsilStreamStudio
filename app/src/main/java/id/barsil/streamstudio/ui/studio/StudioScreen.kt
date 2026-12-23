@@ -111,7 +111,7 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
                     !record && (settings.rtmpUrl.isBlank() || settings.streamKey.isBlank()) ->
                         localError = tr("Isi URL server dan Stream Key di tab Settings dulu.", "Fill in the server URL and Stream Key in the Settings tab first.")
                     !activeScene.hasVideo() ->
-                        localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di tab Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in the Sources tab.")
+                        localError = tr("Scene aktif belum punya sumber video. Tambahkan Screen, Kamera, Webcam USB, atau Video di Scenes → Sources.", "The active scene has no video source. Add Screen, Camera, USB Webcam, or Video in Scenes → Sources.")
                     else -> {
                         wantScreen = main?.type == SourceType.SCREEN
                         wantCamera = (main != null && !wantScreen) || usb != null

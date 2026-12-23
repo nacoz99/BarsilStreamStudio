@@ -49,6 +49,18 @@ fun ScenesScreen(onEditSources: () -> Unit, vm: ScenesViewModel = viewModel()) {
                 Icon(if (sceneAtLimit) Icons.Default.Lock else Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text(tr("Tambah", "Add"))
             }
         }
+        DockPanel("Sources") {
+            // tahap228: jalan masuk ke editor Sources
+            val activeScene = s.scenes.firstOrNull { it.id == s.activeId }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(activeScene?.name ?: "-", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("${activeScene?.sources?.size ?: 0} elemen di scene aktif", "${activeScene?.sources?.size ?: 0} elements in the active scene"),
+                        color = BarsilColors.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(onEditSources, shape = RoundedCornerShape(10.dp)) { Text(tr("Edit", "Edit")) }
+            }
+        }
         DockPanel(tr("Daftar scene", "Scene list")) {
             s.scenes.forEach { sc ->
                 key(sc.id) {
