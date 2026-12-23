@@ -53,7 +53,7 @@ fun UsbCameraLayer(src: Source) {
     val link = remember { UsbWebcamLink(ctx.applicationContext) }
 
     var showInfo by remember { mutableStateOf(false) }
-    LaunchedEffect(connected) { if (connected) { showInfo = true; delay(8000); showInfo = false } else showInfo = false }
+    LaunchedEffect(connected) { if (connected) { showInfo = true; delay(14000); showInfo = false } else showInfo = false }
 
     DisposableEffect(Unit) {
         var surface: Surface? = null

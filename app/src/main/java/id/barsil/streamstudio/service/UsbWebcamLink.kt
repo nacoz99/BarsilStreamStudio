@@ -81,7 +81,7 @@ class UsbWebcamLink(private val ctx: Context) {
         opened = false
     }
 
-    private class Pick(val size: Any, val w: Int, val h: Int, val total: Int)
+    private class Pick(val size: Any, val w: Int, val h: Int, val total: Int, val kind: String)
     private var want: Pick? = null
     private var reopened = false
     private var modeNote = ""
@@ -96,12 +96,16 @@ class UsbWebcamLink(private val ctx: Context) {
         fun num(o: Any, name: String): Int = runCatching {
             (o.javaClass.getMethod("get" + name.replaceFirstChar { it.uppercase() }).invoke(o) as Number).toInt()
         }.getOrElse { (o.javaClass.getField(name).get(o) as Number).toInt() }
-        val sizes = list.filterNotNull().map { Triple(it, num(it, "width"), num(it, "height")) }.filter { it.second > 0 && it.third > 0 }
+        class M(val o: Any, val w: Int, val h: Int, val type: Int)
+        val sizes = list.filterNotNull().map { o -> M(o, num(o, "width"), num(o, "height"), runCatching { num(o, "type") }.getOrDefault(-1)) }
+            .filter { it.w > 0 && it.h > 0 }
         if (sizes.isEmpty()) return@runCatching null
-        val limit = 1280 * 720
-        val p = sizes.filter { it.second * it.third <= limit }.maxByOrNull { it.second * it.third }
-            ?: sizes.minByOrNull { it.second * it.third }!!
-        Pick(p.first, p.second, p.third, sizes.map { it.second to it.third }.distinct().size)
+        // Jenis 7 = MJPEG (terkompresi). YUYV (jenis 5) mentah, jadi pada resolusi tinggi melebihi kecepatan USB 2.0 dan gambar hitam.
+        val mjpeg = sizes.filter { it.type == 7 }
+        val pool = mjpeg.ifEmpty { sizes }
+        val limit = if (mjpeg.isNotEmpty()) 1280 * 720 else 640 * 480
+        val p = pool.filter { it.w * it.h <= limit }.maxByOrNull { it.w * it.h } ?: pool.minByOrNull { it.w * it.h }!!
+        Pick(p.o, p.w, p.h, sizes.map { it.w to it.h }.distinct().size, when (p.type) { 7 -> "MJPEG"; 5 -> "YUYV"; else -> "tipe ${p.type}" })
     }.getOrNull()
 
     /** Parameter buka kamera: mode pilihan kita (bila sudah ada) dan perbaikan bandwidth untuk webcam resolusi tinggi. */
@@ -123,6 +127,17 @@ class UsbWebcamLink(private val ctx: Context) {
         val m = p?.let { pr -> h.javaClass.methods.firstOrNull { it.name == "openCamera" && it.parameterTypes.size == 1 && it.parameterTypes[0].isInstance(pr) } }
         if (m != null && runCatching { m.invoke(h, p) }.isSuccess) return
         h.openCamera()
+    }
+
+    @Volatile private var frames = 0
+
+    private fun watchFrames(h: ICameraHelper) {
+        runCatching {
+            val cb = Class.forName("com.serenegiant.usb.IFrameCallback")
+            val proxy = java.lang.reflect.Proxy.newProxyInstance(cb.classLoader, arrayOf(cb)) { _, m, _ -> if (m.name == "onFrame") frames++; null }
+            val raw = runCatching { Class.forName("com.serenegiant.usb.UVCCamera").getField("PIXEL_FORMAT_RAW").getInt(null) }.getOrDefault(0)
+            h.javaClass.methods.first { it.name == "setFrameCallback" && it.parameterTypes.size == 2 }.invoke(h, proxy, raw)
+        }
     }
 
     private fun applyWanted(h: ICameraHelper) {
@@ -163,14 +178,21 @@ class UsbWebcamLink(private val ctx: Context) {
                 }
             }
             applyWanted(h)
+            frames = 0
+            watchFrames(h)
             h.startPreview()
             h.previewSize?.let { onSize(it.width, it.height) }
             opened = true
             surface?.let { runCatching { h.addSurface(it, false) } }
             onConnected(true)
             val now = h.previewSize?.let { "${it.width}x${it.height}" } ?: "?"
-            val info = want?.let { "dipilih ${it.w}x${it.h} dari ${it.total} mode${if (modeNote.isNotEmpty()) ", $modeNote" else ""}" } ?: "mode bawaan"
-            onStatus(tr("Webcam terhubung: ${nameOf(device)}\nMode: $now ($info)", "Webcam connected: ${nameOf(device)}\nMode: $now ($info)"))
+            val info = want?.let { "dipilih ${it.w}x${it.h} ${it.kind} dari ${it.total} mode${if (modeNote.isNotEmpty()) ", $modeNote" else ""}" } ?: "mode bawaan"
+            val head = tr("Webcam terhubung: ${nameOf(device)}\nMode: $now ($info)", "Webcam connected: ${nameOf(device)}\nMode: $now ($info)")
+            onStatus(head)
+            // Hitung gambar yang benar-benar masuk dari webcam: membedakan "tidak ada gambar" dari "gambar ada tapi tidak tampil".
+            for (sec in intArrayOf(2, 5)) main.postDelayed({
+                if (opened) onStatus(head + "\n" + tr("Gambar masuk: $frames dalam $sec detik", "Frames received: $frames in $sec s"))
+            }, sec * 1000L)
         }
         override fun onCameraClose(device: UsbDevice) {
             surface?.let { s -> runCatching { helper?.removeSurface(s) } }
