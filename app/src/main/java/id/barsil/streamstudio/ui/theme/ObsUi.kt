@@ -45,12 +45,12 @@ fun DockPanel(
     action: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(10.dp)
     Column(modifier.fillMaxWidth().clip(shape).background(BarsilColors.Panel)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 14.dp, end = 6.dp, top = 4.dp),
+        Row(Modifier.fillMaxWidth().background(BarsilColors.PanelHigh).heightIn(min = 36.dp).padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = BarsilColors.Ink,
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(title.uppercase(), Modifier.weight(1f), color = BarsilColors.Muted,
+                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             action?.invoke(this)
         }
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)

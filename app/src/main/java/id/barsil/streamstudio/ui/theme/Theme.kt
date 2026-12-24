@@ -22,9 +22,9 @@ object BarsilColors {
     /** Putih bersih dengan merah menyala. */
     val light = Palette("terang", true, Color(0xFFFFFFFF), Color(0xFFF4F4F6), Color(0xFFE9E9ED), Color(0xFFDADAE0),
         Color(0xFF6B6B76), Color(0xFF15151B), Color(0xFFFF0033), Color(0xFFFF0033), Color(0xFFC2001F))
-    /** Hitam keunguan dengan aksen hijau, gaya aplikasi editor. */
-    val dark = Palette("gelap", false, Color(0xFF0A0812), Color(0xFF15131F), Color(0xFF211F2D), Color(0xFF302D40),
-        Color(0xFFA29FB3), Color(0xFFF6F5FA), Color(0xFF2FD876), Color(0xFF2EE6B0), Color(0xFFFF4D67))
+    /** Hitam kebiruan dengan merah yang lebih terang supaya tetap jelas di latar gelap. */
+    val dark = Palette("gelap", false, Color(0xFF0F0F13), Color(0xFF1A1A20), Color(0xFF26262E), Color(0xFF34343E),
+        Color(0xFFA0A0AC), Color(0xFFF5F5F8), Color(0xFFFF2D55), Color(0xFFFF2D55), Color(0xFFFF6B6B))
 
     /** "auto" mengikuti mode gelap/terang HP, "light" selalu terang, "dark" selalu gelap. */
     var mode by mutableStateOf("auto")
@@ -56,7 +56,7 @@ object BarsilColors {
      * ini, jadi pembacaan mode HP di sini selalu mutakhir.
      */
     fun load(ctx: Context) {
-        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "dark")
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "auto")
         mode = if (saved == "light" || saved == "dark") saved else "auto"
         systemDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
