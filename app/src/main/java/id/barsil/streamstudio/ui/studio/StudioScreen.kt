@@ -173,17 +173,20 @@ fun StudioScreen(onOpenSong: () -> Unit = {}) {
         }
         if (withKey) {
             // Pusat kendali: status siaran, tombol utama, lalu tiga alat cepat dengan ukuran yang sama.
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BarsilColors.Panel).padding(12.dp),
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(BarsilColors.Panel).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MiniStat("Bitrate", state.bitrateKbps?.let { "$it kbps" } ?: "—", Modifier.weight(1f))
                     DurationStat(state.startedAtMs, Modifier.weight(1f))
                 }
                 SettingsSummary()
-                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = if (busy) ButtonDefaults.buttonColors(containerColor = BarsilColors.Live, contentColor = Color.White)
-                             else ButtonDefaults.buttonColors()) {
+                Button({ if (busy) StreamService.stop(ctx) else startClicked() }, Modifier.fillMaxWidth().height(if (busy) 60.dp else 120.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(
+                        if (busy) listOf(BarsilColors.Live, BarsilColors.Live)
+                        else listOf(Color(0xFFB4F25A), Color(0xFF2EE6B0)))),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
+                        contentColor = if (busy) Color.White else Color(0xFF07140D))) {
                     Icon(if (busy) Icons.Default.Stop else Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (busy) { if (state.recordOnly) tr("STOP REKAM", "STOP RECORDING") else "STOP STREAM" } else "START STREAM",
